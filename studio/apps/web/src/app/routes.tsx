@@ -10,6 +10,7 @@ import { CheckPage } from "@/access/CheckPage";
 import { EventsPage } from "@/access/EventsPage";
 import { NewPolicyPage } from "@/access/NewPolicyPage";
 import { useAccessNavVertical } from "@/access/nav";
+import { OverviewPage } from "@/access/OverviewPage";
 import { PoliciesPage } from "@/access/PoliciesPage";
 import { PolicyPage } from "@/access/PolicyPage";
 import { AdminPage } from "@/admin/AdminPage";
@@ -142,8 +143,11 @@ export const router = createBrowserRouter([
 									navVertical: useAccessNavVertical,
 								} satisfies ShellHandle,
 								children: [
-									// The Overview map (AC-0) waits on canvas work; until then Access opens on Policies.
-									{ index: true, element: <Navigate to="policies" replace /> },
+									{
+										index: true,
+										handle: crumb("Overview"),
+										element: <OverviewPage />,
+									},
 									{
 										path: "policies",
 										handle: crumb("Policies"),

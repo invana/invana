@@ -3,12 +3,19 @@
  *
  * | Group | Shows |
  * |---|---|
- * | Access · every Graph | Policies (how many), Check access, Activity |
+ * | Access · every Graph | Overview, Policies (how many), Check access, Activity |
  * | Sees nothing | each agent with no job and each LLM provider or MCP server with no cap; an agent opens its page |
  * | foot | the account, added by the shell |
  */
 import type { NavVerticalProps } from "@invana/ui";
-import { Activity, Bot, Server, Shield, ShieldCheck } from "lucide-react";
+import {
+	Activity,
+	Bot,
+	Map as MapIcon,
+	Server,
+	Shield,
+	ShieldCheck,
+} from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { agentPaths } from "@/agents/paths";
 import { KIND } from "./parts";
@@ -24,13 +31,21 @@ export function useAccessNavVertical(): NavVerticalProps {
 		? "check"
 		: pathname.startsWith(accessPaths.activity())
 			? "activity"
-			: "policies";
+			: pathname.startsWith(accessPaths.policies())
+				? "policies"
+				: "overview";
 	return {
 		activeKey: active,
 		groups: [
 			{
 				label: "Access · every Graph",
 				items: [
+					{
+						key: "overview",
+						name: "Overview",
+						icon: MapIcon,
+						onClick: () => navigate(accessPaths.home()),
+					},
 					{
 						key: "policies",
 						name: "Policies",

@@ -46,9 +46,11 @@ test("make a policy from an agent's instructions, give it as the job, check what
 	let policyUrl = "";
 
 	try {
-		// The product menu reaches Access, which opens on Policies.
+		// The product menu reaches Access, which opens on the Overview; Policies is one nav item away.
 		await page.goto("/access");
-		await expect(page).toHaveURL(/\/access\/policies/);
+		await expect(page).toHaveURL(/\/access$/);
+		await expect(page.getByRole("heading", { name: "Access" })).toBeVisible();
+		await page.goto("/access/policies");
 		await expect(page.getByRole("heading", { name: "Policies" })).toBeVisible();
 
 		// The wizard, walked step by step, then created and attached.
@@ -116,4 +118,43 @@ test("the activity pages load without an error", async ({ page }) => {
 		await expect(page.getByRole("main")).toContainText(shown);
 		await expect(page.getByRole("alert")).toHaveCount(0);
 	}
+});
+
+test("the Overview map shows agents, and an agent node opens its card", async ({
+	page,
+}) => {
+	await signIn(page);
+	await page.goto("/access");
+	await expect(page.getByRole("heading", { name: "Access" })).toBeVisible();
+	const show = page
+		.getByRole("radiogroup", { name: "Show" })
+		.or(page.getByLabel("Show", { exact: true }));
+	for (const chip of ["All", "Writes", "Cloud", "Sees nothing", "Blocked"]) {
+		await expect(show.getByText(chip, { exact: true })).toBeVisible();
+	}
+	const map = page.getByRole("region", { name: "Access map" });
+	const canvas = map.locator("canvas").first();
+	await expect(canvas).toBeVisible();
+	await expect(page.getByRole("alert")).toHaveCount(0);
+
+	// Nodes are drawn, not DOM: probe down the leftmost lane (agents) until a card opens.
+	const box = await canvas.boundingBox();
+	if (!box) throw new Error("the map canvas has no box");
+	const card = page
+		.locator("aside")
+		.getByRole("link", { name: "Check access" });
+	await page.waitForTimeout(2000); // the layout settles
+	outer: for (const x of [0.08, 0.1, 0.12, 0.14, 0.06, 0.16]) {
+		for (let y = 0.1; y <= 0.9; y += 0.04) {
+			await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+			if (await card.isVisible()) break outer;
+		}
+	}
+	await expect(card).toBeVisible();
+
+	// Negative: a chip that may match no agent shows the map or the empty state, never an error.
+	await show.getByText("Blocked", { exact: true }).click();
+	await expect(page).toHaveURL(/show=blocked/);
+	await expect(page.getByText("Nothing here").or(map)).toBeVisible();
+	await expect(page.getByRole("alert")).toHaveCount(0);
 });
