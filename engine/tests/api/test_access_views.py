@@ -67,6 +67,7 @@ def test_what_sees_nothing_and_the_map_follow_what_is_attached(
     the_map = client.get("/api/policies/overview", headers=admin).json()
 
     assert sorted((s["kind"], s["name"]) for s in before) == [("agent", "Pager"), ("llm", "lab"), ("mcp", "alerts")]
+    assert all(s["added_at"] and s["runs"] == 0 for s in before)  # nothing has run yet
     assert sorted((s["kind"], s["name"]) for s in after) == [("llm", "lab"), ("mcp", "alerts")]
     pager = next(a for a in the_map["agents"] if a["name"] == "Pager")
     sends = sorted(s["destination_id"] for s in pager["sends_to"])
@@ -91,6 +92,7 @@ def test_limits_name_each_destination_and_impact_names_who_gains_a_tool(
     client.post(f"/api/policies/{starter}/attachments", json={"connection_id": w["llm"]}, headers=admin)
 
     held = client.get(f"/api/policies/{job}/limits", headers=admin).json()
+    capping = client.get(f"/api/policies/{starter}", headers=admin).json()["attached"]
     gains = client.post(
         f"/api/policies/{job}/impact",
         json={**tabs, "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]},
@@ -98,6 +100,8 @@ def test_limits_name_each_destination_and_impact_names_who_gains_a_tool(
     ).json()
 
     assert {(h["destination"], h["cap"]) for h in held} == {("lab", "Metadata only"), ("alerts", None)}
+    assert [(a["name"], a["destination_kind"]) for a in capping if a["kind"] == "cap"] == [("lab", "llm")]
+    assert next(h for h in held if h["cap"])["held"]["files"] is False
     assert [(g["agent"], g["destination"], g["tools"]) for g in gains] == [
         ("Pager", "lab", ["send"]),
         ("Pager", "alerts", ["send"]),
@@ -246,6 +250,8 @@ def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gi
     model = {"graph": "airways", "model": "AirRoutes", "default_level": "readable"}
     whole = client.post("/api/policies", json={"name": "Routes", "models": [model]}, headers=admin).json()["id"]
     hidden = {"graph": "airways", "target": "AirRoutes.airport.city", "level": "hidden"}
+    rail = {"name": "No codes", "rule": "never_leaves", "target": "AirRoutes.airport.code"}
+    assert client.post("/api/graphs/airways/guardrails", json=rail, headers=admin).status_code == 201
     less = {"name": "Routes less", "models": [model], "fields": [hidden]}
     client.post("/api/policies", json=less, headers=admin)
     tools = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]}
@@ -258,6 +264,8 @@ def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gi
 
     counts = {p["name"]: p["models"][0]["field_count"] for p in airways["policies"] if p["models"]}
     assert counts["Routes less"] == counts["Routes"] - 1 > 0
+    people = client.get(f"/api/policies/{whole}", headers=admin).json()["people"]
+    assert people == [{"graph": "airways", "target": "AirRoutes.airport.code", "level": "hidden"}]
     routes = next(p for p in airways["policies"] if p["id"] == whole)["models"][0]
     assert len(routes["fields"]) == min(20, routes["field_count"])
     assert {p["name"] for p in airways["policies"]} == {"Metadata only", "Routes", "Routes less"}

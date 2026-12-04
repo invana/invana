@@ -22,18 +22,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.agents import Agent, PolicyRef, assistant_of
-from invana.backend.connectors.connections import Connection, connector_kind, list_connections
+from invana.backend.connectors.connections import Connection, list_connections
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.access import Job, list_defaults
-from invana.backend.connectors.sources.llm.base import LlmProvider
-from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.core.db import utcnow
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy
-from invana.backend.policies.destinations import is_private, private_networks
+from invana.backend.policies.destinations import destination_kind, is_private, private_networks
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.models import (
     LEVELS,
@@ -57,15 +55,6 @@ SHOWN = 20  # the fields a held-back or gained list names; the rest are counted
 type Kind = Literal["llm", "mcp"]
 
 
-def _kind(connection: Connection) -> Kind | None:
-    cls = connector_kind(connection.kind)
-    if issubclass(cls, LlmProvider):
-        return "llm"
-    if issubclass(cls, ToolConnector):
-        return "mcp"
-    return None
-
-
 class Scope:
     """What the views read once per request: the caller's Graphs with their active models, guardrails and labels."""
 
@@ -82,7 +71,7 @@ class Scope:
             scope.people[graph.id] = await guarded(session, graph)
         networks = await private_networks(session)
         for c in await list_connections(session, principal.user_id):
-            if _kind(c) is not None:
+            if destination_kind(c) is not None:
                 scope.private[c.id] = await is_private(c, networks)
         return scope
 
@@ -115,12 +104,19 @@ class Held(BaseModel):
     paths: list[str]
     values: int  # fields the agent still gets values of (Masked or Readable) there
     gets_all: bool  # nothing is held back
+    models: list[str]  # models the job reaches and the cap holds back whole
+    files: bool  # the cap holds back file content the job reads
 
 
 def held_back(scope: Scope, job: Policy | None, cap: Policy | None) -> Held:
     """What ``cap`` holds back from ``job`` across the caller's Graphs."""
-    lowered, values = [], 0
+    lowered, values, whole = [], 0, []
     for _, models, reach in scope.reaches(job, cap):
+        for model, _content in models:
+            job_has = reach.job_view is not None and model.name in reach.job_view.models
+            cap_has = reach.cap_view is not None and model.name in reach.cap_view.models
+            if job_has and not cap_has and model.name not in whole:
+                whole.append(model.name)
         for type_name, prop in _fields(models):
             r = reach.field(type_name, prop)
             if r.limited_by == "cap" and r.job is not None and LEVELS.index(r.job) > LEVELS.index(r.level):  # type: ignore[arg-type]
@@ -140,6 +136,8 @@ def held_back(scope: Scope, job: Policy | None, cap: Policy | None) -> Held:
         paths=paths,
         values=values,
         gets_all=not lowered and not paths,
+        models=whole,
+        files=bool(paths),
     )
 
 
@@ -172,27 +170,43 @@ async def _policy(session: AsyncSession, policy_id: uuid.UUID | None) -> Policy 
 
 
 class SeesNothing(BaseModel):
-    """One agent with no job, or one LLM provider or MCP server with no cap."""
+    """One agent with no job, or one LLM provider or MCP server with no cap; when it was added and its runs."""
 
     kind: Literal["agent", "llm", "mcp"]
     id: uuid.UUID
     name: str
     private: bool | None = None
+    added_at: datetime
+    runs: int  # an agent's runs, or the runs with a step sent to the destination
 
 
 async def sees_nothing(session: AsyncSession, principal: Principal) -> list[SeesNothing]:
     """The caller's agents with no job, then their LLM providers and MCP servers with no cap."""
+    from invana.backend.ai.sessions import Session  # noqa: PLC0415 — sessions reads agents
+
     await assistant_of(session, principal.user_id)
-    out = [
-        SeesNothing(kind="agent", id=a.id, name=a.name)
-        for a in await session.scalars(select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.name))
-        if await attached(session, agent_id=a.id) is None
-    ]
+    out = []
+    for a in await session.scalars(select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.name)):
+        if await attached(session, agent_id=a.id) is None:
+            runs = await session.scalar(select(func.count()).where(Session.agent_id == a.id))
+            out.append(SeesNothing(kind="agent", id=a.id, name=a.name, added_at=a.created_at, runs=runs or 0))
     networks = await private_networks(session)
     for c in await list_connections(session, principal.user_id):
-        kind = _kind(c)
+        kind = destination_kind(c)
         if kind is not None and await attached(session, connection_id=c.id) is None:
-            out.append(SeesNothing(kind=kind, id=c.id, name=c.name, private=await is_private(c, networks)))
+            runs = await session.scalar(
+                select(func.count(func.distinct(RunStep.session_id))).where(RunStep.connection_id == c.id)
+            )
+            out.append(
+                SeesNothing(
+                    kind=kind,
+                    id=c.id,
+                    name=c.name,
+                    private=await is_private(c, networks),
+                    added_at=c.created_at,
+                    runs=runs or 0,
+                )
+            )
     return out
 
 
@@ -446,7 +460,7 @@ async def overview(session: AsyncSession, principal: Principal, graph: Graph | N
         MapDestination(
             id=c.id,
             name=c.name,
-            kind=_kind(c),  # type: ignore[arg-type]
+            kind=destination_kind(c),  # type: ignore[arg-type]
             private=scope.private[c.id],
             cap_id=await attached(session, connection_id=c.id),
         )
@@ -703,7 +717,7 @@ async def agent_destinations(
     out = []
     for sent in await sends_since(session, agent, await llms_of(session, agent), sends):
         connection = await session.get(Connection, sent.destination_id)
-        kind = _kind(connection) if connection else None
+        kind = destination_kind(connection) if connection else None
         if connection is None or kind is None:
             continue
         cap = await _policy(session, await attached(session, connection_id=connection.id))

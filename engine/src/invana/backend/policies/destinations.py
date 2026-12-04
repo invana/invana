@@ -12,17 +12,33 @@ values to a Cloud destination needs a fresh sign-in::
 import asyncio
 import ipaddress
 import socket
+from typing import Literal
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.connectors.connections import Connection
+from invana.backend.connectors.connections import Connection, connector_kind
+from invana.backend.connectors.sources.llm.base import LlmProvider
+from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.policies.models import PrivateNetwork
 
 type Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 HOST_KEYS = ("url", "endpoint_url", "host", "smtp_host")  # where a connection's settings name its host
+
+
+type DestinationKind = Literal["llm", "mcp"]
+
+
+def destination_kind(connection: Connection) -> DestinationKind | None:
+    """``llm`` for an LLM provider, ``mcp`` for an MCP or tool server; null for anything else (a store, a Graph)."""
+    cls = connector_kind(connection.kind)
+    if issubclass(cls, LlmProvider):
+        return "llm"
+    if issubclass(cls, ToolConnector):
+        return "mcp"
+    return None
 
 
 def host_of(connection: Connection) -> str | None:

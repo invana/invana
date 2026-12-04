@@ -30,6 +30,7 @@ from invana.backend.policies.overview import (
     sees_nothing,
 )
 from invana.backend.policies.store import (
+    HistoryRow,
     PolicyIn,
     PolicyOut,
     attach,
@@ -37,9 +38,10 @@ from invana.backend.policies.store import (
     detach,
     get_policy,
     list_policies,
+    policy_history,
     save_policy,
 )
-from invana.backend.policies.suggest import Drafting, Fit, Suggestion, fit, suggest
+from invana.backend.policies.suggest import AgentFit, Drafting, Fit, Suggestion, fit, fits_of_policy, suggest
 
 router = APIRouter(prefix="/api/policies", tags=["policies"])
 
@@ -79,11 +81,12 @@ async def create(
     database: DatabaseDep,
     context: AccessContextDep,
     drafted_for: uuid.UUID | None = None,
+    attach: bool = False,
 ) -> PolicyOut:
     """Make a policy; one that covers anything needs a fresh sign-in. ``drafted_for``: the caller's agent whose
-    instructions it was made from."""
+    instructions it was made from; with ``attach``, it is also made that agent's job, in the same change."""
     async with database.session() as session:
-        return await save_policy(session, principal, context, body, drafted_for=drafted_for)
+        return await save_policy(session, principal, context, body, drafted_for=drafted_for, attach_it=attach)
 
 
 def _drafting(request: Request, database: Database) -> Drafting:
@@ -142,6 +145,22 @@ async def one(policy_id: uuid.UUID, principal: CurrentPrincipal, database: Datab
     """One of the caller's policies, or the built-in, with its four tabs and what it is attached to."""
     async with database.session() as session:
         return await get_policy(session, principal, policy_id)
+
+
+@router.get("/{policy_id}/history")
+async def history(policy_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> list[HistoryRow]:
+    """Every change of one of the caller's policies, newest first: who, when, what, and whether it showed more."""
+    async with database.session() as session:
+        return await policy_history(session, principal, policy_id)
+
+
+@router.get("/{policy_id}/fits")
+async def fits_by_agent(
+    policy_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> list[AgentFit]:
+    """This policy against each of the caller's agents' jobs, drafted by names only, so no LLM is called."""
+    async with database.session() as session:
+        return await fits_of_policy(session, _drafting(request, database), principal, policy_id)
 
 
 @router.get("/{policy_id}/limits")

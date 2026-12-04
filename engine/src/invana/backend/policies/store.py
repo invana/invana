@@ -33,8 +33,9 @@ from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Model
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.scope.guardrails import resolve_target
-from invana.backend.policies.destinations import is_private, private_networks
+from invana.backend.ontology.scope.guardrails import guarded, resolve_target
+from invana.backend.policies.compiled import people_level
+from invana.backend.policies.destinations import DestinationKind, destination_kind, is_private, private_networks
 from invana.backend.policies.errors import PolicyInUse, PolicyInvalid, PolicyNotFound
 from invana.backend.policies.models import (
     LEVELS,
@@ -113,7 +114,27 @@ class AttachmentOut(BaseModel):
     agent_id: uuid.UUID | None = None
     connection_id: uuid.UUID | None = None
     name: str  # the agent's or the connection's
+    destination_kind: DestinationKind | None = None  # a cap's destination: LLM provider or MCP server
     private: bool | None = None  # a cap's destination: Private or Cloud
+
+
+class PeopleField(BaseModel):
+    """A field the Graph's people rules lower below Readable, and the most they let through."""
+
+    graph: str
+    target: str  # Model.Type.field
+    level: Level
+
+
+class HistoryRow(BaseModel):
+    """One change of a policy, from its ``policy_changed`` event."""
+
+    at: datetime
+    by: str | None  # the person who made it
+    change: str  # created · changed · attached · detached
+    showed_more: bool
+    before: Any  # its tabs, or what it was attached to
+    after: Any
 
 
 class PolicyOut(PolicyIn):
@@ -124,6 +145,8 @@ class PolicyOut(PolicyIn):
     version: int
     attached: list[AttachmentOut]
     graphs: list[str]
+    people: list[PeopleField]  # in the policy's own models
+    changed_by: str | None  # the person in its latest change
     updated_at: datetime
 
 
@@ -149,7 +172,8 @@ async def _graph(session: AsyncSession, principal: Principal, name: str) -> Grap
 
 async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -> PolicyOut:
     """The policy as ``principal`` sees it: only their Graphs, and attached only to their agents and connections."""
-    graphs = {g.id: g.name for g in await session.scalars(select(Graph).where(Graph.owner_id == principal.user_id))}
+    owned = {g.id: g for g in await session.scalars(select(Graph).where(Graph.owner_id == principal.user_id))}
+    graphs = {gid: g.name for gid, g in owned.items()}
     models = {m.id: m.name for m in await session.scalars(select(Model).where(Model.graph_id.in_(graphs)))}
     connections = {c.id: c for c in await list_connections(session, principal.user_id)}
     agents = {a.id: a.name for a in await session.scalars(select(Agent).where(Agent.user_id == principal.user_id))}
@@ -168,12 +192,32 @@ async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -
         elif a.connection_id in connections:
             c = connections[a.connection_id]
             attached.append(
-                AttachmentOut(kind=a.kind, connection_id=c.id, name=c.name, private=await is_private(c, networks))
+                AttachmentOut(
+                    kind=a.kind,
+                    connection_id=c.id,
+                    name=c.name,
+                    destination_kind=destination_kind(c),
+                    private=await is_private(c, networks),
+                )
             )
     pm = [m for m in pm if m.graph_id in graphs]
     pf = [f for f in pf if f.graph_id in graphs]
     pr = [r for r in pr if r.graph_id in graphs]
     used = {r.graph_id for r in [*pm, *pf, *pr]}
+    people = []
+    for graph_id in sorted({m.graph_id for m in pm}, key=str):
+        rules = await guarded(session, owned[graph_id])
+        reached = {m.model_id for m in pm if m.graph_id == graph_id}
+        for model, content in await actives(session, owned[graph_id]):
+            if model.id not in reached:
+                continue
+            for t in [*content.node_types, *content.edge_types]:
+                for p in t.properties:
+                    level = people_level(rules, f"{model.name}.{t.name}", p.name)
+                    if level is not Level.READABLE:
+                        people.append(
+                            PeopleField(graph=graphs[graph_id], target=f"{model.name}.{t.name}.{p.name}", level=level)
+                        )
     return PolicyOut(
         id=row.id,
         name=row.name,
@@ -195,8 +239,35 @@ async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -
         ],
         attached=attached,
         graphs=sorted(graphs[g] for g in used) if not row.builtin else sorted(graphs.values()),
+        people=people,
+        changed_by=await session.scalar(
+            _events(row.id).with_only_columns(AccessEvent.username).order_by(AccessEvent.id.desc()).limit(1)
+        ),
         updated_at=row.updated_at,
     )
+
+
+def _events(policy_id: uuid.UUID) -> Any:
+    """The ``policy_changed`` events of one policy."""
+    return select(AccessEvent).where(
+        AccessEvent.action == AccessAction.POLICY_CHANGED, AccessEvent.detail["policy_id"].astext == str(policy_id)
+    )
+
+
+async def policy_history(session: AsyncSession, principal: Principal, policy_id: uuid.UUID) -> list[HistoryRow]:
+    """Every change of one of the caller's policies, newest first, from its ``policy_changed`` events."""
+    row = await own_policy(session, principal, policy_id)
+    return [
+        HistoryRow(
+            at=e.occurred_at,
+            by=e.username,
+            change=e.detail.get("change", ""),
+            showed_more=bool(e.detail.get("showed_more")),
+            before=e.detail.get("before"),
+            after=e.detail.get("after"),
+        )
+        for e in await session.scalars(_events(row.id).order_by(AccessEvent.id.desc()))
+    ]
 
 
 async def list_policies(
@@ -364,9 +435,13 @@ async def save_policy(
     policy_id: uuid.UUID | None = None,
     *,
     drafted_for: uuid.UUID | None = None,
+    attach_it: bool = False,
 ) -> PolicyOut:
     """Make a policy, or replace one's tabs; showing more needs a fresh sign-in. A new one made from an agent's
-    instructions keeps that agent as ``drafted_for``; another person's agent is not found."""
+    instructions keeps that agent as ``drafted_for``; another person's agent is not found. With ``attach_it`` it is
+    also made that agent's job, in the same change: both happen, or neither."""
+    if attach_it and (drafted_for is None or policy_id is not None):
+        raise PolicyInvalid("Attaching on create needs the agent it was drafted for.")
     row = await own_policy(session, principal, policy_id) if policy_id else None
     if row is not None and row.builtin:
         raise PolicyInUse(f"{row.name} is built in; duplicate it to change it.")
@@ -401,6 +476,8 @@ async def save_policy(
         showed_more=more,
     )
     await session.refresh(row)
+    if attach_it:
+        return await attach(session, principal, context, row.id, agent_id=drafted_for)
     return await _out(session, principal, row)
 
 

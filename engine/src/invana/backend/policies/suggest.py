@@ -37,13 +37,13 @@ from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.scope.guardrails import guarded
-from invana.backend.policies.compiled import Reach, attached, graph_view, load_policy
+from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.gateway import Gateway, as_text
 from invana.backend.policies.models import LEVELS, AccessPolicy, FileAccess, Level, StepKind, StepState
 from invana.backend.policies.overview import map_model
 from invana.backend.policies.starter import ensure_starter
-from invana.backend.policies.store import FieldLevel, ModelLevel, PolicyIn, ToolSwitch, visible
+from invana.backend.policies.store import FieldLevel, ModelLevel, PolicyIn, ToolSwitch, own_policy, visible
 
 log = get_logger(__name__)
 
@@ -67,6 +67,7 @@ class Suggestion(PolicyIn):
     why: dict[str, str] = Field(default_factory=dict)  # a field target or server/tool → the words it came from
     source: Literal["llm", "names"]
     to_switch_on: list[str] = Field(default_factory=list)  # server/tool: needed, left off; refused until switched on
+    lines: int = 0  # lines of the instructions it read
 
 
 @dataclass(frozen=True)
@@ -279,7 +280,7 @@ async def suggest(
     found = await _catalogue(session, drafting, principal)
     _, fields, tools = found
     out = await _ask_llm(session, drafting, principal, agent, found) or _by_names(agent, fields, tools)
-    return _finish(out, fields)
+    return _finish(out, fields).model_copy(update={"lines": len(agent.instructions.splitlines())})
 
 
 class CoveredModel(BaseModel):
@@ -311,71 +312,96 @@ class Fit(BaseModel):
     covers: Covers
 
 
+type _Catalogue = tuple[list[tuple[Graph, list[tuple[Model, Content]]]], list[_Field], list[_Tool]]
+
+
+def _fit_of(policy: Policy, found: _Catalogue, draft: Suggestion) -> Fit:
+    """How ``policy`` fits the job ``draft`` describes, over the caller's Graphs and tools ``found``."""
+    graphs, fields, tools = found
+    wanted = {f.target: f.level for f in draft.fields}
+    by_graph = {g.id: (g, models) for g, models in graphs}
+    servers = {t.server.id: t.server.name for t in tools}
+    views = {g.id: graph_view(policy, g.id, models) for g, models in graphs}
+    short, more = [], []
+    for f in fields:
+        gives = views[f.graph.id].level(f"{f.model.name}.{f.type_name}", f.prop)
+        need = wanted.get(f.target)
+        if need is not None and LEVELS.index(gives) < LEVELS.index(need):
+            short.append(f.target)
+        elif (need is None and gives in (Level.MASKED, Level.READABLE)) or (
+            need is not None and LEVELS.index(gives) > LEVELS.index(need)
+        ):
+            more.append(f.target)
+    refused = [
+        f"{servers.get(t.connection_id, '')}/{t.tool}" for t in draft.tools if not policy.tool(t.connection_id, t.tool)
+    ]
+    verdict = (
+        "short_and_more" if (short or refused) and more else "short" if short or refused else "more" if more else "fits"
+    )
+    covered = []
+    for reached in policy.models:
+        graph, models = by_graph.get(reached.graph_id, (None, []))
+        if graph is not None and any(m.id == reached.model_id for m, _ in models):
+            m = map_model(policy, graph, models, reached)
+            covered.append(CoveredModel(graph=m.graph, model=m.model, field_count=m.field_count))
+    return Fit(
+        policy_id=policy.id,
+        policy=policy.name,
+        verdict=verdict,  # type: ignore[arg-type]
+        short=short[:SHOWN],
+        more=more[:SHOWN],
+        more_count=len(more),
+        refused=refused,
+        covers=Covers(
+            models=covered,
+            paths=[glob for rows in policy.paths.values() for glob, access in rows if access is not FileAccess.NONE],
+            tools=sorted(t for switches in policy.tools.values() for t, on in switches.items() if on),
+        ),
+    )
+
+
 async def fit(session: AsyncSession, drafting: Drafting, principal: Principal, *, agent_id: uuid.UUID) -> list[Fit]:
     """The caller's policies and the built-in against the agent's drafted job, best fit first."""
     agent = await _agent(session, principal, agent_id)
     await ensure_starter(session)
     found = await _catalogue(session, drafting, principal)
-    graphs, fields, tools = found
+    _, fields, tools = found
     draft = _finish(
         await _ask_llm(session, drafting, principal, agent, found) or _by_names(agent, fields, tools), fields
     )
-    wanted = {f.target: f.level for f in draft.fields}
-    by_graph = {g.id: (g, models) for g, models in graphs}
-    servers = {t.server.id: t.server.name for t in tools}
     out = []
     for row in await session.scalars(
         select(AccessPolicy).where(visible(principal)).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)
     ):
         policy = await load_policy(session, row.id)
         assert policy is not None
-        views = {g.id: graph_view(policy, g.id, models) for g, models in graphs}
-        short, more = [], []
-        for f in fields:
-            gives = views[f.graph.id].level(f"{f.model.name}.{f.type_name}", f.prop)
-            need = wanted.get(f.target)
-            if need is not None and LEVELS.index(gives) < LEVELS.index(need):
-                short.append(f.target)
-            elif (need is None and gives in (Level.MASKED, Level.READABLE)) or (
-                need is not None and LEVELS.index(gives) > LEVELS.index(need)
-            ):
-                more.append(f.target)
-        refused = [
-            f"{servers.get(t.connection_id, '')}/{t.tool}"
-            for t in draft.tools
-            if not policy.tool(t.connection_id, t.tool)
-        ]
-        verdict = (
-            "short_and_more"
-            if (short or refused) and more
-            else "short"
-            if short or refused
-            else "more"
-            if more
-            else "fits"
-        )
-        covered = []
-        for reached in policy.models:
-            graph, models = by_graph.get(reached.graph_id, (None, []))
-            if graph is not None and any(m.id == reached.model_id for m, _ in models):
-                m = map_model(policy, graph, models, reached)
-                covered.append(CoveredModel(graph=m.graph, model=m.model, field_count=m.field_count))
-        covers = Covers(
-            models=covered,
-            paths=[glob for rows in policy.paths.values() for glob, access in rows if access is not FileAccess.NONE],
-            tools=sorted(t for switches in policy.tools.values() for t, on in switches.items() if on),
-        )
-        out.append(
-            Fit(
-                policy_id=policy.id,
-                policy=policy.name,
-                verdict=verdict,  # type: ignore[arg-type]
-                short=short[:SHOWN],
-                more=more[:SHOWN],
-                more_count=len(more),
-                refused=refused,
-                covers=covers,
-            )
-        )
+        out.append(_fit_of(policy, found, draft))
     order = {"fits": 0, "more": 1, "short": 2, "short_and_more": 3}
     return sorted(out, key=lambda f: (order[f.verdict], len(f.short), f.more_count))
+
+
+class AgentFit(BaseModel):
+    """How one policy fits one agent's job, drafted from its instructions by names only."""
+
+    agent_id: uuid.UUID
+    verdict: Literal["fits", "short", "more", "short_and_more"]
+    short: list[str]  # fields its job needs above what the policy gives, the first few
+    refused: list[str]  # "server/tool" its job needs and the policy leaves off
+
+
+async def fits_of_policy(
+    session: AsyncSession, drafting: Drafting, principal: Principal, policy_id: uuid.UUID
+) -> list[AgentFit]:
+    """One of the caller's policies against each of their agents' jobs; drafted by names, so no LLM is called."""
+    row = await own_policy(session, principal, policy_id)
+    policy = await load_policy(session, row.id)
+    assert policy is not None
+    found = await _catalogue(session, drafting, principal)
+    _, fields, tools = found
+    out = []
+    for agent in await session.scalars(
+        select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.builtin.desc(), Agent.name)
+    ):
+        f = _fit_of(policy, found, _finish(_by_names(agent, fields, tools), fields))
+        out.append(AgentFit(agent_id=agent.id, verdict=f.verdict, short=f.short, refused=f.refused))
+    return out

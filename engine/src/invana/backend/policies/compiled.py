@@ -179,6 +179,11 @@ class Resolved:
 _PEOPLE = {None: Level.READABLE, GuardrailRule.MASKED: Level.MASKED, GuardrailRule.NEVER_LEAVES: Level.HIDDEN}
 
 
+def people_level(people: Guarded, type_name: str, prop: str) -> Level:
+    """The most the Graph's people rules let ``prop`` of ``type_name`` (``Model.Type``) through at."""
+    return Level.HIDDEN if type_name in people.types else _PEOPLE[people.rule(type_name, prop)]
+
+
 @dataclass
 class Reach:
     """What one agent may carry to one destination, in one Graph or none."""
@@ -196,7 +201,7 @@ class Reach:
         cap = self.cap_view.level(type_name, prop) if self.cap_view else Level.HIDDEN
         people = Level.READABLE
         if self.people is not None:
-            people = Level.HIDDEN if type_name in self.people.types else _PEOPLE[self.people.rule(type_name, prop)]
+            people = people_level(self.people, type_name, prop)
         sides: list[tuple[Side | None, Level]] = [("job", job), ("cap", cap), ("people", people), (None, self.lower)]
         side, level = min(sides, key=lambda s: LEVELS.index(s[1]))
         limited = side if LEVELS.index(level) < LEVELS.index(Level.READABLE) else None

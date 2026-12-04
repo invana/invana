@@ -151,21 +151,29 @@ def test_a_policy_is_drafted_from_the_instructions_with_its_tools_left_off(
     assert draft["to_switch_on"] == ["alerts/send"]
 
     tabs = {"name": draft["name"], "tools": [{"connection_id": hook, "tool": "send", "on": True}]}
-    made = client.post("/api/policies", params={"drafted_for": agent["id"]}, json=tabs, headers=admin).json()
-    client.post(f"/api/policies/{made['id']}/attachments", json={"agent_id": agent["id"]}, headers=admin)
+    made = client.post(
+        "/api/policies", params={"drafted_for": agent["id"], "attach": "true"}, json=tabs, headers=admin
+    ).json()
+    no_agent = client.post("/api/policies", params={"attach": "true"}, json={**tabs, "name": "Loose"}, headers=admin)
     theirs = client.post("/api/agents", json={"name": "Theirs"}, headers=_bearer(client, add_user("ada"))).json()
     not_mine = client.post(
         "/api/policies", params={"drafted_for": theirs["id"]}, json={**tabs, "name": "Other"}, headers=admin
     )
     job = client.get(f"/api/agents/{agent['id']}", headers=admin).json()["job"]
     where = client.get(f"/api/agents/{agent['id']}/destinations", headers=admin).json()
+    fits = client.get(f"/api/policies/{made['id']}/fits", headers=admin).json()
     covers = next(
         f
         for f in client.post("/api/policies/fit", json={"agent_id": agent["id"]}, headers=admin).json()
         if f["policy_id"] == made["id"]
     )["covers"]
 
-    assert (job["policy_id"], job["drafted_for_it"]) == (made["id"], True)
+    assert (job["policy_id"], job["drafted_for_it"]) == (made["id"], True)  # made and attached in one call
+    assert (no_agent.status_code, no_agent.json()["code"]) == (422, "policy.invalid")
+    assert draft["lines"] == 1
+    pager = next(f for f in fits if f["agent_id"] == agent["id"])
+    assert (pager["verdict"], pager["refused"]) == ("fits", [])
+    assert theirs["id"] not in {f["agent_id"] for f in fits}  # only the caller's agents
     assert not_mine.status_code == 404  # another person's agent
     assert [(d["name"], d["kind"], d["cap"], d["gets"]) for d in where] == [("alerts", "mcp", None, "nothing")]
     assert covers == {"models": [], "paths": [], "tools": ["send"]}

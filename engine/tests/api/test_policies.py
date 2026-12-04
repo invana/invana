@@ -40,6 +40,8 @@ def test_showing_more_needs_a_fresh_sign_in_narrowing_does_not_and_each_change_i
     widened = client.put(policy, json=body, headers=stale)
     listed = client.get("/api/policies", headers=admin).json()
     events = client.get("/api/access/events", params={"action": "policy_changed"}, headers=admin).json()["events"]
+    history = client.get(f"{policy}/history", headers=admin).json()
+    by = client.get(policy, headers=admin).json()["changed_by"]
 
     assert made.status_code == 201
     assert made.json()["version"] == 1
@@ -52,6 +54,11 @@ def test_showing_more_needs_a_fresh_sign_in_narrowing_does_not_and_each_change_i
         ("changed", False),
         ("created", True),
     ]
+    assert [(h["change"], h["by"], h["showed_more"]) for h in history] == [
+        ("changed", "grace", False),
+        ("created", "grace", True),
+    ]
+    assert by == "grace"
 
 
 def test_a_cap_attached_blocks_delete_until_detached_and_the_built_in_is_read_only(
