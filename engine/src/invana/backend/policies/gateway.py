@@ -21,10 +21,12 @@ holds a real value the session has a stand-in for::
 
 A file step names its store as the destination; a read is checked against the LLM it goes to (``via``). Once a
 session has read a file, every later LLM or tool step in it must be allowed to read that path too, else it is refused
-``access.path`` on the side that holds it back::
+``access.path`` on the side that holds it back, and so is a write to a path any cap of the person's reads while it
+does not read a file the session has read::
 
     step = await gate.open(StepKind.FILE_READ, store, "cases/a.md", via=provider)
     await gate.settle(step, StepState.SENT)              # the session now holds cases/a.md
+    await gate.open(StepKind.FILE_WRITE, store, "shared/a.md")  # refused when a cap reads shared/* but not cases/*
 
 ``step_fields`` is partitioned by day: ``ensure_partitions`` makes the coming days' partitions and
 ``drop_old_partitions`` drops the days past their keep, both from the daily sweep.
@@ -48,11 +50,13 @@ from invana.backend.core.db import Database
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
-from invana.backend.policies.compiled import FileAccess, Reach, compile_reach
+from invana.backend.policies.compiled import FileAccess, Reach, compile_reach, load_policy
 from invana.backend.policies.destinations import is_private, private_networks
 from invana.backend.policies.errors import Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
 from invana.backend.policies.models import (
+    AttachedAs,
     Level,
+    PolicyAttachment,
     RunStep,
     StandIn,
     StepField,
@@ -228,6 +232,8 @@ class Gateway:
             )
         if kind in SENDS and destination is not None:
             await self._held_files(kind, destination, name, reach, sent)
+        if kind is StepKind.FILE_WRITE and destination is not None and self.read:
+            await self._spread_files(destination, name)
         if (token := self.stand_ins.leaked(sent)) is not None:
             await self._refuse(
                 kind, destination, name, Leak(f"The step holds the real value behind {token}; it is not sent.")
@@ -252,6 +258,33 @@ class Gateway:
                     target=path,
                 )
                 await self._refuse(kind, destination, name, error, sent)
+
+    async def _spread_files(self, store: Connection, path: str) -> None:
+        """Refuse a write that a cap of the person's would read but a file this session has read it would not: the
+        written text may carry that file's."""
+        async with self.database.session() as session:
+            caps = (
+                await session.execute(
+                    select(PolicyAttachment.policy_id, Connection.name)
+                    .join(Connection, Connection.id == PolicyAttachment.connection_id)
+                    .where(Connection.owner_id == self.user_id, PolicyAttachment.kind == AttachedAs.CAP)
+                    .order_by(Connection.name)
+                )
+            ).all()
+            policies = [(await load_policy(session, policy_id), reader) for policy_id, reader in caps]
+        for cap, reader in policies:
+            if cap is None or cap.path(store.id, path) is FileAccess.NONE:
+                continue
+            for store_id, held in sorted(self.read, key=str):
+                if cap.path(store_id, held) is FileAccess.NONE:
+                    error = PathRefused(
+                        f"This conversation has read {held}, and {reader} may read {path} but not {held}, so {path} "
+                        "is not written.",
+                        side="cap",
+                        policy=cap.name,
+                        target=held,
+                    )
+                    await self._refuse(StepKind.FILE_WRITE, store, path, error)
 
     async def _write(
         self,

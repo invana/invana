@@ -217,6 +217,39 @@ def test_the_llms_cap_holds_a_path_back_and_a_tool_call_after_a_read_its_server_
     )
 
 
+def test_a_write_after_a_read_to_a_path_a_cap_reads_without_what_was_read_is_refused(
+    bucket: Any, client: TestClient, add_user: Callable[..., Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("INVANA_EGRESS_ALLOW", "127.0.0.1")
+    owner = _bearer(client, add_user("grace"))
+    ids = _setup(client, owner, [{"path": "cases/*", "access": "read"}])
+    cloud = client.post(
+        "/api/connections", json={"name": "cloud", "kind": "ollama", "config": {"url": OLLAMA}}, headers=owner
+    ).json()["id"]
+    paths = [{"connection_id": ids["store"], "path": "cases/draft-*", "access": "read"}]
+    cap = client.post("/api/policies", json={"name": "Cloud cap", "paths": paths}, headers=owner).json()["id"]
+    client.post(f"/api/policies/{cap}/attachments", json={"connection_id": cloud}, headers=owner)
+    call = _call(client)
+
+    async def act(gate: Gateway, principal: Principal, llm: Connection, reach: Any, offers: Any) -> Any:
+        write = offers["write_file"]
+        unread = await call(gate, principal, llm, reach, write, path="cases/draft-a.md", text="A.", replace=False)
+        await call(gate, principal, llm, reach, offers["read_file"], path="cases/brief.md")
+        spread = await call(gate, principal, llm, reach, write, path="cases/draft-b.md", text="B.", replace=False)
+        kept = await call(gate, principal, llm, reach, write, path="cases/notes.md", text="N.", replace=False)
+        return unread, spread, kept
+
+    unread, spread, kept = _run(client, ids, act)
+
+    assert '"created": true' in unread and '"created": true' in kept
+    assert (spread.code, spread.extra["side"], spread.extra["policy"], spread.extra["target"]) == (
+        "access.path",
+        "cap",
+        "Cloud cap",
+        "cases/brief.md",
+    )
+
+
 async def _flight(gate: Gateway, pool: Any, principal: Principal) -> tuple[Any, dict[str, str]]:
     async with gate.database.session() as session:
         server = await session.scalar(select(Connection).where(Connection.name == "flights"))
