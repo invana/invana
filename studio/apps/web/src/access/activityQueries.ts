@@ -1,11 +1,12 @@
 /**
- * Access › Activity's reads: the Dashboard, the Events list and the evidence pack. One event's detail is
+ * Access › Activity's reads: the Dashboard, the Events list, its CSV and the evidence pack. One event's detail is
  * `readStepEvent` (Agents), read behind a fresh sign-in.
  *
  * | Hook | Reads |
  * |---|---|
  * | `useSummary` | `GET /api/activity/summary`: totals, by hour, refused, writes, most-sent fields, by agent |
- * | `useEvents` | `GET /api/activity/events`: the person's steps, filtered and paged by the engine |
+ * | `useEvents` | `GET /api/activity/events`: the person's steps, filtered and paged by the engine, and their runs |
+ * | `exportEvents` | `GET /api/activity/events/export`: every step the filters match, saved as a CSV file |
  * | `exportEvidence` | `POST /api/activity/evidence`: the signed pack for the window, saved as a file (a fresh sign-in) |
  *
  * A window is a span of whole days, as the engine counts them (UTC). Every figure is the engine's; the pages
@@ -79,6 +80,32 @@ export function useSummary(when: Window, graph: string) {
 	});
 }
 
+/** The filters as the engine reads them, for the list and its export. */
+function filterQuery(f: EventFilters) {
+	return {
+		...windowDates(f.when),
+		agent: f.agent || undefined,
+		kind: f.kind || undefined,
+		state: f.state || undefined,
+		destination: f.destination || undefined,
+		field: f.field || undefined,
+		min_ms: f.min_ms ? Number(f.min_ms) : undefined,
+	};
+}
+
+/** Save a response's file under the name the engine gave it, else `fallback`. */
+function save(data: Blob, response: Response, fallback: string) {
+	const named = /filename="([^"]+)"/.exec(
+		response.headers.get("Content-Disposition") ?? "",
+	);
+	const url = URL.createObjectURL(data);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = named?.[1] ?? fallback;
+	link.click();
+	URL.revokeObjectURL(url);
+}
+
 /** One page of the person's steps, newest first. */
 export function useEvents(f: EventFilters) {
 	return useQuery<EventPage>({
@@ -88,13 +115,7 @@ export function useEvents(f: EventFilters) {
 			const { data, error } = await api.GET("/api/activity/events", {
 				params: {
 					query: {
-						...windowDates(f.when),
-						agent: f.agent || undefined,
-						kind: f.kind || undefined,
-						state: f.state || undefined,
-						destination: f.destination || undefined,
-						field: f.field || undefined,
-						min_ms: f.min_ms ? Number(f.min_ms) : undefined,
+						...filterQuery(f),
 						offset: f.page * EVENTS_PAGE,
 						limit: EVENTS_PAGE,
 					},
@@ -115,13 +136,15 @@ export async function exportEvidence(when: Window): Promise<void> {
 		parseAs: "blob",
 	});
 	if (!data) throw new ProblemError(error);
-	const named = /filename="([^"]+)"/.exec(
-		response.headers.get("Content-Disposition") ?? "",
+	save(data as Blob, response, `invana-evidence-${until}.zip`);
+}
+
+/** Save every step the filters match as CSV. Rejects with `activity.too_many` past what one file holds. */
+export async function exportEvents(f: EventFilters): Promise<void> {
+	const { data, error, response } = await api.GET(
+		"/api/activity/events/export",
+		{ params: { query: filterQuery(f) }, parseAs: "blob" },
 	);
-	const url = URL.createObjectURL(data as Blob);
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = named?.[1] ?? `invana-evidence-${until}.zip`;
-	link.click();
-	URL.revokeObjectURL(url);
+	if (!data) throw new ProblemError(error);
+	save(data as Blob, response, "invana-events.csv");
 }

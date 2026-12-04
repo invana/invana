@@ -3541,6 +3541,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/activity/events/export": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Export Events
+		 * @description Every step the list shows for these filters, as CSV; never a value or what was sent.
+		 */
+		get: operations["export_events_api_activity_events_export_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/activity/events/{step_id}": {
 		parameters: {
 			query?: never;
@@ -3863,7 +3883,7 @@ export interface components {
 		};
 		/**
 		 * AgentCount
-		 * @description One agent's runs, how many sent to Cloud, its writes and refusals in the window.
+		 * @description One agent's runs, how many sent to Cloud, its writes and refusals in the window; zero when it has no steps.
 		 */
 		AgentCount: {
 			/** Agent Id */
@@ -3880,6 +3900,8 @@ export interface components {
 			steps: number;
 			/** Refused */
 			refused: number;
+			/** Sees Nothing */
+			sees_nothing: boolean;
 		};
 		/**
 		 * AgentDestination
@@ -5164,6 +5186,8 @@ export interface components {
 			state: components["schemas"]["invana__backend__policies__models__StepState"];
 			/** Refusal */
 			refusal: string | null;
+			/** Rows */
+			rows: number | null;
 			/** Tokens In */
 			tokens_in: number;
 			/** Tokens Out */
@@ -5192,6 +5216,10 @@ export interface components {
 			fields: components["schemas"]["SentField"][];
 			/** Sent */
 			sent: string | null;
+			/** Question */
+			question: string | null;
+			/** Asked At */
+			asked_at: string | null;
 		};
 		/**
 		 * EventOut
@@ -5221,6 +5249,8 @@ export interface components {
 			state: components["schemas"]["invana__backend__policies__models__StepState"];
 			/** Refusal */
 			refusal: string | null;
+			/** Rows */
+			rows: number | null;
 			/** Tokens In */
 			tokens_in: number;
 			/** Tokens Out */
@@ -5244,13 +5274,15 @@ export interface components {
 		};
 		/**
 		 * EventPage
-		 * @description One page of events, newest first, and how many match.
+		 * @description One page of events, newest first, how many steps match and in how many runs.
 		 */
 		EventPage: {
 			/** Events */
 			events: components["schemas"]["EventOut"][];
 			/** Total */
 			total: number;
+			/** Runs */
+			runs: number;
 		};
 		/**
 		 * EvidenceIn
@@ -5368,6 +5400,10 @@ export interface components {
 			private: number;
 			/** Cloud */
 			cloud: number;
+			/** Capped Private */
+			capped_private: boolean;
+			/** Capped Cloud */
+			capped_cloud: boolean;
 		};
 		/**
 		 * FieldIn
@@ -8299,6 +8335,8 @@ export interface components {
 			side: string | null;
 			/** Target */
 			target: string | null;
+			/** Destination Id */
+			destination_id: string | null;
 			/** Destination */
 			destination: string | null;
 			/** Agent Id */
@@ -8307,6 +8345,8 @@ export interface components {
 			agent: string | null;
 			/** Steps */
 			steps: number;
+			/** Last Run Id */
+			last_run_id: string | null;
 		};
 		/**
 		 * RenameIn
@@ -10394,6 +10434,11 @@ export interface components {
 			agent: string | null;
 			/** Steps */
 			steps: number;
+			/**
+			 * Last At
+			 * Format: date-time
+			 */
+			last_at: string;
 		};
 		/**
 		 * WorldRef
@@ -17747,6 +17792,8 @@ export interface operations {
 	list_events_api_activity_events_get: {
 		parameters: {
 			query?: {
+				offset?: number;
+				limit?: number;
 				agent?: string | null;
 				kind?: components["schemas"]["StepKind"] | null;
 				state?: components["schemas"]["StepState-Input"] | null;
@@ -17755,8 +17802,6 @@ export interface operations {
 				since?: string | null;
 				until?: string | null;
 				min_ms?: number | null;
-				offset?: number;
-				limit?: number;
 			};
 			header?: never;
 			path?: never;
@@ -17771,6 +17816,44 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["EventPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	export_events_api_activity_events_export_get: {
+		parameters: {
+			query?: {
+				agent?: string | null;
+				kind?: components["schemas"]["StepKind"] | null;
+				state?: components["schemas"]["StepState-Input"] | null;
+				destination?: string | null;
+				field?: string | null;
+				since?: string | null;
+				until?: string | null;
+				min_ms?: number | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/csv": unknown;
 				};
 			};
 			/** @description Validation Error */

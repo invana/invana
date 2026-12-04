@@ -1,7 +1,7 @@
 /**
  * One event of Access › Activity › Events, in the right sheet: exactly what was sent, each field it carried
- * with its level and how it went, the job and the cap it was sent under, why it was refused, and **Open the
- * run**. What was sent needs a fresh sign-in, so the sheet asks for one as it opens.
+ * with its level and how it went, the job and the cap it was sent under, why it was refused, and its run:
+ * the question and when it was asked, with **Open the run**. What was sent needs a fresh sign-in, so the sheet asks for one as it opens.
  *
  *     <ActivityEventSheet id={step} onClose={() => …} />
  */
@@ -179,6 +179,13 @@ export function ActivityEventSheet({
 							<PropertyRow label="Job">{event.job ?? "—"}</PropertyRow>
 							<PropertyRow label="Cap">{event.cap ?? "—"}</PropertyRow>
 							<PropertyRow label="Took">{took(event.took_ms)}</PropertyRow>
+							{event.question != null && (
+								<PropertyRow label="Run">
+									{event.asked_at &&
+										`${new Date(event.asked_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · `}
+									“{event.question}”
+								</PropertyRow>
+							)}
 						</PropertyList>
 						{event.run_id && (
 							<Button

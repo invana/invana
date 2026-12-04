@@ -1,8 +1,9 @@
 /**
  * Access › Activity › Dashboard (AC-8): the person's own runs, from their data's side, for a window and
  * one Graph or every Graph. Totals; steps sent by hour, Private vs Cloud; refusals by reason with where to
- * fix each; what agents wrote; the most-sent fields (a number opens Events); and each agent (**Runs ›**
- * opens Agents › Runs). **Export evidence** saves the signed pack for the window, after a fresh sign-in.
+ * fix each (one refusal opens its run); what agents wrote and until when; the most-sent fields, marked
+ * where a cap held one back (a number opens Events); and every agent, one with no steps a zero row
+ * (**Runs ›** opens Agents › Runs). **Export evidence** saves the signed pack for the window, after a fresh sign-in.
  *
  * Every figure is the engine's (`GET /api/activity/summary`); this page only formats it.
  */
@@ -16,6 +17,7 @@ import {
 	SelectValue,
 } from "@invana/forms";
 import {
+	Badge,
 	Button,
 	EmptyState,
 	MetricGrid,
@@ -67,6 +69,17 @@ function eventsAt(
 	for (const [k, v] of Object.entries(filters)) if (v) q.set(k, v);
 	const s = q.toString();
 	return `${accessPaths.events()}${s ? `?${s}` : ""}`;
+}
+
+/** "before 10:00": the hour after a write, with its day when the window is longer than today. */
+function before(at: string, when: Window): string {
+	const d = new Date(at);
+	d.setMinutes(60, 0, 0);
+	return `before ${d.toLocaleString([], {
+		...(when === "today" ? {} : { day: "numeric", month: "short" }),
+		hour: "2-digit",
+		minute: "2-digit",
+	})}`;
 }
 
 function AgentName({ name }: { name: string | null }) {
@@ -250,9 +263,18 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 									<TableCell className="text-right">
 										{r.side === "cap" && r.agent_id ? (
 											<Button asChild size="sm" variant="outline">
-												<Link to={accessPaths.check(r.agent_id)}>
+												<Link
+													to={accessPaths.check(
+														r.agent_id,
+														r.destination_id ?? undefined,
+													)}
+												>
 													Check access
 												</Link>
+											</Button>
+										) : r.steps === 1 && r.last_run_id ? (
+											<Button asChild size="sm" variant="outline">
+												<Link to={agentPaths.run(r.last_run_id)}>The run</Link>
 											</Button>
 										) : (
 											<Button asChild size="sm" variant="outline">
@@ -309,6 +331,10 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 									</TableCell>
 									<TableCell className="text-right tabular-nums">
 										{w.steps.toLocaleString()}
+										<span className="text-muted-foreground">
+											{" "}
+											· {before(w.last_at, when)}
+										</span>
 									</TableCell>
 									<TableCell className="text-right">
 										<Button asChild size="sm" variant="outline">
@@ -356,11 +382,16 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 							{summary.fields.map((f) => (
 								<TableRow key={f.target}>
 									<TableCell className="font-mono">{f.target}</TableCell>
-									{[f.private, f.cloud].map((n, i) => (
+									{(
+										[
+											[f.private, f.capped_private],
+											[f.cloud, f.capped_cloud],
+										] as const
+									).map(([n, capped], i) => (
 										<TableCell
 											// biome-ignore lint/suspicious/noArrayIndexKey: two fixed columns
 											key={i}
-											className="text-right tabular-nums"
+											className="whitespace-nowrap text-right tabular-nums"
 										>
 											<Link
 												to={eventsAt(when, { field: f.target })}
@@ -368,6 +399,9 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 											>
 												{n.toLocaleString()}
 											</Link>
+											{capped && (
+												<span className="text-muted-foreground"> · capped</span>
+											)}
 										</TableCell>
 									))}
 								</TableRow>
@@ -412,28 +446,47 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 									<TableCell className="text-right tabular-nums">
 										{a.runs.toLocaleString()}
 									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{a.to_cloud.toLocaleString()}
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{a.wrote.toLocaleString()}
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{a.refused.toLocaleString()}
-									</TableCell>
-									<TableCell className="text-right">
-										{a.agent_id && (
-											<Button asChild size="sm" variant="outline">
-												<Link to={agentPaths.runs(a.agent_id)}>Runs ›</Link>
-											</Button>
-										)}
-									</TableCell>
+									{a.steps === 0 ? (
+										<TableCell colSpan={4}>
+											{a.sees_nothing && (
+												<Badge variant="soft" size="sm" tone="muted">
+													Sees nothing
+												</Badge>
+											)}
+										</TableCell>
+									) : (
+										<AgentFigures agent={a} />
+									)}
 								</TableRow>
 							))}
 						</TableBody>
 					</Table>
 				</PanelBox>
 			</div>
+		</>
+	);
+}
+
+/** An agent's figures past its runs: to Cloud, wrote, refused and **Runs ›**. */
+function AgentFigures({ agent: a }: { agent: Summary["agents"][number] }) {
+	return (
+		<>
+			<TableCell className="text-right tabular-nums">
+				{a.to_cloud.toLocaleString()}
+			</TableCell>
+			<TableCell className="text-right tabular-nums">
+				{a.wrote.toLocaleString()}
+			</TableCell>
+			<TableCell className="text-right tabular-nums">
+				{a.refused.toLocaleString()}
+			</TableCell>
+			<TableCell className="text-right">
+				{a.agent_id && (
+					<Button asChild size="sm" variant="outline">
+						<Link to={agentPaths.runs(a.agent_id)}>Runs ›</Link>
+					</Button>
+				)}
+			</TableCell>
 		</>
 	);
 }

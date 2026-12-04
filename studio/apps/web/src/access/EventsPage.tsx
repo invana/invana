@@ -1,12 +1,14 @@
 /**
  * Access › Activity › Events (AC-9): every step of the person's runs (LLM calls, tool calls, queries, file
  * reads and writes, refusals), newest first. Filters (agent, when, kind, state, field, sent to, duration)
- * and the page live in the address; the engine filters, counts and pages. A row opens the event in the
- * right sheet: exactly what was sent, after a fresh sign-in, and its run.
+ * and the page live in the address; the engine filters, counts steps and runs, and pages. A row opens the
+ * event in the right sheet: exactly what was sent, after a fresh sign-in, and its run. **Export these**
+ * saves every step the filters match as CSV.
  */
 
 import {
 	Badge,
+	Button,
 	EmptyState,
 	FilterChip,
 	MultiFilterChip,
@@ -17,6 +19,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { kindLabel, STEP_KINDS } from "@/agents/parts";
 import { useAgents } from "@/agents/queries";
@@ -29,6 +32,7 @@ import {
 	type ActivityEvent,
 	EVENTS_PAGE,
 	type EventFilters,
+	exportEvents,
 	useEvents,
 } from "./activityQueries";
 import { useDestinations } from "./checkQueries";
@@ -53,9 +57,10 @@ const TONE = {
 
 type Key = Exclude<keyof EventFilters, "when" | "page"> | "page" | "event";
 
-/** What a row carried: its fields, or for a refusal what was refused and why. */
+/** What a row carried: its fields, a query's rows, or for a refusal what was refused and why. */
 function carried(e: ActivityEvent): string {
 	if (e.state === "refused") return `${e.name} · ${refusalWords(e.refusal)}`;
+	if (e.rows != null) return count(e.rows, "row");
 	return e.carried.length ? e.carried.join(", ") : e.name;
 }
 
@@ -76,6 +81,20 @@ export function EventsPage() {
 	const agents = useAgents();
 	const destinations = useDestinations();
 	const events = useEvents(filters);
+	const [exporting, setExporting] = useState(false);
+	const [error, setError] = useState<unknown>(null);
+
+	const download = async () => {
+		setError(null);
+		setExporting(true);
+		try {
+			await exportEvents(filters);
+		} catch (e) {
+			setError(e);
+		} finally {
+			setExporting(false);
+		}
+	};
 
 	/** Change one filter; any change but the page or the open event goes back to the first page. */
 	const set = (key: Key, value: string) =>
@@ -98,7 +117,20 @@ export function EventsPage() {
 				tab="events"
 				lead="every step of every run: LLM calls, tool calls, queries, file reads and writes, refusals"
 				when={when}
+				actions={
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={exporting || !events.data?.total}
+						onClick={download}
+					>
+						Export these
+					</Button>
+				}
 			/>
+			{error != null && (
+				<ErrorAlert error={error} title="The events didn't export" />
+			)}
 			<div className="flex flex-wrap items-center gap-2">
 				<MultiFilterChip
 					label="Agent"
@@ -153,7 +185,8 @@ export function EventsPage() {
 				<span className="flex-1" />
 				{events.data && (
 					<span className="text-muted-foreground text-sm">
-						{count(events.data.total, "event")}
+						{count(events.data.total, "event")} in{" "}
+						{count(events.data.runs, "run")}
 					</span>
 				)}
 			</div>

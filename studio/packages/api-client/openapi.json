@@ -12881,6 +12881,29 @@
 				],
 				"parameters": [
 					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					},
+					{
 						"name": "agent",
 						"in": "query",
 						"required": false,
@@ -13012,29 +13035,6 @@
 							],
 							"title": "Min Ms"
 						}
-					},
-					{
-						"name": "offset",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"minimum": 0,
-							"default": 0,
-							"title": "Offset"
-						}
-					},
-					{
-						"name": "limit",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"maximum": 200,
-							"minimum": 1,
-							"default": 50,
-							"title": "Limit"
-						}
 					}
 				],
 				"responses": {
@@ -13046,6 +13046,172 @@
 									"$ref": "#/components/schemas/EventPage"
 								}
 							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/activity/events/export": {
+			"get": {
+				"tags": ["activity"],
+				"summary": "Export Events",
+				"description": "Every step the list shows for these filters, as CSV; never a value or what was sent.",
+				"operationId": "export_events_api_activity_events_export_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "agent",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Agent"
+						}
+					},
+					{
+						"name": "kind",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/StepKind"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Kind"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/StepState-Input"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "State"
+						}
+					},
+					{
+						"name": "destination",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Destination"
+						}
+					},
+					{
+						"name": "field",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Field"
+						}
+					},
+					{
+						"name": "since",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Since"
+						}
+					},
+					{
+						"name": "until",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Until"
+						}
+					},
+					{
+						"name": "min_ms",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "number",
+									"minimum": 0
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Min Ms"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"text/csv": {}
 						}
 					},
 					"422": {
@@ -13797,6 +13963,10 @@
 					"refused": {
 						"type": "integer",
 						"title": "Refused"
+					},
+					"sees_nothing": {
+						"type": "boolean",
+						"title": "Sees Nothing"
 					}
 				},
 				"type": "object",
@@ -13807,10 +13977,11 @@
 					"to_cloud",
 					"wrote",
 					"steps",
-					"refused"
+					"refused",
+					"sees_nothing"
 				],
 				"title": "AgentCount",
-				"description": "One agent's runs, how many sent to Cloud, its writes and refusals in the window."
+				"description": "One agent's runs, how many sent to Cloud, its writes and refusals in the window; zero when it has no steps."
 			},
 			"AgentDestination": {
 				"properties": {
@@ -16915,6 +17086,17 @@
 						],
 						"title": "Refusal"
 					},
+					"rows": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Rows"
+					},
 					"tokens_in": {
 						"type": "integer",
 						"title": "Tokens In"
@@ -16991,6 +17173,29 @@
 							}
 						],
 						"title": "Sent"
+					},
+					"question": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Question"
+					},
+					"asked_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Asked At"
 					}
 				},
 				"type": "object",
@@ -17006,13 +17211,16 @@
 					"private",
 					"state",
 					"refusal",
+					"rows",
 					"tokens_in",
 					"tokens_out",
 					"took_ms",
 					"created_at",
 					"refusal_detail",
 					"fields",
-					"sent"
+					"sent",
+					"question",
+					"asked_at"
 				],
 				"title": "EventDetail",
 				"description": "One step with its refusal's detail, the fields it carried and exactly what it sent."
@@ -17113,6 +17321,17 @@
 						],
 						"title": "Refusal"
 					},
+					"rows": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Rows"
+					},
 					"tokens_in": {
 						"type": "integer",
 						"title": "Tokens In"
@@ -17174,6 +17393,7 @@
 					"private",
 					"state",
 					"refusal",
+					"rows",
 					"tokens_in",
 					"tokens_out",
 					"took_ms",
@@ -17194,12 +17414,16 @@
 					"total": {
 						"type": "integer",
 						"title": "Total"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
 					}
 				},
 				"type": "object",
-				"required": ["events", "total"],
+				"required": ["events", "total", "runs"],
 				"title": "EventPage",
-				"description": "One page of events, newest first, and how many match."
+				"description": "One page of events, newest first, how many steps match and in how many runs."
 			},
 			"EvidenceIn": {
 				"properties": {
@@ -17457,10 +17681,24 @@
 					"cloud": {
 						"type": "integer",
 						"title": "Cloud"
+					},
+					"capped_private": {
+						"type": "boolean",
+						"title": "Capped Private"
+					},
+					"capped_cloud": {
+						"type": "boolean",
+						"title": "Capped Cloud"
 					}
 				},
 				"type": "object",
-				"required": ["target", "private", "cloud"],
+				"required": [
+					"target",
+					"private",
+					"cloud",
+					"capped_private",
+					"capped_cloud"
+				],
 				"title": "FieldCount",
 				"description": "How often one field was carried, to Private and to Cloud destinations."
 			},
@@ -23751,6 +23989,18 @@
 						],
 						"title": "Target"
 					},
+					"destination_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Destination Id"
+					},
 					"destination": {
 						"anyOf": [
 							{
@@ -23788,6 +24038,18 @@
 					"steps": {
 						"type": "integer",
 						"title": "Steps"
+					},
+					"last_run_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Last Run Id"
 					}
 				},
 				"type": "object",
@@ -23795,10 +24057,12 @@
 					"refusal",
 					"side",
 					"target",
+					"destination_id",
 					"destination",
 					"agent_id",
 					"agent",
-					"steps"
+					"steps",
+					"last_run_id"
 				],
 				"title": "RefusedCount",
 				"description": "Refused steps for one reason, on one target, by one agent, at one destination."
@@ -28635,10 +28899,22 @@
 					"steps": {
 						"type": "integer",
 						"title": "Steps"
+					},
+					"last_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Last At"
 					}
 				},
 				"type": "object",
-				"required": ["destination", "path", "agent_id", "agent", "steps"],
+				"required": [
+					"destination",
+					"path",
+					"agent_id",
+					"agent",
+					"steps",
+					"last_at"
+				],
 				"title": "WriteCount",
 				"description": "Files one agent wrote in one place."
 			},
