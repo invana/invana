@@ -73,6 +73,7 @@ def test_the_assistant_comes_first_with_the_starter_and_a_new_agent_sees_nothing
     twice = client.post("/api/agents", json={"name": "Records finder"}, headers=me)
     listed = client.get("/api/agents", headers=me).json()
     agent = made.json()["id"]
+    renamed = client.put(f"/api/agents/{agent}", json={"name": "Assistant"}, headers=me)
     _graph_and_runs(settings, "grace", agent)
     refused = client.post(f"/api/agents/{agent}/run", json={"graph": "care"}, headers=me)
     theirs = client.get(f"/api/agents/{agent}", headers=ada)
@@ -84,6 +85,7 @@ def test_the_assistant_comes_first_with_the_starter_and_a_new_agent_sees_nothing
         ("Records finder", False, None),
     ]
     assert (twice.status_code, twice.json()["code"]) == (409, "agent.name_taken")
+    assert (renamed.status_code, renamed.json()["code"]) == (409, "agent.name_taken")
     assert (refused.status_code, refused.json()["code"]) == (409, "agent.no_job")
     assert theirs.status_code == 404
     assert kept.status_code == 422

@@ -48,8 +48,16 @@ function isProblem(value: unknown): value is Problem {
 	);
 }
 
-/** The sentence to show for an error body the engine returned. */
-export function problemMessage(error: unknown): string {
+/** The engine's body, also from inside an error that carries it as `problem`. */
+function bodyOf(error: unknown): unknown {
+	return typeof error === "object" && error !== null && "problem" in error
+		? error.problem
+		: error;
+}
+
+/** The sentence to show for an error body the engine returned, or an error that carries one. */
+export function problemMessage(failure: unknown): string {
+	const error = bodyOf(failure);
 	if (
 		isProblem(error) &&
 		(USER_FACING.has(error.code) ||

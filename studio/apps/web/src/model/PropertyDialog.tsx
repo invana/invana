@@ -79,6 +79,7 @@ export function PropertyDialog({
 	graph,
 	owner,
 	initial,
+	taken,
 	open,
 	onOpenChange,
 	onSave,
@@ -89,6 +90,8 @@ export function PropertyDialog({
 	owner: string;
 	/** The property being edited; `null` adds one. */
 	initial: Property | null;
+	/** The owner's properties, by name: a new name may not be one of them. */
+	taken: string[];
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onSave: (property: Property) => void;
@@ -99,6 +102,8 @@ export function PropertyDialog({
 		defaultValues: { property: blank() },
 	});
 	const p = form.watch("property") as PropertyForm;
+	const clash =
+		p.name.trim() !== initial?.name && taken.includes(p.name.trim());
 
 	// Each opening starts from the property being edited, or a blank one.
 	useEffect(() => {
@@ -209,6 +214,11 @@ export function PropertyDialog({
 									serves as its range index.
 								</p>
 							)}
+							{clash && (
+								<p role="alert" className="text-destructive text-sm">
+									{owner} already has a property named {p.name.trim()}.
+								</p>
+							)}
 							{error && (
 								<p role="alert" className="text-destructive text-sm">
 									{error}
@@ -222,7 +232,10 @@ export function PropertyDialog({
 								>
 									Cancel
 								</Button>
-								<Button type="submit" disabled={!p.name.trim() || pending}>
+								<Button
+									type="submit"
+									disabled={!p.name.trim() || clash || pending}
+								>
 									Save to draft
 								</Button>
 							</DialogFooter>

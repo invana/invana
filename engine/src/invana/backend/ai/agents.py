@@ -281,12 +281,13 @@ async def save_agent(
 
     agent = await _own(session, principal, agent_id) if agent_id else Agent(user_id=principal.user_id)
     before = set(await llms_of(session, agent)) if agent_id else set()
-    for key, value in data.model_dump().items():
-        setattr(agent, key, value)
-    if agent_id and await _job(session, agent.id) is not None:
-        added = [c for c in await llms_of(session, agent) if c not in before]
-        await _fresh_for_cloud(session, principal, added)
-    await _check_llm(session, pool, principal, data)
+    with session.no_autoflush:  # a taken name is raised by the flush below, as agent.name_taken
+        for key, value in data.model_dump().items():
+            setattr(agent, key, value)
+        if agent_id and await _job(session, agent.id) is not None:
+            added = [c for c in await llms_of(session, agent) if c not in before]
+            await _fresh_for_cloud(session, principal, added)
+        await _check_llm(session, pool, principal, data)
     session.add(agent)
     try:
         await session.flush()

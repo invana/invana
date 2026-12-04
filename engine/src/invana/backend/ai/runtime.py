@@ -23,6 +23,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+import anyio
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -571,5 +572,6 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
         await _settle(ctx, begun, TurnState.FAILED, **totals())
         yield Event(event="error", data={"code": error.code, "detail": error.detail})
     except BaseException:
-        await _settle(ctx, begun, TurnState.STOPPED, **totals())  # the client went away
+        with anyio.CancelScope(shield=True):  # the client went away: its stream is cancelled, the save must not be
+            await _settle(ctx, begun, TurnState.STOPPED, **totals())
         raise

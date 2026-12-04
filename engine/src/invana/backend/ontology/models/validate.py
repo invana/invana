@@ -145,6 +145,24 @@ def _geo(t: EffectiveType) -> list[Issue]:
     return issues
 
 
+def _shared_labels(content: Content) -> list[Issue]:
+    """A database label held by two concrete node types: a node holds one label, its most specific type's."""
+    holders: dict[str, list[str]] = {}
+    for t in content.node_types:
+        if not t.abstract:
+            holders.setdefault(t.label or t.name, []).append(t.name)
+    return [
+        Issue(
+            code="type.label_shared",
+            where=name,
+            message=f"{name} has the label {label}, which {', '.join(n for n in names if n != name)} also has.",
+        )
+        for label, names in holders.items()
+        if len(names) > 1
+        for name in names
+    ]
+
+
 def validate_content(content: Content) -> list[Issue]:
     """Every issue that stops ``content`` from being published; empty when it is valid."""
     issues: list[Issue] = []
@@ -156,6 +174,7 @@ def validate_content(content: Content) -> list[Issue]:
         issues += _redefined(resolved)
         issues += _geo(resolved)
         issues += _properties(node_type.name, node_type.properties)
+    issues += _shared_labels(content)
     for edge_type in content.edge_types:
         for end in (edge_type.source_key, edge_type.target_key):
             if content.node_type(end) is None:

@@ -109,6 +109,7 @@ function Loaded({ policy }: { policy: Policy }) {
 	const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 	const edit = policy.builtin ? undefined : setDraft;
 	const impact = useImpact(policy.id, draft, dirty);
+	const gains = (impact.data ?? []).filter((g) => !g.nothing); // a row that gains nothing lets nothing through
 	const save = useSavePolicy(policy.id);
 	const create = useCreatePolicy();
 	const fresh = useFreshSignIn();
@@ -237,12 +238,12 @@ function Loaded({ policy }: { policy: Policy }) {
 					</AlertDescription>
 				</Alert>
 			)}
-			{dirty && impact.data && impact.data.length > 0 && (
+			{dirty && gains.length > 0 && (
 				<Alert tone="warning">
 					<TriangleAlert aria-hidden />
 					<AlertDescription>
-						Saving lets more through. {impact.data.map(gained).join(" · ")}.
-						Saving asks you to sign in again.
+						Saving lets more through. {gains.map(gained).join(" · ")}. Saving
+						asks you to sign in again.
 					</AlertDescription>
 				</Alert>
 			)}

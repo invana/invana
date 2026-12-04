@@ -444,6 +444,7 @@ export function TypePage() {
 				graph={graph}
 				owner={node.name}
 				initial={editing ?? null}
+				taken={node.properties.map((x) => x.name)}
 				open={editing !== undefined}
 				onOpenChange={(o) => !o && setEditing(undefined)}
 				onSave={saveProperty}
