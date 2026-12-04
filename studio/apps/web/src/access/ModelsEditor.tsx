@@ -12,7 +12,8 @@
  *     <ModelsEditor value={draft} onChange={setDraft} why={suggestion.why} />
  *
  * Without `onChange` every control is read-only (the starter). A field's kind is the model's published
- * version's; which records a type reaches is shown as stored.
+ * version's. Each node type says which of its records the policy reaches (`WhichRecords`), and each model
+ * shows one record as a tool call would carry it (`RecordPreview`).
  */
 
 import {
@@ -48,6 +49,7 @@ import {
 	type PolicyIn,
 	useModelCatalog,
 } from "./queries";
+import { RecordPreview, WhichRecords } from "./WhichRecords";
 
 /** What each rung lets an LLM or a tool have. */
 const RUNG_SAYS: Record<string, string> = {
@@ -331,10 +333,11 @@ function ModelSection({
 	}
 	const listed = new Set(rows.map((f) => f.target));
 	const addable = [...kinds.keys()].filter((k) => !listed.has(prefix + k));
-	const records = (type: string) =>
-		value.records.find(
-			(r) => r.graph === graph && (r.type === type || r.type === prefix + type),
-		);
+	const nodeTypes = content?.node_types ?? [];
+	const shown = [
+		...nodeTypes.map((t) => t.name),
+		...[...byType.keys()].filter((t) => !nodeTypes.some((n) => n.name === t)),
+	];
 
 	return (
 		<PanelBox
@@ -378,23 +381,28 @@ function ModelSection({
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{[...byType].map(([type, fields]) => {
-							const filter = records(type);
+						{shown.map((type) => {
+							const fields = byType.get(type) ?? [];
+							const node = nodeTypes.find((t) => t.name === type);
 							return (
 								<Fragment key={type}>
 									<TableRow>
-										<TableCell className="font-semibold">{type}</TableCell>
-										<TableCell
-											colSpan={4}
-											className="text-muted-foreground text-sm"
-										>
-											Which records:{" "}
-											{filter ? (
-												<span className="font-mono">
-													{JSON.stringify(filter.filter)}
-												</span>
+										<TableCell className="align-top font-semibold">
+											{type}
+										</TableCell>
+										<TableCell colSpan={4}>
+											{node ? (
+												<WhichRecords
+													graph={graph}
+													type={prefix + type}
+													properties={node.properties}
+													value={value}
+													onChange={onChange}
+												/>
 											) : (
-												"all records"
+												<span className="text-muted-foreground text-sm">
+													an edge type: Which records is set on node types
+												</span>
 											)}
 										</TableCell>
 									</TableRow>
@@ -436,6 +444,14 @@ function ModelSection({
 						)}
 					</TableBody>
 				</Table>
+			)}
+			{nodeTypes.length > 0 && (
+				<div className="p-3">
+					<RecordPreview
+						value={value}
+						types={nodeTypes.map((t) => ({ graph, type: prefix + t.name }))}
+					/>
+				</div>
 			)}
 			{!content && info.data && (
 				<p className="p-3 text-muted-foreground text-sm">

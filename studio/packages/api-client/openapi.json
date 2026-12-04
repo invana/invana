@@ -11645,6 +11645,96 @@
 				}
 			}
 		},
+		"/api/policies/records/count": {
+			"post": {
+				"tags": ["policies"],
+				"summary": "Records Count",
+				"description": "How many of a type's records its Which records filters keep, of all it holds; nothing is saved.",
+				"operationId": "records_count_api_policies_records_count_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CountIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Matched"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/policies/preview": {
+			"post": {
+				"tags": ["policies"],
+				"summary": "One Record",
+				"description": "The first record inside the tabs' Which records, as a tool call would carry it under them; nothing is saved.",
+				"operationId": "one_record_api_policies_preview_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PreviewIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Preview"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/policies/move": {
 			"get": {
 				"tags": ["policies"],
@@ -16273,6 +16363,30 @@
 				"title": "Constraint",
 				"description": "Bounds on a property's values: a range, or a list of allowed values."
 			},
+			"CountIn": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"where": {
+						"items": {
+							"$ref": "#/components/schemas/Filter"
+						},
+						"type": "array",
+						"title": "Where",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["graph", "type"],
+				"title": "CountIn",
+				"description": "A type's Which records filters, before they are saved."
+			},
 			"CoveredModel": {
 				"properties": {
 					"graph": {
@@ -20777,6 +20891,22 @@
 				"title": "Match",
 				"description": "A property a target matches, and why."
 			},
+			"Matched": {
+				"properties": {
+					"matched": {
+						"type": "integer",
+						"title": "Matched"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
+					}
+				},
+				"type": "object",
+				"required": ["matched", "total"],
+				"title": "Matched",
+				"description": "How many of a type's records the filters keep, of all it holds."
+			},
 			"Measure": {
 				"properties": {
 					"name": {
@@ -23269,6 +23399,77 @@
 				"required": ["max_tokens", "max_steps", "keep_days"],
 				"title": "PreferencesOut",
 				"description": "A person's preferences."
+			},
+			"Preview": {
+				"properties": {
+					"key": {
+						"anyOf": [
+							{},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Key"
+					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/PreviewField"
+						},
+						"type": "array",
+						"title": "Fields"
+					}
+				},
+				"type": "object",
+				"required": ["key", "fields"],
+				"title": "Preview",
+				"description": "The first record inside the tabs' Which records, as a tool call would carry it; key null when none matches."
+			},
+			"PreviewField": {
+				"properties": {
+					"field": {
+						"type": "string",
+						"title": "Field"
+					},
+					"range": {
+						"type": "string",
+						"title": "Range"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					},
+					"value": {
+						"anyOf": [
+							{},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Value"
+					}
+				},
+				"type": "object",
+				"required": ["field", "range", "level", "value"],
+				"title": "PreviewField",
+				"description": "One property of the record, at the level the tabs give it."
+			},
+			"PreviewIn": {
+				"properties": {
+					"tabs": {
+						"$ref": "#/components/schemas/PolicyIn"
+					},
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					}
+				},
+				"type": "object",
+				"required": ["tabs", "graph", "type"],
+				"title": "PreviewIn",
+				"description": "The tabs being edited, and the type to show one record of."
 			},
 			"PreviewOut": {
 				"properties": {
@@ -28619,16 +28820,19 @@
 						"type": "string",
 						"title": "Type"
 					},
-					"filter": {
-						"additionalProperties": true,
-						"type": "object",
-						"title": "Filter"
+					"where": {
+						"items": {
+							"$ref": "#/components/schemas/Filter"
+						},
+						"type": "array",
+						"minItems": 1,
+						"title": "Where"
 					}
 				},
 				"type": "object",
-				"required": ["graph", "type", "filter"],
+				"required": ["graph", "type", "where"],
 				"title": "WhichRecords",
-				"description": "The records of one type the policy reaches: a QueryPlan filter."
+				"description": "The records of one type the policy reaches: QueryPlan filters, every one holding."
 			},
 			"WorldIn": {
 				"properties": {

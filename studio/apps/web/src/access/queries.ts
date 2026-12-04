@@ -12,6 +12,7 @@
  * | `useCreatePolicy` · `useSavePolicy` · `useDeletePolicy` | `POST` · `PUT` · `DELETE /api/policies` |
  * | `useAttach` · `useDetach` | `POST` · `DELETE /api/policies/{id}/attachments`, an agent's job or a connection's cap |
  * | `useModelCatalog` | every Graph of the person and its models, for **+ Add a model** |
+ * | `useRecordsCount` · `usePreview` | `POST /api/policies/records/count` · `/preview`: a type's Which records counted, and one record as a tool call carries it, before saving |
  *
  * A write that shows more (a level raised, a model, path or tool added, a job attached, a cap on a Cloud
  * destination) answers 401 `auth.reauth_required`: run it through `useFreshSignIn().run`.
@@ -21,6 +22,7 @@
 
 import type { components } from "@invana-studio/api-client";
 import {
+	keepPreviousData,
 	useMutation,
 	useQueries,
 	useQuery,
@@ -44,6 +46,9 @@ export type Gain = components["schemas"]["Gain"];
 export type Suggestion =
 	components["schemas"]["invana__backend__policies__suggest__Suggestion"];
 export type UsedAs = components["schemas"]["AttachedAs"];
+export type Filter = components["schemas"]["Filter"];
+export type Matched = components["schemas"]["Matched"];
+export type Preview = components["schemas"]["Preview"];
 
 export const policyKeys = {
 	all: ["policies"] as const,
@@ -177,6 +182,40 @@ export function useImpact(id: string, body: PolicyIn, enabled: boolean) {
 				"/api/policies/{policy_id}/impact",
 				{ params: { path: { policy_id: id } }, body, signal },
 			);
+			return data ?? fail(error);
+		},
+	});
+}
+
+/** How many of `type`'s records `where` keeps, of all it holds; while `where` is empty, nothing is asked. */
+export function useRecordsCount(graph: string, type: string, where: Filter[]) {
+	return useQuery<Matched>({
+		queryKey: ["policies", "records", graph, type, where],
+		enabled: where.length > 0,
+		placeholderData: keepPreviousData,
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.POST("/api/policies/records/count", {
+				body: { graph, type, where },
+				signal,
+			});
+			return data ?? fail(error);
+		},
+	});
+}
+
+/** The first record of `type` inside the tabs' Which records, at the levels the tabs give; nothing is saved. */
+export function usePreview(tabs: PolicyIn, graph: string, type: string) {
+	return useQuery<Preview>({
+		queryKey: ["policies", "preview", graph, type, tabs],
+		enabled: !!graph && !!type,
+		placeholderData: keepPreviousData,
+		queryFn: async ({ signal }) => {
+			// The wizard's draft has no name until its last step; the preview doesn't read it.
+			const named = { ...tabs, name: tabs.name.trim() || "Draft" };
+			const { data, error } = await api.POST("/api/policies/preview", {
+				body: { tabs: named, graph, type },
+				signal,
+			});
 			return data ?? fail(error);
 		},
 	});

@@ -3174,6 +3174,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/policies/records/count": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Records Count
+		 * @description How many of a type's records its Which records filters keep, of all it holds; nothing is saved.
+		 */
+		post: operations["records_count_api_policies_records_count_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/preview": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * One Record
+		 * @description The first record inside the tabs' Which records, as a tool call would carry it under them; nothing is saved.
+		 */
+		post: operations["one_record_api_policies_preview_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/policies/move": {
 		parameters: {
 			query?: never;
@@ -4809,6 +4849,21 @@ export interface components {
 			max?: number | string | null;
 			/** Values */
 			values?: string[] | null;
+		};
+		/**
+		 * CountIn
+		 * @description A type's Which records filters, before they are saved.
+		 */
+		CountIn: {
+			/** Graph */
+			graph: string;
+			/** Type */
+			type: string;
+			/**
+			 * Where
+			 * @default []
+			 */
+			where: components["schemas"]["Filter"][];
 		};
 		/**
 		 * CoveredModel
@@ -6858,6 +6913,16 @@ export interface components {
 			reason: string;
 		};
 		/**
+		 * Matched
+		 * @description How many of a type's records the filters keep, of all it holds.
+		 */
+		Matched: {
+			/** Matched */
+			matched: number;
+			/** Total */
+			total: number;
+		};
+		/**
 		 * Measure
 		 * @description One number per group: ``count`` of paths, or ``sum``, ``avg``, ``min``, ``max`` of a numeric property.
 		 */
@@ -7950,6 +8015,40 @@ export interface components {
 			max_tokens: components["schemas"]["Preference"];
 			max_steps: components["schemas"]["Preference"];
 			keep_days: components["schemas"]["Preference"];
+		};
+		/**
+		 * Preview
+		 * @description The first record inside the tabs' Which records, as a tool call would carry it; key null when none matches.
+		 */
+		Preview: {
+			/** Key */
+			key: unknown | null;
+			/** Fields */
+			fields: components["schemas"]["PreviewField"][];
+		};
+		/**
+		 * PreviewField
+		 * @description One property of the record, at the level the tabs give it.
+		 */
+		PreviewField: {
+			/** Field */
+			field: string;
+			/** Range */
+			range: string;
+			level: components["schemas"]["Level"];
+			/** Value */
+			value: unknown | null;
+		};
+		/**
+		 * PreviewIn
+		 * @description The tabs being edited, and the type to show one record of.
+		 */
+		PreviewIn: {
+			tabs: components["schemas"]["PolicyIn"];
+			/** Graph */
+			graph: string;
+			/** Type */
+			type: string;
 		};
 		/**
 		 * PreviewOut
@@ -10345,17 +10444,15 @@ export interface components {
 		};
 		/**
 		 * WhichRecords
-		 * @description The records of one type the policy reaches: a QueryPlan filter.
+		 * @description The records of one type the policy reaches: QueryPlan filters, every one holding.
 		 */
 		WhichRecords: {
 			/** Graph */
 			graph: string;
 			/** Type */
 			type: string;
-			/** Filter */
-			filter: {
-				[key: string]: unknown;
-			};
+			/** Where */
+			where: components["schemas"]["Filter"][];
 		};
 		/**
 		 * WorldIn
@@ -17183,6 +17280,72 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["CheckOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	records_count_api_policies_records_count_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["CountIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Matched"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	one_record_api_policies_preview_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PreviewIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Preview"];
 				};
 			};
 			/** @description Validation Error */
