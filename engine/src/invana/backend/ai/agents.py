@@ -414,6 +414,7 @@ class ByKind(BaseModel):
     query: int = 0
     file_read: int = 0
     file_write: int = 0
+    file_undo: int = 0
 
 
 class RunDetail(RunOut):

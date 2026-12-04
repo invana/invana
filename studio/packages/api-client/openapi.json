@@ -15188,6 +15188,11 @@
 						"type": "integer",
 						"title": "File Write",
 						"default": 0
+					},
+					"file_undo": {
+						"type": "integer",
+						"title": "File Undo",
+						"default": 0
 					}
 				},
 				"type": "object",
@@ -26429,7 +26434,14 @@
 			},
 			"StepKind": {
 				"type": "string",
-				"enum": ["llm", "tool", "query", "file_read", "file_write"],
+				"enum": [
+					"llm",
+					"tool",
+					"query",
+					"file_read",
+					"file_write",
+					"file_undo"
+				],
 				"title": "StepKind",
 				"description": "What one step of a run did."
 			},

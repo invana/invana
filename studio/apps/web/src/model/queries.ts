@@ -376,10 +376,8 @@ export function useDraft(graph: string, model: string) {
 		},
 		onSuccess: (changed) => {
 			if (changed) settle(queries, graph, changed);
-			else
-				void queries.invalidateQueries({
-					queryKey: modelKeys.model(graph, model),
-				});
+			// A discard: the Graph's own counts (its drafts open) change too, and the Graph's key holds the model's.
+			else void queries.invalidateQueries({ queryKey: modelKeys.graph(graph) });
 			void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
 			void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
 		},

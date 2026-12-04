@@ -112,7 +112,10 @@ export function ActivityEventSheet({
 	};
 
 	const refusal = event?.refusal_detail as Refusal | null | undefined;
-	const file = event?.kind === "file_read" || event?.kind === "file_write";
+	const file =
+		event?.kind === "file_read" ||
+		event?.kind === "file_write" ||
+		event?.kind === "file_undo";
 
 	return (
 		<Sheet open onOpenChange={(next) => !next && onClose()}>

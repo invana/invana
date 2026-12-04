@@ -76,6 +76,7 @@ class StepKind(StrEnum):
     QUERY = "query"
     FILE_READ = "file_read"
     FILE_WRITE = "file_write"
+    FILE_UNDO = "file_undo"  # the person putting back what an agent's write replaced
 
 
 class StepState(StrEnum):

@@ -23,7 +23,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { kindLabel, STEP_KINDS } from "@/agents/parts";
 import { useAgents } from "@/agents/queries";
-import { Pager } from "@/agents/RunsPage";
+import { Pager, started } from "@/agents/RunsPage";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { ActivityEventSheet } from "./ActivityEventSheet";
@@ -226,11 +226,11 @@ export function EventsPage() {
 												className="hover:underline"
 												onClick={() => set("event", e.id)}
 											>
-												{new Date(e.created_at).toLocaleTimeString()}
+												{started(e.created_at)}
 											</button>
 										</TableCell>
 										<TableCell className="whitespace-nowrap">
-											{e.state === "refused" ? "refused" : kindLabel(e.kind)}
+											{kindLabel(e.kind)}
 										</TableCell>
 										<TableCell className="whitespace-nowrap font-mono">
 											{e.destination ?? "—"}
@@ -238,7 +238,7 @@ export function EventsPage() {
 										<TableCell className="w-full max-w-0 truncate">
 											{carried(e)}
 										</TableCell>
-										<TableCell className="text-right">
+										<TableCell className="whitespace-nowrap text-right">
 											<Badge variant="soft" size="sm" tone={TONE[e.state]}>
 												{STATES.find((s) => s.value === e.state)?.label}
 											</Badge>

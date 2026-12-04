@@ -163,7 +163,7 @@ def test_an_agent_reads_and_writes_the_paths_its_job_gives_and_the_person_undoes
     assert scan.code == "files.not_text"
     assert '"created": false' in wrote
     assert (before, undone.status_code, again.status_code, after) == ("can", 200, 404, "done")
-    assert undone.json()["agent_id"] is None
+    assert (undone.json()["agent_id"], undone.json()["kind"]) == (None, "file_undo")
     assert (
         bucket.get_object(Bucket=STORE["bucket"], Key="firm/cases/brief.md")["Body"].read()
         == FILES["firm/cases/brief.md"]

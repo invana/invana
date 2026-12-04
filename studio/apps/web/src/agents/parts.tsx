@@ -33,6 +33,7 @@ export const STEP_KINDS: { value: RunStep["kind"]; label: string }[] = [
 	{ value: "tool", label: "tool call" },
 	{ value: "file_read", label: "file read" },
 	{ value: "file_write", label: "file write" },
+	{ value: "file_undo", label: "file undo" },
 ];
 
 export const kindLabel = (kind: RunStep["kind"]) =>

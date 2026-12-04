@@ -352,7 +352,7 @@ async def undo(
             f"{path} on the store {store.name} has changed since the agent wrote it, so it is not undone."
         )
     gate = Gateway(database, box, key, user_id=principal.user_id, agent_id=None, graph=None)
-    undone = await gate.open(StepKind.FILE_WRITE, store, path)
+    undone = await gate.open(StepKind.FILE_UNDO, store, path)
     began = time.perf_counter()
     try:
         if row.before is None:

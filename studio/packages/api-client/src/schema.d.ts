@@ -4393,6 +4393,11 @@ export interface components {
 			 * @default 0
 			 */
 			file_write: number;
+			/**
+			 * File Undo
+			 * @default 0
+			 */
+			file_undo: number;
 		};
 		/**
 		 * CallerCount
@@ -9400,7 +9405,13 @@ export interface components {
 		 * @description What one step of a run did.
 		 * @enum {string}
 		 */
-		StepKind: "llm" | "tool" | "query" | "file_read" | "file_write";
+		StepKind:
+			| "llm"
+			| "tool"
+			| "query"
+			| "file_read"
+			| "file_write"
+			| "file_undo";
 		/**
 		 * StepRead
 		 * @description A story's step, resolved from the read.
