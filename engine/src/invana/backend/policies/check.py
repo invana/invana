@@ -7,10 +7,11 @@ a field allowed and never used is access to take back::
     out = await check_access(session, principal, agent_id=agent.id, destination_id=provider.id, graph=graph)
     out.can_run                    # False: no job, or no cap where it sends
     out.fields[0].limited_by       # "cap": the destination's cap is what holds this field down
+    out.since, out.refused_runs_since  # the banner: since when it sends there, and the runs refused since
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -26,6 +27,7 @@ from invana.backend.ontology.models.store import actives
 from invana.backend.policies.compiled import Side, compile_reach
 from invana.backend.policies.destinations import is_private, private_networks
 from invana.backend.policies.models import FileAccess, Level, StepFieldDaily
+from invana.backend.policies.overview import LastRefusal, last_refusal, llms_of, refused_runs_since, sends_since
 
 USED_OVER = timedelta(days=30)
 
@@ -71,6 +73,9 @@ class CheckOut(BaseModel):
     job: str | None  # the policy's name; null: the agent sees nothing
     cap: str | None  # null: nothing is sent there
     can_run: bool
+    since: datetime | None  # the agent's first step there after its last step to an LLM provider it no longer uses
+    last_refusal: LastRefusal | None  # the agent's latest refused step
+    refused_runs_since: int  # runs with a refused step since then
     fields: list[FieldCheck]
     paths: list[PathCheck]
     tools: list[ToolCheck]
@@ -143,6 +148,7 @@ async def check_access(
                     connection_id=connection_id, tool=tool, job=bool(r.job), gets=bool(r.on), limited_by=r.limited_by
                 )
             )
+    sends_from = (await sends_since(session, agent, await llms_of(session, agent), [destination.id]))[0].since
     return CheckOut(
         agent=agent.name,
         destination=destination.name,
@@ -150,6 +156,9 @@ async def check_access(
         job=reach.job.name if reach.job else None,
         cap=reach.cap.name if reach.cap else None,
         can_run=reach.job is not None and reach.cap is not None,
+        since=sends_from,
+        last_refusal=await last_refusal(session, agent),
+        refused_runs_since=await refused_runs_since(session, agent, sends_from),
         fields=fields,
         paths=paths,
         tools=tools,

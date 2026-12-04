@@ -103,10 +103,12 @@ async def fits(body: SuggestIn, request: Request, principal: CurrentPrincipal, d
 
 
 @router.get("/overview")
-async def the_map(principal: CurrentPrincipal, database: DatabaseDep) -> Overview:
-    """The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations."""
+async def the_map(principal: CurrentPrincipal, database: DatabaseDep, graph: str | None = None) -> Overview:
+    """The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations;
+    with ``graph``, the policies with a model in that Graph and the agents they are the job of."""
     async with database.session() as session:
-        return await overview(session, principal)
+        g = await get_graph(session, graph, principal.user_id) if graph else None
+        return await overview(session, principal, g)
 
 
 @router.get("/sees-nothing")

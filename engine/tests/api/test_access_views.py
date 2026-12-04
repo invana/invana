@@ -1,17 +1,28 @@
 """The views behind the Access and Agents boards: what sees nothing, the map, what limits a policy, who gains from
 a change, each LLM with its cap, and how each policy fits an agent's job.
 
-Runs on the test Postgres and the e2e ``ollama``; the tabs used are Tools (a webhook server), so no graph database
-is touched.
+Runs on the test Postgres and the e2e ``ollama``; the tabs used are Tools (a webhook server), a Graph whose model
+is published without a connector, and runs written straight to Postgres, so no graph database is touched.
 """
 
+import asyncio
 import os
 from collections.abc import Callable
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from invana.backend.access.identity.models import User
+from invana.backend.ai.sessions import Session
+from invana.backend.connectors.connections import Connection
+from invana.backend.core.config import Settings
+from invana.backend.core.db import Database, utcnow
+from invana.backend.graphs.graphs import Graph
+from invana.backend.policies.models import RunStep, StepKind, StepState
 from tests.api.test_connections import _bearer
+from tests.api.test_model_health import _airroutes
 from tests.conftest import Account
 
 OLLAMA = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://127.0.0.1:11435")
@@ -58,7 +69,8 @@ def test_what_sees_nothing_and_the_map_follow_what_is_attached(
     assert sorted((s["kind"], s["name"]) for s in before) == [("agent", "Pager"), ("llm", "lab"), ("mcp", "alerts")]
     assert sorted((s["kind"], s["name"]) for s in after) == [("llm", "lab"), ("mcp", "alerts")]
     pager = next(a for a in the_map["agents"] if a["name"] == "Pager")
-    assert (pager["status"], pager["job_id"], sorted(pager["sends_to"])) == ("ok", job, sorted([w["llm"], w["hook"]]))
+    sends = sorted(s["destination_id"] for s in pager["sends_to"])
+    assert (pager["status"], pager["job_id"], sends) == ("ok", job, sorted([w["llm"], w["hook"]]))
     assert pager["to_cloud"] is True  # the webhook is outside the network
     assert {d["name"]: (d["kind"], d["private"], d["cap_id"]) for d in the_map["destinations"]} == {
         "lab": ("llm", True, None),
@@ -146,3 +158,110 @@ def test_drafting_by_an_llm_sends_nothing_to_one_without_a_cap(
     assert capped["source"] in ("llm", "names")  # a 0.5B LLM may answer with no JSON; then the names it spells out
     assert steps["total"] == 1
     assert all(t["on"] is False for t in capped["tools"])
+
+
+def _runs(settings: Settings, username: str, agent_id: str, now_llm: str) -> None:
+    """One run at an LLM the agent no longer uses, then two runs at ``now_llm``, each refused at a file."""
+
+    async def run() -> None:
+        database = Database(settings)
+        try:
+            async with database.session() as session:
+                user = await session.scalar(select(User).where(User.username == username))
+                old = Connection(name="old", kind="ollama", config={}, secrets=b"", owner_id=user.id)
+                store = Connection(name="care", kind="neo4j", config={}, secrets=b"", owner_id=user.id)
+                session.add_all([old, store])
+                await session.flush()
+                graph = Graph(name="care", owner_id=user.id, connection_id=store.id)
+                session.add(graph)
+                await session.flush()
+                start = utcnow() - timedelta(hours=2)
+                runs = [(old.id, None), (now_llm, "cases/a.pdf"), (now_llm, "cases/b.pdf")]
+                for n, (connection_id, refused_at) in enumerate(runs):
+                    talk = Session(
+                        user_id=user.id, graph_id=graph.id, connection_id=None, llm=LLM, title="Run", agent_id=agent_id
+                    )
+                    session.add(talk)
+                    await session.flush()
+                    session.add(
+                        RunStep(
+                            session_id=talk.id,
+                            user_id=user.id,
+                            agent_id=agent_id,
+                            kind=StepKind.LLM,
+                            connection_id=connection_id,
+                            name=LLM,
+                            state=StepState.REFUSED if refused_at else StepState.SENT,
+                            refusal="access.path" if refused_at else None,
+                            refusal_detail={"side": "cap", "target": refused_at} if refused_at else None,
+                            created_at=start + timedelta(minutes=10 * n),
+                        )
+                    )
+        finally:
+            await database.dispose()
+
+    asyncio.run(run())
+
+
+def test_an_agents_story_starts_at_its_switch_and_names_its_last_refusal(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace"))
+    w = _world(client, admin)
+    spare = client.post(
+        "/api/connections", json={"name": "spare", "kind": "ollama", "config": {"url": OLLAMA}}, headers=admin
+    ).json()["id"]
+    client.patch(f"/api/connections/{spare}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=admin)
+    body = {"name": "Pager", "fallback_connection_id": spare, "fallback_llm": LLM}
+    assert client.put(f"/api/agents/{w['agent']}", json=body, headers=admin).status_code == 200
+    _runs(settings, "grace", w["agent"], w["llm"])
+
+    pager = next(
+        a for a in client.get("/api/policies/overview", headers=admin).json()["agents"] if a["name"] == "Pager"
+    )
+
+    sends = {s["destination_id"]: s["since"] for s in pager["sends_to"]}
+    assert list(sends) == [w["llm"], spare]  # its own LLM (the default), then its fallback
+    assert sends[w["llm"]] is not None  # the first run after the switch, not the run at the old LLM
+    assert sends[spare] is None  # never sent there
+    assert pager["refused_runs_since"] == 2
+    refusal = pager["last_refusal"]
+    assert (refusal["refusal"], refusal["side"], refusal["target"]) == ("access.path", "cap", "cases/b.pdf")
+    check = client.get(
+        "/api/policies/check", params={"agent": w["agent"], "destination": w["llm"]}, headers=admin
+    ).json()
+    assert (check["since"], check["refused_runs_since"], check["last_refusal"]) == (
+        sends[w["llm"]],
+        2,
+        refusal,
+    )  # the Check access banner tells the map's story
+
+
+def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gives(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace"))
+    w = _world(client, admin)
+    _airroutes(client, settings, admin, "grace")
+    model = {"graph": "airways", "model": "AirRoutes", "default_level": "readable"}
+    whole = client.post("/api/policies", json={"name": "Routes", "models": [model]}, headers=admin).json()["id"]
+    hidden = {"graph": "airways", "target": "AirRoutes.airport.city", "level": "hidden"}
+    less = {"name": "Routes less", "models": [model], "fields": [hidden]}
+    client.post("/api/policies", json=less, headers=admin)
+    tools = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]}
+    job = client.post("/api/policies", json=tools, headers=admin).json()["id"]
+    client.post(f"/api/policies/{job}/attachments", json={"agent_id": w["agent"]}, headers=admin)
+
+    everything = client.get("/api/policies/overview", headers=admin).json()
+    airways = client.get("/api/policies/overview", params={"graph": "airways"}, headers=admin).json()
+    nowhere = client.get("/api/policies/overview", params={"graph": "nowhere"}, headers=admin)
+
+    counts = {p["name"]: p["models"][0]["field_count"] for p in airways["policies"] if p["models"]}
+    assert counts["Routes less"] == counts["Routes"] - 1 > 0
+    routes = next(p for p in airways["policies"] if p["id"] == whole)["models"][0]
+    assert len(routes["fields"]) == min(20, routes["field_count"])
+    assert {p["name"] for p in airways["policies"]} == {"Metadata only", "Routes", "Routes less"}
+    assert "Pager" in {a["name"] for a in everything["agents"]}
+    assert "Pager" not in {a["name"] for a in airways["agents"]}  # its job reaches no model in airways
+    assert len(airways["destinations"]) == len(everything["destinations"])
+    assert nowhere.status_code == 404

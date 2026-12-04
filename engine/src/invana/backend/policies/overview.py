@@ -4,7 +4,7 @@ change, and what an agent would get at each LLM.
 Every answer is the compiled policy read for the caller's agents and destinations, over the Graphs the policies
 cover; nothing is stored::
 
-    out = await overview(session, principal)                   # the map: agents, policies, destinations
+    out = await overview(session, principal, graph)            # the map: agents, policies, destinations
     blind = await sees_nothing(session, principal)             # agents with no job, destinations with no cap
     held = await limits(session, principal, policy_id)         # per agent and destination, what each cap holds back
     gains = await impact(session, principal, policy_id, tabs)  # who would get more from these tabs
@@ -12,11 +12,11 @@ cover; nothing is stored::
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
@@ -45,6 +45,7 @@ from invana.backend.policies.models import (
     PolicyModel,
     PolicyRecords,
     RunStep,
+    StepKind,
     StepState,
 )
 from invana.backend.policies.store import PolicyIn, check_tabs, own_policy, visible
@@ -148,9 +149,18 @@ async def _llm_of(session: AsyncSession, agent: Agent) -> uuid.UUID | None:
     return default[0].id if default else None
 
 
-async def _destinations(session: AsyncSession, agent: Agent, job: Policy | None) -> list[uuid.UUID]:
-    """Where the agent sends: its LLM provider (else the person's default) and the MCP servers its job names."""
+async def llms_of(session: AsyncSession, agent: Agent) -> list[uuid.UUID]:
+    """The LLM providers the agent sends to: its own (else the person's default), then its fallback."""
     found = [c for c in [await _llm_of(session, agent)] if c is not None]
+    if agent.fallback_connection_id is not None and agent.fallback_connection_id not in found:
+        found.append(agent.fallback_connection_id)
+    return found
+
+
+async def _destinations(session: AsyncSession, agent: Agent, job: Policy | None) -> list[uuid.UUID]:
+    """Where the agent sends: its LLM providers (its own else the person's default, and its fallback) and the MCP
+    servers its job names."""
+    found = await llms_of(session, agent)
     if job is not None:
         found += [c for c in job.tools if c not in found]
     return found
@@ -185,26 +195,53 @@ async def sees_nothing(session: AsyncSession, principal: Principal) -> list[Sees
     return out
 
 
+class SendsTo(BaseModel):
+    """One destination of an agent, and since when it sends there."""
+
+    destination_id: uuid.UUID
+    since: datetime | None  # its first step there after its last step to an LLM provider it no longer uses
+
+
+class LastRefusal(BaseModel):
+    """An agent's latest refused step: why, which side and what it was refused at."""
+
+    refusal: str  # the access.* code
+    side: str | None  # job · cap · people · settings
+    target: str | None  # the field, path or tool
+    at: datetime
+
+
 class MapAgent(BaseModel):
-    """An agent on the map: its job, where it sends, and whether it can do its job."""
+    """An agent on the map: its job, where it sends and since when, and whether it can do its job."""
 
     id: uuid.UUID
     name: str
     builtin: bool
     job_id: uuid.UUID | None
-    sends_to: list[uuid.UUID]
+    sends_to: list[SendsTo]
     status: Literal["ok", "sees_nothing", "blocked"]  # blocked: its last run was refused at a step
     refused_runs: int  # in the last 24 hours
+    last_refusal: LastRefusal | None
+    refused_runs_since: int  # runs with a refused step since its LLM provider's since
     writes: bool  # its job gives Read and write somewhere
     to_cloud: bool  # one of its destinations is Cloud
 
 
+class MapField(BaseModel):
+    """One field a policy gives above None."""
+
+    field: str  # Type.field
+    level: Level
+
+
 class MapModel(BaseModel):
-    """A model a policy reaches, and the level of its fields not listed."""
+    """A model a policy reaches, the level of its fields not listed, and the fields it gives above None."""
 
     graph: str
     model: str
     level: Level
+    field_count: int  # every field above None
+    fields: list[MapField]  # the first few of them
 
 
 class MapPath(BaseModel):
@@ -253,18 +290,120 @@ class Overview(BaseModel):
     destinations: list[MapDestination]
 
 
-async def overview(session: AsyncSession, principal: Principal) -> Overview:
-    """The map of the caller's agents, their policies and the built-in, and their LLM providers and MCP servers."""
+async def sends_since(
+    session: AsyncSession, agent: Agent, llms: list[uuid.UUID], sends: list[uuid.UUID]
+) -> list[SendsTo]:
+    """Each destination with its first step there after the agent's last step to an LLM provider it no longer uses."""
+    left = await session.scalar(
+        select(func.max(RunStep.created_at)).where(
+            RunStep.agent_id == agent.id,
+            RunStep.kind == StepKind.LLM,
+            RunStep.connection_id.is_not(None),
+            RunStep.connection_id.not_in(llms) if llms else true(),
+        )
+    )
+    out = []
+    for destination_id in sends:
+        first = select(func.min(RunStep.created_at)).where(
+            RunStep.agent_id == agent.id, RunStep.connection_id == destination_id
+        )
+        if left is not None:
+            first = first.where(RunStep.created_at > left)
+        out.append(SendsTo(destination_id=destination_id, since=await session.scalar(first)))
+    return out
+
+
+async def last_refusal(session: AsyncSession, agent: Agent) -> LastRefusal | None:
+    step = await session.scalar(
+        select(RunStep)
+        .where(RunStep.agent_id == agent.id, RunStep.state == StepState.REFUSED)
+        .order_by(RunStep.created_at.desc(), RunStep.id.desc())
+        .limit(1)
+    )
+    if step is None:
+        return None
+    detail = step.refusal_detail or {}
+    return LastRefusal(
+        refusal=step.refusal or "", side=detail.get("side"), target=detail.get("target"), at=step.created_at
+    )
+
+
+async def refused_runs_since(session: AsyncSession, agent: Agent, since: datetime | None) -> int:
+    """Runs of the agent with a refused step at or after ``since``."""
+    if since is None:
+        return 0
+    return (
+        await session.scalar(
+            select(func.count(func.distinct(RunStep.session_id))).where(
+                RunStep.agent_id == agent.id, RunStep.state == StepState.REFUSED, RunStep.created_at >= since
+            )
+        )
+        or 0
+    )
+
+
+def _map_model(policy: Policy, graph: Graph, models: list[tuple[Model, Content]], row: PolicyModel) -> MapModel:
+    """``row`` of ``policy`` with the fields it gives above None in ``graph``."""
+    view = graph_view(policy, graph.id, models)
+    model, content = next((m, c) for m, c in models if m.id == row.model_id)
+    given = [
+        MapField(field=f"{t.name}.{p.name}", level=level)
+        for t in [*content.node_types, *content.edge_types]
+        for p in t.properties
+        if (level := view.level(f"{model.name}.{t.name}", p.name)) is not Level.HIDDEN
+    ]
+    return MapModel(
+        graph=graph.name,
+        model=model.name,
+        level=row.default_level,
+        field_count=len(given),
+        fields=given[:SHOWN],
+    )
+
+
+async def overview(session: AsyncSession, principal: Principal, graph: Graph | None = None) -> Overview:
+    """The map of the caller's agents, their policies and the built-in, and their LLM providers and MCP servers.
+
+    With ``graph``, only the policies with a model in it, the agents whose job is one of them and the agents with no
+    job; every destination stays, since a cap holds for every Graph.
+    """
     await assistant_of(session, principal.user_id)
     scope = await Scope.load(session, principal)
-    graph_names = {g.id: g.name for g, _ in scope.graphs}
-    model_names = {m.id: m.name for _, models in scope.graphs for m, _ in models}
+    graphs = {g.id: (g, models) for g, models in scope.graphs}
     since = utcnow() - BLOCKED_OVER
+    policies = []
+    for row in await session.scalars(
+        select(AccessPolicy).where(visible(principal)).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)
+    ):
+        p = await load_policy(session, row.id)
+        assert p is not None
+        if graph is not None and not p.builtin and not any(m.graph_id == graph.id for m in p.models):
+            continue
+        policies.append(
+            MapPolicy(
+                id=p.id,
+                name=p.name,
+                builtin=p.builtin,
+                used_as=[],
+                models=[
+                    _map_model(p, graphs[m.graph_id][0], graphs[m.graph_id][1], m)
+                    for m in p.models
+                    if m.graph_id in graphs and any(md.id == m.model_id for md, _ in graphs[m.graph_id][1])
+                ],
+                paths=[MapPath(connection_id=c, path=g, access=acc) for c, rows in p.paths.items() for g, acc in rows],
+                tools=[MapTool(connection_id=c, tool=t, on=on) for c, ts in p.tools.items() for t, on in ts.items()],
+            )
+        )
+    kept = {p.id for p in policies}
     agents = []
     for a in await session.scalars(select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.name)):
         job_id = await attached(session, agent_id=a.id)
+        if graph is not None and job_id is not None and job_id not in kept:
+            continue
         job = await _policy(session, job_id)
+        llms = await llms_of(session, a)
         sends = await _destinations(session, a, job)
+        sends_to = await sends_since(session, a, llms, sends)
         refused = await session.scalar(
             select(func.count(func.distinct(RunStep.session_id))).where(
                 RunStep.agent_id == a.id, RunStep.state == StepState.REFUSED, RunStep.created_at >= since
@@ -284,9 +423,11 @@ async def overview(session: AsyncSession, principal: Principal) -> Overview:
                 name=a.name,
                 builtin=a.builtin,
                 job_id=job_id,
-                sends_to=sends,
+                sends_to=sends_to,
                 status="sees_nothing" if job is None else "blocked" if last_refused else "ok",
                 refused_runs=refused or 0,
+                last_refusal=await last_refusal(session, a),
+                refused_runs_since=await refused_runs_since(session, a, sends_to[0].since if llms else None),
                 writes=bool(
                     job and any(acc is FileAccess.READ_WRITE for rows in job.paths.values() for _, acc in rows)
                 ),
@@ -298,27 +439,8 @@ async def overview(session: AsyncSession, principal: Principal) -> Overview:
     for row in await session.scalars(select(PolicyAttachment)):
         if row.agent_id in mine or row.connection_id in mine:
             uses.setdefault(row.policy_id, set()).add(row.kind)
-    policies = []
-    for row in await session.scalars(
-        select(AccessPolicy).where(visible(principal)).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)
-    ):
-        p = await load_policy(session, row.id)
-        assert p is not None
-        policies.append(
-            MapPolicy(
-                id=p.id,
-                name=p.name,
-                builtin=p.builtin,
-                used_as=sorted(uses.get(p.id, set())),
-                models=[
-                    MapModel(graph=graph_names[m.graph_id], model=model_names[m.model_id], level=m.default_level)
-                    for m in p.models
-                    if m.graph_id in graph_names and m.model_id in model_names
-                ],
-                paths=[MapPath(connection_id=c, path=g, access=acc) for c, rows in p.paths.items() for g, acc in rows],
-                tools=[MapTool(connection_id=c, tool=t, on=on) for c, ts in p.tools.items() for t, on in ts.items()],
-            )
-        )
+    for policy in policies:
+        policy.used_as = sorted(uses.get(policy.id, set()))
     destinations = [
         MapDestination(
             id=c.id,
