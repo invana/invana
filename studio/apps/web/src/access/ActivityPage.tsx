@@ -1,0 +1,439 @@
+/**
+ * Access › Activity › Dashboard (AC-8): the person's own runs, from their data's side, for a window and
+ * one Graph or every Graph. Totals; steps sent by hour, Private vs Cloud; refusals by reason with where to
+ * fix each; what agents wrote; the most-sent fields (a number opens Events); and each agent (**Runs ›**
+ * opens Agents › Runs). **Export evidence** saves the signed pack for the window, after a fresh sign-in.
+ *
+ * Every figure is the engine's (`GET /api/activity/summary`); this page only formats it.
+ */
+
+import { StackedBarChartV } from "@invana/charts";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@invana/forms";
+import {
+	Button,
+	EmptyState,
+	MetricGrid,
+	MetricTile,
+	PanelBox,
+	ResourceChip,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { Bot } from "lucide-react";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { agentPaths } from "@/agents/paths";
+import { useFreshSignIn } from "@/app/FreshSignIn";
+import { count } from "@/app/PageTitle";
+import { ErrorAlert, Loading } from "@/app/states";
+import { tokens } from "@/conversations/format";
+import { useGraphs } from "@/model/queries";
+import {
+	ActivityHeader,
+	refusalWords,
+	useWindow,
+	windowWords,
+} from "./ActivityHeader";
+import {
+	exportEvidence,
+	type Summary,
+	useSummary,
+	type Window,
+} from "./activityQueries";
+import { accessPaths } from "./paths";
+
+const SERIES = [
+	{ key: "private", label: "Private", color: "var(--color-success)" },
+	{ key: "cloud", label: "Cloud", color: "var(--color-info)" },
+];
+
+/** Events, narrowed by the given filters, in the same window. */
+function eventsAt(
+	when: Window,
+	filters: Record<string, string | null | undefined>,
+) {
+	const q = new URLSearchParams();
+	if (when !== "today") q.set("when", when);
+	for (const [k, v] of Object.entries(filters)) if (v) q.set(k, v);
+	const s = q.toString();
+	return `${accessPaths.events()}${s ? `?${s}` : ""}`;
+}
+
+function AgentName({ name }: { name: string | null }) {
+	return (
+		<ResourceChip
+			icon={<Bot className="size-3" aria-hidden />}
+			name={name ?? "no agent"}
+			kind="agent"
+			muted={!name}
+		/>
+	);
+}
+
+export function ActivityPage() {
+	const when = useWindow();
+	const [params, setParams] = useSearchParams();
+	const graph = params.get("graph") ?? "";
+	const graphs = useGraphs();
+	const summary = useSummary(when, graph);
+	const fresh = useFreshSignIn();
+	const [exporting, setExporting] = useState(false);
+	const [error, setError] = useState<unknown>(null);
+
+	const setGraph = (next: string) =>
+		setParams(
+			(now) => {
+				const p = new URLSearchParams(now);
+				if (next === "all") p.delete("graph");
+				else p.set("graph", next);
+				return p;
+			},
+			{ replace: true },
+		);
+
+	const evidence = async () => {
+		setError(null);
+		setExporting(true);
+		try {
+			await fresh.run(() => exportEvidence(when));
+		} catch (e) {
+			setError(e);
+		} finally {
+			setExporting(false);
+		}
+	};
+
+	return (
+		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
+			<ActivityHeader
+				tab="dashboard"
+				lead="every run, from your data's side"
+				when={when}
+				actions={
+					<>
+						<Select value={graph || "all"} onValueChange={setGraph}>
+							<SelectTrigger aria-label="Graph" className="w-48">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">Graph: All</SelectItem>
+								{graphs.data?.map((g) => (
+									<SelectItem key={g.name} value={g.name}>
+										Graph: {g.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={exporting}
+							onClick={evidence}
+						>
+							Export evidence
+						</Button>
+					</>
+				}
+			/>
+			{error != null && (
+				<ErrorAlert error={error} title="The evidence pack didn't export" />
+			)}
+			{summary.isPending ? (
+				<Loading />
+			) : summary.isError ? (
+				<ErrorAlert error={summary.error} onRetry={() => summary.refetch()} />
+			) : (
+				<Dashboard summary={summary.data} when={when} />
+			)}
+			{fresh.dialog}
+		</div>
+	);
+}
+
+function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
+	const t = summary.totals;
+	if (t.steps === 0)
+		return (
+			<EmptyState
+				title={`No steps ${windowWords(when)}`}
+				description="Every LLM call, tool call, query and file read or write an agent makes shows here."
+			/>
+		);
+	return (
+		<>
+			<MetricGrid>
+				<MetricTile
+					label="Runs"
+					value={t.runs.toLocaleString()}
+					caption={count(t.steps, "step")}
+				/>
+				<MetricTile
+					label="Sent to Cloud"
+					value={t.sent_to_cloud.toLocaleString()}
+					caption="steps"
+				/>
+				<MetricTile
+					label="Files written"
+					value={t.files_written.toLocaleString()}
+					caption={`tokens ${tokens(t.tokens_in, t.tokens_out)}`}
+				/>
+				<MetricTile
+					label="Refused"
+					value={t.refused.toLocaleString()}
+					tone={t.refused > 0 ? "error" : undefined}
+					caption="steps"
+				/>
+			</MetricGrid>
+
+			<PanelBox title={`Sent by hour ${windowWords(when)} · Private vs Cloud`}>
+				<StackedBarChartV
+					series={SERIES}
+					data={summary.by_hour.map((h) => ({
+						label: new Date(h.hour).toLocaleString([], {
+							...(when === "today" ? {} : { day: "numeric", month: "short" }),
+							hour: "2-digit",
+							minute: "2-digit",
+						}),
+						values: { private: h.private, cloud: h.cloud },
+					}))}
+					empty="Nothing was sent to an LLM or a tool."
+				/>
+			</PanelBox>
+
+			<div className="grid gap-4 lg:grid-cols-2">
+				<PanelBox
+					title="Refused"
+					aside={
+						<span className="text-muted-foreground text-sm">
+							a policy gap, or an agent doing more than its job
+						</span>
+					}
+					flush
+				>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Reason</TableHead>
+								<TableHead className="text-right">Count</TableHead>
+								<TableHead>Agent</TableHead>
+								<TableHead />
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{summary.refused.map((r) => (
+								<TableRow
+									key={`${r.refusal}-${r.side}-${r.target}-${r.destination}-${r.agent_id}`}
+								>
+									<TableCell>
+										<div>{refusalWords(r.refusal, r.side)}</div>
+										<div className="font-mono text-muted-foreground text-xs">
+											{r.target}
+											{r.destination && ` on ${r.destination}`}
+										</div>
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{r.steps.toLocaleString()}
+									</TableCell>
+									<TableCell>
+										<AgentName name={r.agent} />
+									</TableCell>
+									<TableCell className="text-right">
+										{r.side === "cap" && r.agent_id ? (
+											<Button asChild size="sm" variant="outline">
+												<Link to={accessPaths.check(r.agent_id)}>
+													Check access
+												</Link>
+											</Button>
+										) : (
+											<Button asChild size="sm" variant="outline">
+												<Link
+													to={eventsAt(when, {
+														agent: r.agent_id,
+														state: "refused",
+													})}
+												>
+													Events
+												</Link>
+											</Button>
+										)}
+									</TableCell>
+								</TableRow>
+							))}
+							{summary.refused.length === 0 && (
+								<TableRow>
+									<TableCell colSpan={4} className="text-muted-foreground">
+										Nothing was refused.
+									</TableCell>
+								</TableRow>
+							)}
+						</TableBody>
+					</Table>
+				</PanelBox>
+
+				<PanelBox
+					title="Writes"
+					aside={
+						<span className="text-muted-foreground text-sm">
+							what agents changed
+						</span>
+					}
+					flush
+				>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Where</TableHead>
+								<TableHead>By</TableHead>
+								<TableHead className="text-right">Files</TableHead>
+								<TableHead />
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{summary.writes.map((w) => (
+								<TableRow key={`${w.destination}-${w.path}-${w.agent_id}`}>
+									<TableCell className="font-mono">
+										{w.destination ?? "—"} › {w.path}
+									</TableCell>
+									<TableCell>
+										<AgentName name={w.agent} />
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{w.steps.toLocaleString()}
+									</TableCell>
+									<TableCell className="text-right">
+										<Button asChild size="sm" variant="outline">
+											<Link
+												to={eventsAt(when, {
+													agent: w.agent_id,
+													kind: "file_write",
+												})}
+											>
+												Events
+											</Link>
+										</Button>
+									</TableCell>
+								</TableRow>
+							))}
+							{summary.writes.length === 0 && (
+								<TableRow>
+									<TableCell colSpan={4} className="text-muted-foreground">
+										No agent wrote a file.
+									</TableCell>
+								</TableRow>
+							)}
+						</TableBody>
+					</Table>
+				</PanelBox>
+
+				<PanelBox
+					title="Most-sent fields"
+					aside={
+						<span className="text-muted-foreground text-sm">
+							steps that carried each field · a number opens Events
+						</span>
+					}
+					flush
+				>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Field</TableHead>
+								<TableHead className="text-right">Private</TableHead>
+								<TableHead className="text-right">Cloud</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{summary.fields.map((f) => (
+								<TableRow key={f.target}>
+									<TableCell className="font-mono">{f.target}</TableCell>
+									{[f.private, f.cloud].map((n, i) => (
+										<TableCell
+											// biome-ignore lint/suspicious/noArrayIndexKey: two fixed columns
+											key={i}
+											className="text-right tabular-nums"
+										>
+											<Link
+												to={eventsAt(when, { field: f.target })}
+												className="hover:underline"
+											>
+												{n.toLocaleString()}
+											</Link>
+										</TableCell>
+									))}
+								</TableRow>
+							))}
+							{summary.fields.length === 0 && (
+								<TableRow>
+									<TableCell colSpan={3} className="text-muted-foreground">
+										No field was sent.
+									</TableCell>
+								</TableRow>
+							)}
+						</TableBody>
+					</Table>
+				</PanelBox>
+
+				<PanelBox
+					title="By agent"
+					aside={
+						<span className="text-muted-foreground text-sm">
+							Runs › opens Agents › Runs
+						</span>
+					}
+					flush
+				>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Agent</TableHead>
+								<TableHead className="text-right">Runs</TableHead>
+								<TableHead className="text-right">To Cloud</TableHead>
+								<TableHead className="text-right">Wrote</TableHead>
+								<TableHead className="text-right">Refused</TableHead>
+								<TableHead />
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{summary.agents.map((a) => (
+								<TableRow key={a.agent_id ?? a.agent}>
+									<TableCell>
+										<AgentName name={a.agent || null} />
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{a.runs.toLocaleString()}
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{a.to_cloud.toLocaleString()}
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{a.wrote.toLocaleString()}
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{a.refused.toLocaleString()}
+									</TableCell>
+									<TableCell className="text-right">
+										{a.agent_id && (
+											<Button asChild size="sm" variant="outline">
+												<Link to={agentPaths.runs(a.agent_id)}>Runs ›</Link>
+											</Button>
+										)}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</PanelBox>
+			</div>
+		</>
+	);
+}

@@ -2,6 +2,7 @@
  * Pick a policy for the agent's job: each of the person's policies with the engine's verdict on these
  * instructions (fits, can't read what it needs, reads more than it needs, a step it would refuse), and who
  * else it is attached to. Picking one attaches it, replacing the job it had; that needs a fresh sign-in.
+ * **New policy from these instructions** opens Access's New policy, drafted from them.
  *
  *     <JobPicker agent={agent} />
  */
@@ -16,7 +17,9 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { Shield } from "lucide-react";
+import { Plus, Shield } from "lucide-react";
+import { Link } from "react-router";
+import { accessPaths } from "@/access/paths";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Agent, type Fit, useAttachJob, useFits } from "./queries";
@@ -48,7 +51,18 @@ export function JobPicker({
 		(attach.error as { code?: string }).code !== "auth.reauth_required";
 
 	return (
-		<PanelBox title={title} flush>
+		<PanelBox
+			title={title}
+			aside={
+				<Button asChild size="sm" variant="outline">
+					<Link to={accessPaths.newPolicy(agent.id)}>
+						<Plus />
+						New policy from these instructions
+					</Link>
+				</Button>
+			}
+			flush
+		>
 			{fits.isPending ? (
 				<Loading />
 			) : fits.isError ? (

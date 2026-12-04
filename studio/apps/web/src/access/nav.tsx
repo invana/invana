@@ -1,0 +1,76 @@
+/**
+ * The Access product's views column, as props for the kit's `NavVertical` (the shell's `leftNav`).
+ *
+ * | Group | Shows |
+ * |---|---|
+ * | Access · every Graph | Policies (how many), Check access, Activity |
+ * | Sees nothing | each agent with no job and each LLM provider or MCP server with no cap; an agent opens its page |
+ * | foot | the account, added by the shell |
+ */
+import type { NavVerticalProps } from "@invana/ui";
+import { Activity, Bot, Server, Shield, ShieldCheck } from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
+import { agentPaths } from "@/agents/paths";
+import { KIND } from "./parts";
+import { accessPaths } from "./paths";
+import { usePolicies, useSeesNothing } from "./queries";
+
+export function useAccessNavVertical(): NavVerticalProps {
+	const { pathname } = useLocation();
+	const navigate = useNavigate();
+	const policies = usePolicies();
+	const blind = useSeesNothing();
+	const active = pathname.startsWith(accessPaths.check())
+		? "check"
+		: pathname.startsWith(accessPaths.activity())
+			? "activity"
+			: "policies";
+	return {
+		activeKey: active,
+		groups: [
+			{
+				label: "Access · every Graph",
+				items: [
+					{
+						key: "policies",
+						name: "Policies",
+						icon: Shield,
+						count: policies.data?.length,
+						onClick: () => navigate(accessPaths.policies()),
+					},
+					{
+						key: "check",
+						name: "Check access",
+						icon: ShieldCheck,
+						onClick: () => navigate(accessPaths.check()),
+					},
+					{
+						key: "activity",
+						name: "Activity",
+						icon: Activity,
+						onClick: () => navigate(accessPaths.activity()),
+					},
+				],
+			},
+			...(blind.data?.length
+				? [
+						{
+							label: "Sees nothing",
+							items: blind.data.map((s) => ({
+								key: `blind-${s.kind}-${s.id}`,
+								name: s.name,
+								icon: s.kind === "agent" ? Bot : Server,
+								badge: KIND[s.kind] ?? s.kind,
+								onClick: () =>
+									navigate(
+										s.kind === "agent"
+											? agentPaths.agent(s.id, "access")
+											: accessPaths.policies(),
+									),
+							})),
+						},
+					]
+				: []),
+		],
+	};
+}

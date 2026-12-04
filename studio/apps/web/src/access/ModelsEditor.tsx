@@ -1,0 +1,442 @@
+/**
+ * What a policy lets through of the person's models, field by field, on the fields ladder (Hidden · Metadata
+ * only · Masked · Readable). The policy's Models tab and the New policy wizard's first step both edit with it.
+ *
+ * | Piece | Edits |
+ * |---|---|
+ * | `LadderLegend` | nothing: the ladder's rungs and what each lets through |
+ * | `ModelChoices` | which models the policy covers, from every Graph; a model not picked is Hidden |
+ * | `ModelsEditor` | per covered model, the level of fields not listed, and each listed field's level |
+ *
+ *     <ModelChoices value={draft} onChange={setDraft} />
+ *     <ModelsEditor value={draft} onChange={setDraft} why={suggestion.why} />
+ *
+ * Without `onChange` every control is read-only (the starter). A field's kind is the model's published
+ * version's; which records a type reaches is shown as stored.
+ */
+
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@invana/forms";
+import {
+	ACCESS_LADDERS,
+	type AccessLadder,
+	AccessLevelBadge,
+	AccessLevelPicker,
+	Button,
+	PanelBox,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { X } from "lucide-react";
+import { Fragment } from "react";
+import { ErrorAlert, Loading } from "@/app/states";
+import { useModel } from "@/model/queries";
+import { ChoiceList, modelLabel, Suggested } from "./parts";
+import {
+	type CatalogModel,
+	type Level,
+	type PolicyIn,
+	useModelCatalog,
+} from "./queries";
+
+/** What each rung lets an LLM or a tool have. */
+const RUNG_SAYS: Record<string, string> = {
+	hidden: "not sent, not even its name",
+	metadata_only: "its name and kind, never a value",
+	masked: "people see •••, LLMs and tools get a stand-in",
+	readable: "the real value",
+	none: "not listed or opened",
+	read: "list and open",
+	read_write: "also create, change and delete",
+};
+
+export function LadderLegend({ ladder }: { ladder: AccessLadder }) {
+	return (
+		<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+			{ACCESS_LADDERS[ladder].map((rung) => (
+				<span key={rung.level} className="flex items-center gap-1.5">
+					<AccessLevelBadge level={rung.level} />
+					<span className="text-muted-foreground">{RUNG_SAYS[rung.level]}</span>
+				</span>
+			))}
+		</div>
+	);
+}
+
+interface EditorProps {
+	value: PolicyIn;
+	/** Left out: read-only. */
+	onChange?: (next: PolicyIn) => void;
+	/** A drafted row's target → the words it came from. */
+	why?: Record<string, string>;
+}
+
+const covers = (value: PolicyIn, c: CatalogModel) =>
+	value.models.some((m) => m.graph === c.graph && m.model === c.model.name);
+
+/** Add or drop a model; a dropped model's fields go with it. A model added starts at Metadata only. */
+function toggleModel(value: PolicyIn, c: CatalogModel, on: boolean): PolicyIn {
+	if (on)
+		return {
+			...value,
+			models: [
+				...value.models,
+				{ graph: c.graph, model: c.model.name, default_level: "metadata_only" },
+			],
+		};
+	const prefix = `${c.model.name}.`;
+	return {
+		...value,
+		models: value.models.filter(
+			(m) => !(m.graph === c.graph && m.model === c.model.name),
+		),
+		fields: value.fields.filter(
+			(f) => !(f.graph === c.graph && f.target.startsWith(prefix)),
+		),
+	};
+}
+
+/** Every model of every Graph of the person, a checkbox each. */
+export function ModelChoices({ value, onChange, why }: EditorProps) {
+	const catalog = useModelCatalog();
+	if (catalog.isPending) return <Loading />;
+	if (catalog.error) return <ErrorAlert error={catalog.error} />;
+	const key = (c: CatalogModel) => `${c.graph}/${c.model.name}`;
+	const suggested = (c: CatalogModel) => {
+		const hit = why
+			? Object.keys(why).find((t) => t.startsWith(`${c.model.name}.`))
+			: undefined;
+		return hit ? why?.[hit] : undefined;
+	};
+	return (
+		<ChoiceList
+			empty="None of your Graphs has a model yet."
+			choices={catalog.models.map((c) => ({
+				id: key(c),
+				label: modelLabel(c.graph, c.model.name),
+				hint: `${c.model.node_types} node types · ${c.model.edge_types} edge types`,
+				why: suggested(c),
+				checked: covers(value, c),
+			}))}
+			onToggle={
+				onChange &&
+				((id, on) => {
+					const c = catalog.models.find((m) => key(m) === id);
+					if (c) onChange(toggleModel(value, c, on));
+				})
+			}
+		/>
+	);
+}
+
+/** Per covered model, its fields and their levels; targets that name no covered model below them. */
+export function ModelsEditor({ value, onChange, why }: EditorProps) {
+	const loose = value.fields.filter(
+		(f) =>
+			!value.models.some(
+				(m) => m.graph === f.graph && f.target.startsWith(`${m.model}.`),
+			),
+	);
+	return (
+		<div className="flex flex-col gap-4">
+			{value.models.map((m) => (
+				<ModelSection
+					key={`${m.graph}-${m.model}`}
+					graph={m.graph}
+					model={m.model}
+					value={value}
+					onChange={onChange}
+					why={why}
+				/>
+			))}
+			{loose.length > 0 && (
+				<PanelBox title="Across models" flush>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Graph</TableHead>
+								<TableHead>Target</TableHead>
+								<TableHead>Level</TableHead>
+								<TableHead className="w-10" />
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{loose.map((f) => (
+								<FieldRow
+									key={`${f.graph}-${f.target}`}
+									graph={f.graph}
+									target={f.target}
+									label={<span className="font-mono">{f.target}</span>}
+									lead={f.graph}
+									value={value}
+									onChange={onChange}
+									why={why}
+								/>
+							))}
+						</TableBody>
+					</Table>
+				</PanelBox>
+			)}
+		</div>
+	);
+}
+
+function setLevel(
+	value: PolicyIn,
+	graph: string,
+	target: string,
+	level: Level | null,
+): PolicyIn {
+	const rest = value.fields.filter(
+		(f) => !(f.graph === graph && f.target === target),
+	);
+	const at = value.fields.findIndex(
+		(f) => f.graph === graph && f.target === target,
+	);
+	if (level === null) return { ...value, fields: rest };
+	const row = { graph, target, level };
+	const fields = [...value.fields];
+	if (at === -1) fields.push(row);
+	else fields[at] = row;
+	return { ...value, fields };
+}
+
+function FieldRow({
+	graph,
+	target,
+	lead,
+	label,
+	kind,
+	value,
+	onChange,
+	why,
+}: EditorProps & {
+	graph: string;
+	target: string;
+	lead: React.ReactNode;
+	label: React.ReactNode;
+	kind?: string;
+}) {
+	const level =
+		value.fields.find((f) => f.graph === graph && f.target === target)?.level ??
+		null;
+	return (
+		<TableRow>
+			<TableCell className="text-muted-foreground">{lead}</TableCell>
+			<TableCell>{label}</TableCell>
+			{kind !== undefined && (
+				<TableCell className="font-mono text-muted-foreground">
+					{kind}
+				</TableCell>
+			)}
+			<TableCell>
+				<AccessLevelPicker
+					ladder="fields"
+					size="xs"
+					value={level}
+					readOnly={!onChange}
+					aria-label={`Level of ${target}`}
+					onValueChange={(next) =>
+						onChange?.(setLevel(value, graph, target, next as Level))
+					}
+				/>
+			</TableCell>
+			<TableCell className="text-right">
+				<span className="flex items-center justify-end gap-1">
+					<Suggested why={why?.[target]} />
+					{onChange && (
+						<Button
+							size="icon-xs"
+							variant="ghost"
+							aria-label={`Drop ${target}: it takes the model's level`}
+							onClick={() => onChange(setLevel(value, graph, target, null))}
+						>
+							<X />
+						</Button>
+					)}
+				</span>
+			</TableCell>
+		</TableRow>
+	);
+}
+
+function ModelSection({
+	graph,
+	model,
+	value,
+	onChange,
+	why,
+}: EditorProps & { graph: string; model: string }) {
+	const info = useModel(graph, model);
+	const content = info.data?.active_version ?? null;
+	const types = content ? [...content.node_types, ...content.edge_types] : [];
+	const kinds = new Map(
+		types.flatMap((t) =>
+			t.properties.map((p) => [`${t.name}.${p.name}`, p.range] as const),
+		),
+	);
+	const prefix = `${model}.`;
+	const own = value.models.find((m) => m.graph === graph && m.model === model);
+	const rows = value.fields.filter(
+		(f) => f.graph === graph && f.target.startsWith(prefix),
+	);
+	const byType = new Map<string, typeof rows>();
+	for (const f of rows) {
+		const type = f.target.slice(prefix.length).split(".")[0] ?? "";
+		byType.set(type, [...(byType.get(type) ?? []), f]);
+	}
+	const listed = new Set(rows.map((f) => f.target));
+	const addable = [...kinds.keys()].filter((k) => !listed.has(prefix + k));
+	const records = (type: string) =>
+		value.records.find(
+			(r) => r.graph === graph && (r.type === type || r.type === prefix + type),
+		);
+
+	return (
+		<PanelBox
+			title={modelLabel(graph, model)}
+			aside={
+				<span className="flex items-center gap-2 text-sm">
+					<span className="text-muted-foreground">Fields not listed are</span>
+					<AccessLevelPicker
+						ladder="fields"
+						size="xs"
+						value={own?.default_level ?? "metadata_only"}
+						readOnly={!onChange}
+						aria-label={`Level of ${model}'s fields not listed`}
+						onValueChange={(next) =>
+							onChange?.({
+								...value,
+								models: value.models.map((m) =>
+									m === own ? { ...m, default_level: next as Level } : m,
+								),
+							})
+						}
+					/>
+				</span>
+			}
+			flush
+		>
+			{info.isPending ? (
+				<Loading />
+			) : info.isError ? (
+				<ErrorAlert error={info.error} />
+			) : (
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Type</TableHead>
+							<TableHead>Field</TableHead>
+							<TableHead>Kind</TableHead>
+							<TableHead>Level</TableHead>
+							<TableHead className="w-24" />
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{[...byType].map(([type, fields]) => {
+							const filter = records(type);
+							return (
+								<Fragment key={type}>
+									<TableRow>
+										<TableCell className="font-semibold">{type}</TableCell>
+										<TableCell
+											colSpan={4}
+											className="text-muted-foreground text-sm"
+										>
+											Which records:{" "}
+											{filter ? (
+												<span className="font-mono">
+													{JSON.stringify(filter.filter)}
+												</span>
+											) : (
+												"all records"
+											)}
+										</TableCell>
+									</TableRow>
+									{fields.map((f) => {
+										const field = f.target.slice(
+											prefix.length + type.length + 1,
+										);
+										return (
+											<FieldRow
+												key={f.target}
+												graph={graph}
+												target={f.target}
+												lead=""
+												label={
+													field ? (
+														<span className="font-mono">{field}</span>
+													) : (
+														<span className="text-muted-foreground">
+															every field
+														</span>
+													)
+												}
+												kind={kinds.get(`${type}.${field}`) ?? ""}
+												value={value}
+												onChange={onChange}
+												why={why}
+											/>
+										);
+									})}
+								</Fragment>
+							);
+						})}
+						{rows.length === 0 && (
+							<TableRow>
+								<TableCell colSpan={5} className="text-muted-foreground">
+									No field listed: every field is at the level above.
+								</TableCell>
+							</TableRow>
+						)}
+					</TableBody>
+				</Table>
+			)}
+			{!content && info.data && (
+				<p className="p-3 text-muted-foreground text-sm">
+					{model} has no published version, so it has no fields to list.
+				</p>
+			)}
+			{onChange && addable.length > 0 && (
+				<div className="p-3">
+					<Select
+						value=""
+						onValueChange={(k) =>
+							onChange(
+								setLevel(
+									value,
+									graph,
+									prefix + k,
+									own?.default_level ?? "metadata_only",
+								),
+							)
+						}
+					>
+						<SelectTrigger
+							aria-label={`Add a field of ${model}`}
+							className="w-64"
+						>
+							<SelectValue placeholder="+ Add a field" />
+						</SelectTrigger>
+						<SelectContent>
+							{addable.map((k) => (
+								<SelectItem key={k} value={k}>
+									{k}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+			)}
+		</PanelBox>
+	);
+}

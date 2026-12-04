@@ -27,7 +27,8 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { accessPaths } from "@/access/paths";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
@@ -35,6 +36,7 @@ import { stopTurn } from "@/assistant/queries";
 import { tokens, took } from "@/conversations/format";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
+import { kindLabel, STEP_KINDS } from "./parts";
 import { agentPaths } from "./paths";
 import {
 	type RunDetail,
@@ -44,16 +46,6 @@ import {
 	useRun,
 } from "./queries";
 import { RunState, runFrom, started } from "./RunsPage";
-
-const KINDS: { value: RunStep["kind"]; label: string }[] = [
-	{ value: "llm", label: "LLM call" },
-	{ value: "query", label: "query" },
-	{ value: "tool", label: "tool call" },
-	{ value: "file_read", label: "file read" },
-	{ value: "file_write", label: "file write" },
-];
-const kindLabel = (kind: RunStep["kind"]) =>
-	KINDS.find((k) => k.value === kind)?.label ?? kind;
 
 const STATUS: Record<RunStep["state"], GanttStatus> = {
 	open: "running",
@@ -66,6 +58,7 @@ interface Refusal {
 	detail?: string;
 	side?: string;
 	policy?: string;
+	policy_id?: string;
 	target?: string;
 }
 
@@ -201,7 +194,7 @@ function Loaded({ run }: { run: RunDetail }) {
 					<div className="flex items-center gap-2">
 						<MultiFilterChip
 							label="Kind"
-							options={KINDS}
+							options={STEP_KINDS}
 							value={kinds}
 							onChange={setKinds}
 						/>
@@ -229,13 +222,27 @@ function Loaded({ run }: { run: RunDetail }) {
 					/>
 				)}
 			</PanelBox>
-			{step && <StepSheet step={step} onClose={() => setOpen(null)} />}
+			{step && (
+				<StepSheet
+					step={step}
+					agent={run.agent_id}
+					onClose={() => setOpen(null)}
+				/>
+			)}
 		</div>
 	);
 }
 
-/** One step, in the right sheet: what it was, why it was refused, and what was sent. */
-function StepSheet({ step, onClose }: { step: RunStep; onClose: () => void }) {
+/** One step, in the right sheet: what it was, why it was refused and where to fix it, and what was sent. */
+function StepSheet({
+	step,
+	agent,
+	onClose,
+}: {
+	step: RunStep;
+	agent: string | null;
+	onClose: () => void;
+}) {
 	const fresh = useFreshSignIn();
 	const [event, setEvent] = useState<StepEvent | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -281,7 +288,25 @@ function StepSheet({ step, onClose }: { step: RunStep; onClose: () => void }) {
 					</PropertyRow>
 				</PropertyList>
 				{step.state === "refused" && (
-					<RefusalCard label="Why">
+					<RefusalCard
+						label="Why"
+						remedy={
+							<span className="flex flex-wrap gap-2">
+								{agent && (
+									<Button asChild size="sm" variant="outline">
+										<Link to={accessPaths.check(agent)}>Check access</Link>
+									</Button>
+								)}
+								{refusal?.policy_id && (
+									<Button asChild size="sm" variant="outline">
+										<Link to={accessPaths.policy(refusal.policy_id)}>
+											Open {refusal.policy ?? "the policy"}
+										</Link>
+									</Button>
+								)}
+							</span>
+						}
+					>
 						<p>{refusal?.detail ?? step.refusal}</p>
 						{refusal?.policy && (
 							<p className="text-muted-foreground text-sm">

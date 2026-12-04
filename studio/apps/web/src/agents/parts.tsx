@@ -7,6 +7,9 @@
  * | `llmLabel` | `provider · LLM`, or the person's default when the agent names none |
  * | `LlmTable` | the LLMs to pick from: Private or Cloud, the cap, and with an agent what it would get there |
  * | `gets` | what an LLM's cap lets an agent get, in words |
+ * | `ownLlm` | the LLM an agent runs on, among its choices: its own, else the person's default |
+ * | `STEP_KINDS` · `kindLabel` | a step's kind, in words: `LLM call`, `file read` |
+ * | `LIMITED_BY` | the side that limited a field, path or tool, in words |
  */
 
 import { RadioGroup, RadioGroupItem } from "@invana/forms";
@@ -21,7 +24,27 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { EyeOff, Shield } from "lucide-react";
-import type { Agent, LlmChoice } from "./queries";
+import type { Agent, LlmChoice, RunStep } from "./queries";
+
+/** Every kind of step, in the order a filter lists them. */
+export const STEP_KINDS: { value: RunStep["kind"]; label: string }[] = [
+	{ value: "llm", label: "LLM call" },
+	{ value: "query", label: "query" },
+	{ value: "tool", label: "tool call" },
+	{ value: "file_read", label: "file read" },
+	{ value: "file_write", label: "file write" },
+];
+
+export const kindLabel = (kind: RunStep["kind"]) =>
+	STEP_KINDS.find((k) => k.value === kind)?.label ?? kind;
+
+/** Which side limited what an agent gets: its job, the destination's cap, what people see, or Settings. */
+export const LIMITED_BY: Record<string, string> = {
+	job: "its job",
+	cap: "the cap",
+	people: "people's settings",
+	settings: "settings",
+};
 
 /** The agent's job, or Sees nothing: it reads no model, opens no file and calls no tool. */
 export function JobChip({
@@ -59,6 +82,20 @@ export function llmLabel(
 /** A choice's key, for the radio group: an LLM is its provider and its name. */
 export const choiceKey = (c: { connection_id: string; llm: string }) =>
 	`${c.connection_id}|${c.llm}`;
+
+/** The LLM the agent runs on, among `choices`: the one it names, else the person's default. */
+export function ownLlm(
+	agent: Pick<Agent, "connection_id" | "llm">,
+	choices: LlmChoice[] | undefined,
+): LlmChoice | undefined {
+	return choices?.find(
+		(c) =>
+			c.tools &&
+			(agent.connection_id
+				? c.connection_id === agent.connection_id && c.llm === agent.llm
+				: c.default),
+	);
+}
 
 /** What the LLM's cap lets this agent get there, in words; `job` names the agent's policy. */
 export function gets(choice: LlmChoice, job: string | undefined): string {

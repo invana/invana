@@ -1,0 +1,369 @@
+/**
+ * Access › Policies: the person's policies in every Graph, the starter first, filtered by Graph and by
+ * what each is used as; what sees nothing above them, each with its way out.
+ *
+ * | Part | Shows |
+ * |---|---|
+ * | header | how many policies, agents and destinations (the overview); **Check access**, **New policy** |
+ * | filters | Graph (the engine's `?graph=`), Used as (`?as=job·cap`) |
+ * | Sees nothing | an agent with no job (**Set up its access**), a destination with no cap (**Give it a cap**) |
+ * | a row | name and note, used as, Graphs, models, files, tools on, attached to |
+ *
+ * **Give it a cap** opens a modal of the person's policies; picking one attaches it as the destination's cap.
+ */
+
+import { RadioGroup, RadioGroupItem } from "@invana/forms";
+import {
+	Badge,
+	Button,
+	EmptyState,
+	PanelBox,
+	SegmentedControl,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { problemMessage } from "@invana-studio/api-client";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { agentPaths } from "@/agents/paths";
+import { useFreshSignIn } from "@/app/FreshSignIn";
+import { count, PageTitle } from "@/app/PageTitle";
+import { ErrorAlert, Loading } from "@/app/states";
+import { useGraphs } from "@/model/queries";
+import {
+	AgentChip,
+	ChoiceDialog,
+	DestinationChip,
+	KIND,
+	modelLabel,
+} from "./parts";
+import { accessPaths } from "./paths";
+import {
+	type Policy,
+	type SeesNothing,
+	type UsedAs,
+	useAttach,
+	useOverview,
+	usePolicies,
+	useSeesNothing,
+} from "./queries";
+
+export function PoliciesPage() {
+	const [params, setParams] = useSearchParams();
+	const graph = params.get("graph") ?? "";
+	const as = (params.get("as") ?? "") as UsedAs | "";
+	const policies = usePolicies(graph, as || undefined);
+	const overview = useOverview();
+	const graphs = useGraphs();
+	const blind = useSeesNothing();
+	const [capping, setCapping] = useState<SeesNothing | null>(null);
+	const pick = (key: string, value: string) => {
+		const next = new URLSearchParams(params);
+		if (value) next.set(key, value);
+		else next.delete(key);
+		setParams(next, { replace: true });
+	};
+	const kindOf = (id: string | null | undefined) =>
+		overview.data?.destinations.find((d) => d.id === id)?.kind;
+
+	return (
+		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
+			<PageTitle
+				title="Policies"
+				lead={
+					overview.data
+						? [
+								count(overview.data.policies.length, "policy", "policies"),
+								count(overview.data.agents.length, "agent"),
+								count(overview.data.destinations.length, "destination"),
+							].join(" · ")
+						: undefined
+				}
+				actions={
+					<>
+						<Button asChild size="sm" variant="outline">
+							<Link to={accessPaths.check()}>Check access</Link>
+						</Button>
+						<Button asChild size="sm">
+							<Link to={accessPaths.newPolicy()}>
+								<Plus />
+								New policy
+							</Link>
+						</Button>
+					</>
+				}
+			/>
+			<div className="flex flex-wrap items-center gap-4 text-sm">
+				<span className="flex items-center gap-2">
+					<span className="text-muted-foreground">Graph</span>
+					<SegmentedControl
+						size="xs"
+						aria-label="Graph"
+						value={graph}
+						onValueChange={(v) => pick("graph", v)}
+						options={[
+							{ value: "", label: "All" },
+							...(graphs.data ?? []).map((g) => ({
+								value: g.name,
+								label: g.name,
+							})),
+						]}
+					/>
+				</span>
+				<span className="flex items-center gap-2">
+					<span className="text-muted-foreground">Used as</span>
+					<SegmentedControl
+						size="xs"
+						aria-label="Used as"
+						value={as}
+						onValueChange={(v) => pick("as", v)}
+						options={[
+							{ value: "", label: "Either" },
+							{ value: "job", label: "Job" },
+							{ value: "cap", label: "Cap" },
+						]}
+					/>
+				</span>
+			</div>
+
+			{blind.data && blind.data.length > 0 && (
+				<PanelBox title="Sees nothing" flush>
+					<Table>
+						<TableBody>
+							{blind.data.map((s) => (
+								<TableRow key={`${s.kind}-${s.id}`}>
+									<TableCell>
+										{s.kind === "agent" ? (
+											<AgentChip name={s.name} />
+										) : (
+											<DestinationChip
+												name={s.name}
+												kind={s.kind}
+												isPrivate={s.private}
+											/>
+										)}
+									</TableCell>
+									<TableCell>
+										<Badge variant="soft" size="sm" tone="warning">
+											Sees nothing
+										</Badge>
+									</TableCell>
+									<TableCell className="text-right">
+										{s.kind === "agent" ? (
+											<Button asChild size="sm" variant="outline">
+												<Link to={agentPaths.agent(s.id, "access")}>
+													Set up its access
+												</Link>
+											</Button>
+										) : (
+											<Button
+												size="sm"
+												variant="outline"
+												onClick={() => setCapping(s)}
+											>
+												Give it a cap
+											</Button>
+										)}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</PanelBox>
+			)}
+
+			{policies.isPending ? (
+				<Loading />
+			) : policies.isError ? (
+				<ErrorAlert error={policies.error} onRetry={() => policies.refetch()} />
+			) : policies.data.length === 0 ? (
+				<EmptyState
+					title="No policy here"
+					description={
+						graph || as
+							? "No policy matches these filters."
+							: "A policy says what an agent, an LLM or a tool may see. Make one to give an agent its job."
+					}
+				/>
+			) : (
+				<div className="border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Policy</TableHead>
+								<TableHead>Used as</TableHead>
+								<TableHead>Graphs</TableHead>
+								<TableHead>Models</TableHead>
+								<TableHead>Files</TableHead>
+								<TableHead>Tools</TableHead>
+								<TableHead>Attached to</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{policies.data.map((p) => (
+								<PolicyRow key={p.id} policy={p} kindOf={kindOf} />
+							))}
+						</TableBody>
+					</Table>
+				</div>
+			)}
+			<p className="text-muted-foreground text-sm">
+				A job is attached to an agent. A cap is attached to an LLM provider or
+				MCP server and holds what may be sent there. An agent gets the stricter
+				of its job and the cap of where it sends. A policy that is attached
+				can't be deleted.
+			</p>
+			{capping && (
+				<CapDialog destination={capping} onClose={() => setCapping(null)} />
+			)}
+		</div>
+	);
+}
+
+function PolicyRow({
+	policy: p,
+	kindOf,
+}: {
+	policy: Policy;
+	kindOf: (id: string | null | undefined) => string | undefined;
+}) {
+	const used = [...new Set(p.attached.map((a) => a.kind))];
+	const stores = new Set(p.paths.map((x) => x.connection_id)).size;
+	const on = p.tools.filter((t) => t.on).length;
+	return (
+		<TableRow>
+			<TableCell>
+				<Link
+					to={accessPaths.policy(p.id)}
+					className="font-semibold hover:underline"
+				>
+					{p.name}
+				</Link>
+				{(p.note || p.builtin) && (
+					<div className="text-muted-foreground text-sm">
+						{p.builtin ? "starter: the shape of your data, no values" : p.note}
+					</div>
+				)}
+			</TableCell>
+			<TableCell>
+				<span className="flex gap-1">
+					{used.map((u) => (
+						<Badge key={u} variant="soft" size="sm" tone="muted">
+							{u}
+						</Badge>
+					))}
+				</span>
+			</TableCell>
+			<TableCell>{p.graphs.join(" · ") || "—"}</TableCell>
+			<TableCell>
+				{p.builtin
+					? "every model"
+					: p.models.length === 1 && p.models[0]
+						? modelLabel(p.models[0].graph, p.models[0].model)
+						: p.models.length
+							? count(p.models.length, "model")
+							: "—"}
+			</TableCell>
+			<TableCell>
+				{p.paths.length
+					? `${count(p.paths.length, "path")}${stores > 1 ? ` in ${stores} stores` : ""}`
+					: "—"}
+			</TableCell>
+			<TableCell>{on ? count(on, "tool") : "—"}</TableCell>
+			<TableCell>
+				<span className="flex flex-wrap gap-1">
+					{p.attached.map((a) =>
+						a.agent_id ? (
+							<AgentChip key={a.agent_id} name={a.name} />
+						) : (
+							<DestinationChip
+								key={a.connection_id}
+								name={a.name}
+								kind={kindOf(a.connection_id)}
+								isPrivate={a.private}
+							/>
+						),
+					)}
+					{p.attached.length === 0 && "—"}
+				</span>
+			</TableCell>
+		</TableRow>
+	);
+}
+
+/** Pick one of the person's policies as the destination's cap: the most that may be sent there. */
+function CapDialog({
+	destination,
+	onClose,
+}: {
+	destination: SeesNothing;
+	onClose: () => void;
+}) {
+	const policies = usePolicies();
+	const attach = useAttach();
+	const fresh = useFreshSignIn();
+	const [picked, setPicked] = useState("");
+	const failed =
+		attach.error &&
+		(attach.error as { code?: string }).code !== "auth.reauth_required";
+	return (
+		<ChoiceDialog
+			title={`Give ${destination.name} a cap`}
+			note={`The most that may be sent to this ${KIND[destination.kind] ?? "destination"}. Until it has one, nothing is sent there.`}
+			onClose={onClose}
+			action={
+				<Button
+					disabled={!picked || attach.isPending}
+					onClick={() =>
+						fresh
+							.run(() =>
+								attach.mutateAsync({
+									policy: picked,
+									to: { connection_id: destination.id },
+								}),
+							)
+							.then((done) => done && onClose())
+							.catch(() => undefined)
+					}
+				>
+					Attach as its cap
+				</Button>
+			}
+		>
+			{policies.isPending ? (
+				<Loading />
+			) : policies.isError ? (
+				<ErrorAlert error={policies.error} />
+			) : (
+				<RadioGroup
+					value={picked}
+					onValueChange={setPicked}
+					aria-label="Policy"
+				>
+					{policies.data.map((p) => (
+						<span key={p.id} className="flex items-center gap-2">
+							<RadioGroupItem id={`cap-${p.id}`} value={p.id} />
+							<label htmlFor={`cap-${p.id}`} className="font-medium">
+								{p.name}
+							</label>
+							{p.note && (
+								<span className="text-muted-foreground text-sm">{p.note}</span>
+							)}
+						</span>
+					))}
+				</RadioGroup>
+			)}
+			{failed && (
+				<p role="alert" className="text-destructive text-sm">
+					{problemMessage(attach.error)}
+				</p>
+			)}
+			{fresh.dialog}
+		</ChoiceDialog>
+	);
+}

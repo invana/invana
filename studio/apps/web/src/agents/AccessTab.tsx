@@ -1,7 +1,7 @@
 /**
  * An agent › Access (AGP-4): its job and what it may see and call, where it sends and what each
  * destination's cap lets through, the step its instructions ask for that will be refused, and
- * **Change policy**. With no job it says so and offers a policy to pick.
+ * **Change policy**. With no job it says so and offers a policy to pick. Its job opens in Access.
  *
  * What it may see is the engine's check at its LLM (`GET /api/policies/check`), in the Graph picked here:
  * per field, path and tool, the level it gets and which side limited it.
@@ -30,18 +30,13 @@ import {
 } from "@invana/ui";
 import { Ban, EyeOff, Server } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router";
+import { accessPaths } from "@/access/paths";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import { JobPicker } from "./JobPicker";
-import { gets, JobChip } from "./parts";
+import { gets, JobChip, LIMITED_BY, ownLlm } from "./parts";
 import { type Agent, useCheck, useFits, useLlmChoices } from "./queries";
-
-const LIMITED_BY: Record<string, string> = {
-	job: "its job",
-	cap: "the cap",
-	people: "people's settings",
-	settings: "settings",
-};
 
 export function AccessTab({ agent }: { agent: Agent }) {
 	if (!agent.job)
@@ -61,17 +56,12 @@ export function AccessTab({ agent }: { agent: Agent }) {
 }
 
 function WithJob({ agent }: { agent: Agent }) {
+	const navigate = useNavigate();
 	const graphs = useGraphs();
 	const [picked, setPicked] = useState<string | null>(null);
 	const graph = picked ?? graphs.data?.[0]?.name ?? "";
 	const llms = useLlmChoices(agent.id);
-	const own = llms.data?.find(
-		(c) =>
-			c.tools &&
-			(agent.connection_id
-				? c.connection_id === agent.connection_id && c.llm === agent.llm
-				: c.default),
-	);
+	const own = ownLlm(agent, llms.data);
 	const fallback = llms.data?.find(
 		(c) =>
 			c.connection_id === agent.fallback_connection_id &&
@@ -86,7 +76,12 @@ function WithJob({ agent }: { agent: Agent }) {
 		<div className="flex flex-col gap-4">
 			<div className="flex flex-wrap items-center gap-3">
 				<span className="text-muted-foreground text-sm">Its job</span>
-				<JobChip job={agent.job} />
+				<JobChip
+					job={agent.job}
+					onOpen={() =>
+						agent.job && navigate(accessPaths.policy(agent.job.policy_id))
+					}
+				/>
 				<span className="flex-1" />
 				<Select value={graph} onValueChange={setPicked}>
 					<SelectTrigger aria-label="Graph" className="w-56">

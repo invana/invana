@@ -1,0 +1,256 @@
+/**
+ * What a policy lets through of the person's file stores, path by path, on the files ladder (None · Read ·
+ * Read and write). The policy's Files tab and the New policy wizard's second step both edit with it.
+ *
+ *     <FilesEditor value={draft} onChange={setDraft} layout="tab" />    // chips and + Add a file store
+ *     <FilesEditor value={draft} onChange={setDraft} layout="steps" />  // the store list inline
+ *
+ * A store or a path not listed is None, and a matching None always wins. A store just added has no path
+ * yet, so it is held here until a path is added. Without `onChange` every control is read-only.
+ */
+
+import { Input } from "@invana/forms";
+import {
+	AccessLevelPicker,
+	Button,
+	PanelBox,
+	ResourceChip,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { FolderOpen, Plus, X } from "lucide-react";
+import { useState } from "react";
+import { ErrorAlert, Loading } from "@/app/states";
+import { type Connection, useConnections } from "@/connections/queries";
+import { ChoiceDialog, ChoiceList } from "./parts";
+import type { FileAccess, PolicyIn } from "./queries";
+
+interface Props {
+	value: PolicyIn;
+	/** Left out: read-only. */
+	onChange?: (next: PolicyIn) => void;
+	layout: "tab" | "steps";
+}
+
+export function FilesEditor({ value, onChange, layout }: Props) {
+	const connections = useConnections();
+	const [added, setAdded] = useState<string[]>([]);
+	const [adding, setAdding] = useState(false);
+	if (connections.isPending) return <Loading />;
+	if (connections.isError) return <ErrorAlert error={connections.error} />;
+
+	const stores = connections.data.filter((c) => c.category === "files");
+	const shown = stores.filter(
+		(s) =>
+			added.includes(s.id) || value.paths.some((p) => p.connection_id === s.id),
+	);
+	const toggle = (id: string, on: boolean) => {
+		if (on) return setAdded([...added, id]);
+		setAdded(added.filter((a) => a !== id));
+		onChange?.({
+			...value,
+			paths: value.paths.filter((p) => p.connection_id !== id),
+		});
+	};
+	const choices = (
+		<ChoiceList
+			empty="You have no file store connected."
+			choices={stores.map((s) => ({
+				id: s.id,
+				label: s.name,
+				hint: s.kind,
+				checked: shown.includes(s),
+			}))}
+			onToggle={onChange && toggle}
+		/>
+	);
+
+	return (
+		<div className="flex flex-col gap-4">
+			{layout === "steps" ? (
+				<section className="flex flex-col gap-2">
+					<h2 className="font-semibold">
+						1 · Which file stores{" "}
+						<span className="font-normal text-muted-foreground text-sm">
+							A store not picked is None.
+						</span>
+					</h2>
+					{choices}
+					<h2 className="mt-2 font-semibold">2 · Paths</h2>
+				</section>
+			) : (
+				<div className="flex flex-wrap items-center gap-2 text-sm">
+					<span className="text-muted-foreground">Reaches</span>
+					{shown.map((s) => (
+						<span key={s.id} className="flex items-center gap-1">
+							<ResourceChip
+								icon={<FolderOpen className="size-3" aria-hidden />}
+								name={s.name}
+								kind={s.kind}
+							/>
+							{onChange && (
+								<Button
+									size="icon-xs"
+									variant="ghost"
+									aria-label={`Drop ${s.name}`}
+									onClick={() => toggle(s.id, false)}
+								>
+									<X />
+								</Button>
+							)}
+						</span>
+					))}
+					{onChange && (
+						<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+							<Plus />
+							Add a file store
+						</Button>
+					)}
+					<span className="text-muted-foreground">
+						every other store is None
+					</span>
+				</div>
+			)}
+			{shown.map((s) => (
+				<StoreSection key={s.id} store={s} value={value} onChange={onChange} />
+			))}
+			{shown.length === 0 && layout === "steps" && (
+				<p className="text-muted-foreground text-sm">Pick a store first.</p>
+			)}
+			{adding && (
+				<ChoiceDialog
+					title="Add a file store"
+					note="A store added starts at None for every path."
+					onClose={() => setAdding(false)}
+				>
+					{choices}
+				</ChoiceDialog>
+			)}
+		</div>
+	);
+}
+
+function StoreSection({
+	store,
+	value,
+	onChange,
+}: {
+	store: Connection;
+	value: PolicyIn;
+	onChange?: (next: PolicyIn) => void;
+}) {
+	const [path, setPath] = useState("");
+	const rows = value.paths.filter((p) => p.connection_id === store.id);
+	const set = (at: string, access: FileAccess | null) => {
+		const rest = value.paths.filter(
+			(p) => !(p.connection_id === store.id && p.path === at),
+		);
+		onChange?.({
+			...value,
+			paths:
+				access === null
+					? rest
+					: value.paths.some(
+								(p) => p.connection_id === store.id && p.path === at,
+							)
+						? value.paths.map((p) =>
+								p.connection_id === store.id && p.path === at
+									? { ...p, access }
+									: p,
+							)
+						: [...value.paths, { connection_id: store.id, path: at, access }],
+		});
+	};
+	const next = path.trim();
+	return (
+		<PanelBox
+			title={`${store.name} · ${store.kind}`}
+			aside={
+				<span className="text-muted-foreground text-sm">
+					Paths not listed are None
+				</span>
+			}
+			flush
+		>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Path</TableHead>
+						<TableHead>Access</TableHead>
+						<TableHead className="w-40" />
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{rows.map((p) => (
+						<TableRow key={p.path}>
+							<TableCell className="font-mono">{p.path}</TableCell>
+							<TableCell>
+								<AccessLevelPicker
+									ladder="files"
+									size="xs"
+									value={p.access}
+									readOnly={!onChange}
+									aria-label={`Access to ${p.path}`}
+									onValueChange={(a) => set(p.path, a as FileAccess)}
+								/>
+							</TableCell>
+							<TableCell className="text-right">
+								<span className="flex items-center justify-end gap-2">
+									{p.access === "none" && (
+										<span className="text-muted-foreground text-sm">
+											None always wins
+										</span>
+									)}
+									{onChange && (
+										<Button
+											size="icon-xs"
+											variant="ghost"
+											aria-label={`Drop ${p.path}`}
+											onClick={() => set(p.path, null)}
+										>
+											<X />
+										</Button>
+									)}
+								</span>
+							</TableCell>
+						</TableRow>
+					))}
+					{rows.length === 0 && (
+						<TableRow>
+							<TableCell colSpan={3} className="text-muted-foreground">
+								No path yet: nothing in {store.name} is listed or opened.
+							</TableCell>
+						</TableRow>
+					)}
+				</TableBody>
+			</Table>
+			{onChange && (
+				<form
+					className="flex gap-2 p-3"
+					onSubmit={(e) => {
+						e.preventDefault();
+						if (!next || rows.some((p) => p.path === next)) return;
+						set(next, "read");
+						setPath("");
+					}}
+				>
+					<Input
+						aria-label={`A path in ${store.name}`}
+						placeholder="cases/**"
+						className="w-64 font-mono"
+						value={path}
+						onChange={(e) => setPath(e.target.value)}
+					/>
+					<Button type="submit" size="sm" variant="outline" disabled={!next}>
+						<Plus />
+						Add a path
+					</Button>
+				</form>
+			)}
+		</PanelBox>
+	);
+}

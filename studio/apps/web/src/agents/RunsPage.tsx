@@ -239,19 +239,21 @@ export function RunsView({ agent }: { agent?: string }) {
 	);
 }
 
-/** Previous and next, and which runs these are of how many. */
-function Pager({
+/** Previous and next, and which rows these are of how many; `size` rows a page. */
+export function Pager({
 	page,
 	total,
 	onPage,
+	size = RUNS_PAGE,
 }: {
 	page: number;
 	total: number;
 	onPage: (page: number) => void;
+	size?: number;
 }) {
-	const first = page * RUNS_PAGE + 1;
-	const last = Math.min(total, (page + 1) * RUNS_PAGE);
-	if (total <= RUNS_PAGE) return null;
+	const first = page * size + 1;
+	const last = Math.min(total, (page + 1) * size);
+	if (total <= size) return null;
 	return (
 		<div className="flex items-center justify-end gap-2 text-sm">
 			<span className="text-muted-foreground">

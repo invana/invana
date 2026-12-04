@@ -1,0 +1,313 @@
+/**
+ * Which tools of the person's MCP servers a policy's agents may call. The policy's Tools tab and the New
+ * policy wizard's third step both edit with it.
+ *
+ *     <ToolsEditor value={draft} onChange={setDraft} layout="tab" why={suggestion.why} />
+ *
+ * A tool not switched on is Hidden; a server just added starts with every tool off and is held here until
+ * one is switched on. A tool off in Settings is off for everyone, so its switch here is off too. A
+ * suggestion is never switched on for the person. Without `onChange` every switch is read-only.
+ */
+
+import { Switch } from "@invana/forms";
+import {
+	Badge,
+	Button,
+	PanelBox,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { Plus, X } from "lucide-react";
+import { useState } from "react";
+import { ErrorAlert, Loading } from "@/app/states";
+import {
+	type Connection,
+	useConnections,
+	useTools,
+} from "@/connections/queries";
+import { ChoiceDialog, ChoiceList, DestinationChip, Suggested } from "./parts";
+import { type PolicyIn, useOverview, usePolicies } from "./queries";
+
+const VERB: Record<string, string> = {
+	read: "Read",
+	create: "Create",
+	update: "Update",
+	delete: "Delete",
+};
+
+interface Props {
+	value: PolicyIn;
+	/** Left out: read-only. */
+	onChange?: (next: PolicyIn) => void;
+	layout: "tab" | "steps";
+	/** `server/tool` → the words a drafted tool came from. */
+	why?: Record<string, string>;
+}
+
+export function ToolsEditor({ value, onChange, layout, why }: Props) {
+	const connections = useConnections();
+	const [added, setAdded] = useState<string[]>([]);
+	const [adding, setAdding] = useState(false);
+	if (connections.isPending) return <Loading />;
+	if (connections.isError) return <ErrorAlert error={connections.error} />;
+
+	const servers = connections.data.filter((c) => c.category === "tools");
+	const shown = servers.filter(
+		(s) =>
+			added.includes(s.id) || value.tools.some((t) => t.connection_id === s.id),
+	);
+	const toggle = (id: string, on: boolean) => {
+		if (on) return setAdded([...added, id]);
+		setAdded(added.filter((a) => a !== id));
+		onChange?.({
+			...value,
+			tools: value.tools.filter((t) => t.connection_id !== id),
+		});
+	};
+	const suggested = (s: Connection) => {
+		const hit = why
+			? Object.keys(why).find((k) => k.startsWith(`${s.name}/`))
+			: undefined;
+		return hit ? why?.[hit] : undefined;
+	};
+	const choices = (
+		<ChoiceList
+			empty="You have no MCP server connected."
+			choices={servers.map((s) => ({
+				id: s.id,
+				label: s.name,
+				hint: s.kind,
+				why: suggested(s),
+				checked: shown.includes(s),
+			}))}
+			onToggle={onChange && toggle}
+		/>
+	);
+
+	return (
+		<div className="flex flex-col gap-4">
+			{layout === "steps" ? (
+				<section className="flex flex-col gap-2">
+					<h2 className="font-semibold">1 · Which MCP servers</h2>
+					{choices}
+				</section>
+			) : (
+				<div className="flex flex-wrap items-center gap-2 text-sm">
+					<span className="text-muted-foreground">May call tools on</span>
+					{shown.map((s) => (
+						<span key={s.id} className="flex items-center gap-1">
+							<span className="font-medium">{s.name}</span>
+							{onChange && (
+								<Button
+									size="icon-xs"
+									variant="ghost"
+									aria-label={`Drop ${s.name}`}
+									onClick={() => toggle(s.id, false)}
+								>
+									<X />
+								</Button>
+							)}
+						</span>
+					))}
+					{onChange && (
+						<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+							<Plus />
+							Add an MCP server
+						</Button>
+					)}
+					<span className="text-muted-foreground">
+						a tool not switched on is Hidden
+					</span>
+				</div>
+			)}
+			{shown.map((s) => (
+				<ServerSection
+					key={s.id}
+					server={s}
+					value={value}
+					onChange={onChange}
+					why={why}
+					steps={layout === "steps"}
+				/>
+			))}
+			{layout === "tab" && (
+				<PanelBox title="Three switches, one call">
+					<ul className="flex flex-col gap-1 text-sm">
+						<li>
+							<span className="font-medium">Settings</span>
+							<span className="text-muted-foreground">
+								{" "}
+								· is the tool on in this install?
+							</span>
+						</li>
+						<li>
+							<span className="font-medium">This policy</span>
+							<span className="text-muted-foreground">
+								{" "}
+								· may these agents call it?
+							</span>
+						</li>
+						<li>
+							<span className="font-medium">The server's cap</span>
+							<span className="text-muted-foreground">
+								{" "}
+								· what may a call to it carry?
+							</span>
+						</li>
+					</ul>
+					<p className="mt-2 text-muted-foreground text-sm">
+						A call goes through only when all three allow it, and carries no
+						more than the Models tab and the server's cap allow.
+					</p>
+				</PanelBox>
+			)}
+			{adding && (
+				<ChoiceDialog
+					title="Add an MCP server"
+					note="A server added starts with every tool off."
+					onClose={() => setAdding(false)}
+				>
+					{choices}
+				</ChoiceDialog>
+			)}
+		</div>
+	);
+}
+
+function ServerSection({
+	server,
+	value,
+	onChange,
+	why,
+	steps,
+}: {
+	server: Connection;
+	value: PolicyIn;
+	onChange?: (next: PolicyIn) => void;
+	why?: Record<string, string>;
+	steps: boolean;
+}) {
+	const tools = useTools(server.id);
+	const overview = useOverview();
+	const policies = usePolicies();
+	const dest = overview.data?.destinations.find((d) => d.id === server.id);
+	const cap = dest?.cap_id
+		? policies.data?.find((p) => p.id === dest.cap_id)?.name
+		: undefined;
+	const on = (tool: string) =>
+		value.tools.some(
+			(t) => t.connection_id === server.id && t.tool === tool && t.on,
+		);
+	const set = (tool: string, next: boolean) => {
+		const listed = value.tools.some(
+			(t) => t.connection_id === server.id && t.tool === tool,
+		);
+		onChange?.({
+			...value,
+			tools: listed
+				? value.tools.map((t) =>
+						t.connection_id === server.id && t.tool === tool
+							? { ...t, on: next }
+							: t,
+					)
+				: [...value.tools, { connection_id: server.id, tool, on: next }],
+		});
+	};
+
+	return (
+		<PanelBox
+			title={
+				<span className="flex items-center gap-2">
+					{steps && <span>2 · Tools in</span>}
+					<DestinationChip
+						name={server.name}
+						kind="mcp"
+						isPrivate={dest?.private}
+					/>
+					{dest &&
+						(cap ? (
+							<Badge variant="soft" size="sm" tone="muted">
+								cap {cap}
+							</Badge>
+						) : (
+							<Badge variant="soft" size="sm" tone="warning">
+								sees nothing
+							</Badge>
+						))}
+				</span>
+			}
+			flush
+		>
+			{tools.isPending ? (
+				<Loading />
+			) : tools.isError ? (
+				<ErrorAlert error={tools.error} />
+			) : (
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Tool</TableHead>
+							<TableHead>Verb</TableHead>
+							<TableHead>Does</TableHead>
+							<TableHead>May call</TableHead>
+							<TableHead />
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{tools.data.tools.map((t) => (
+							<TableRow key={t.name}>
+								<TableCell className="font-mono">{t.name}</TableCell>
+								<TableCell>
+									<Badge
+										variant="soft"
+										size="sm"
+										tone={t.kind === "read" ? "muted" : "warning"}
+									>
+										{VERB[t.kind] ?? t.kind}
+									</Badge>
+								</TableCell>
+								<TableCell className="text-muted-foreground text-sm">
+									{t.title || t.description}
+								</TableCell>
+								<TableCell>
+									<Switch
+										aria-label={`May call ${t.name}`}
+										checked={t.on && on(t.name)}
+										disabled={!onChange || !t.on}
+										onCheckedChange={(next) => set(t.name, next)}
+									/>
+								</TableCell>
+								<TableCell className="text-sm">
+									{t.on ? (
+										<Suggested why={why?.[`${server.name}/${t.name}`]} />
+									) : (
+										<span className="text-muted-foreground">
+											off for everyone in Settings › {server.name} › Tools
+										</span>
+									)}
+								</TableCell>
+							</TableRow>
+						))}
+						{tools.data.tools.length === 0 && (
+							<TableRow>
+								<TableCell colSpan={5} className="text-muted-foreground">
+									{server.name} offers no tools.
+								</TableCell>
+							</TableRow>
+						)}
+					</TableBody>
+				</Table>
+			)}
+			{steps && (
+				<p className="p-3 text-muted-foreground text-sm">
+					A suggestion is never switched on for you: a tool can send data out,
+					so you switch it on.
+				</p>
+			)}
+		</PanelBox>
+	);
+}

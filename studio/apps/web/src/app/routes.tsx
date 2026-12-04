@@ -5,6 +5,13 @@
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate, useParams } from "react-router";
+import { ActivityPage } from "@/access/ActivityPage";
+import { CheckPage } from "@/access/CheckPage";
+import { EventsPage } from "@/access/EventsPage";
+import { NewPolicyPage } from "@/access/NewPolicyPage";
+import { useAccessNavVertical } from "@/access/nav";
+import { PoliciesPage } from "@/access/PoliciesPage";
+import { PolicyPage } from "@/access/PolicyPage";
 import { AdminPage } from "@/admin/AdminPage";
 import { AgentPage } from "@/agents/AgentPage";
 import { AgentsPage } from "@/agents/AgentsPage";
@@ -125,6 +132,47 @@ export const router = createBrowserRouter([
 										path: ":agent",
 										handle: crumb("Agents", "An agent"),
 										element: <AgentPage />,
+									},
+								],
+							},
+							{
+								// Access is install-wide: the person's own policies, what they let through, and every step.
+								path: "access",
+								handle: {
+									navVertical: useAccessNavVertical,
+								} satisfies ShellHandle,
+								children: [
+									// The Overview map (AC-0) waits on canvas work; until then Access opens on Policies.
+									{ index: true, element: <Navigate to="policies" replace /> },
+									{
+										path: "policies",
+										handle: crumb("Policies"),
+										element: <PoliciesPage />,
+									},
+									{
+										path: "policies/new",
+										handle: crumb("Policies", "New policy"),
+										element: <NewPolicyPage />,
+									},
+									{
+										path: "policies/:policy",
+										handle: crumb("Policies", "A policy"),
+										element: <PolicyPage />,
+									},
+									{
+										path: "check",
+										handle: crumb("Check access"),
+										element: <CheckPage />,
+									},
+									{
+										path: "activity",
+										handle: crumb("Activity"),
+										element: <ActivityPage />,
+									},
+									{
+										path: "activity/events",
+										handle: crumb("Activity", "Events"),
+										element: <EventsPage />,
 									},
 								],
 							},

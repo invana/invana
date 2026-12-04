@@ -1,0 +1,199 @@
+/**
+ * One event of Access › Activity › Events, in the right sheet: exactly what was sent, each field it carried
+ * with its level and how it went, the job and the cap it was sent under, why it was refused, and **Open the
+ * run**. What was sent needs a fresh sign-in, so the sheet asks for one as it opens.
+ *
+ *     <ActivityEventSheet id={step} onClose={() => …} />
+ */
+
+import {
+	AccessLevelBadge,
+	Button,
+	PanelBox,
+	PropertyList,
+	PropertyRow,
+	RefusalCard,
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
+import { kindLabel } from "@/agents/parts";
+import { agentPaths } from "@/agents/paths";
+import { readStepEvent, type StepEvent } from "@/agents/queries";
+import { useFreshSignIn } from "@/app/FreshSignIn";
+import { ErrorAlert, Loading } from "@/app/states";
+import { tokens, took } from "@/conversations/format";
+import { refusalWords } from "./ActivityHeader";
+
+/** How a field went, by the level it was sent at. */
+function sentAs(f: StepEvent["fields"][number]): string {
+	switch (f.level) {
+		case "readable":
+			return "real values";
+		case "masked":
+			return `${f.stand_ins.toLocaleString()} stand-ins`;
+		case "metadata_only":
+			return "name only";
+		default:
+			return "not sent";
+	}
+}
+
+interface Refusal {
+	detail?: string;
+	side?: string;
+	policy?: string;
+	target?: string;
+}
+
+export function ActivityEventSheet({
+	id,
+	onClose,
+}: {
+	id: string;
+	onClose: () => void;
+}) {
+	const fresh = useFreshSignIn();
+	const { run } = fresh;
+	const [event, setEvent] = useState<StepEvent | null>(null);
+	const [error, setError] = useState<unknown>(null);
+	const [asked, setAsked] = useState(false);
+
+	const reveal = useCallback(async () => {
+		setError(null);
+		setAsked(false);
+		try {
+			const read = await run(() => readStepEvent(id));
+			if (read) setEvent(read);
+			else setAsked(true);
+		} catch (e) {
+			setError(e);
+		}
+	}, [id, run]);
+
+	useEffect(() => {
+		void reveal();
+	}, [reveal]);
+
+	const refusal = event?.refusal_detail as Refusal | null | undefined;
+
+	return (
+		<Sheet open onOpenChange={(next) => !next && onClose()}>
+			<SheetContent className="flex flex-col gap-4 overflow-auto sm:max-w-xl">
+				<SheetHeader>
+					<SheetTitle>
+						{event
+							? `${event.state === "refused" ? "Refused" : kindLabel(event.kind)} · ${new Date(event.created_at).toLocaleTimeString()}`
+							: "Event"}
+					</SheetTitle>
+					{event && (
+						<SheetDescription>
+							{[
+								event.agent ?? "no agent",
+								event.destination,
+								event.name,
+								tokens(event.tokens_in, event.tokens_out),
+							]
+								.filter(Boolean)
+								.join(" · ")}
+						</SheetDescription>
+					)}
+				</SheetHeader>
+				{error != null ? (
+					<ErrorAlert error={error} onRetry={reveal} />
+				) : asked ? (
+					<div className="flex flex-col items-start gap-2">
+						<p className="text-muted-foreground text-sm">
+							What was sent needs a sign-in from the last five minutes.
+						</p>
+						<Button size="sm" variant="outline" onClick={reveal}>
+							Show what was sent
+						</Button>
+					</div>
+				) : !event ? (
+					<Loading />
+				) : (
+					<>
+						{event.state === "refused" && (
+							<RefusalCard label={refusalWords(event.refusal, refusal?.side)}>
+								<p>{refusal?.detail ?? event.refusal}</p>
+								{refusal?.policy && (
+									<p className="text-muted-foreground text-sm">
+										Policy {refusal.policy}
+										{refusal.side && ` · held by ${refusal.side}`}
+										{refusal.target && ` · ${refusal.target}`}
+									</p>
+								)}
+							</RefusalCard>
+						)}
+						<PanelBox title="Exactly what was sent">
+							{event.sent ? (
+								<pre className="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-sm">
+									{event.sent}
+								</pre>
+							) : (
+								<p className="text-muted-foreground text-sm">
+									{event.state === "refused"
+										? "Nothing was sent."
+										: "Its text was cleared with its conversation."}
+								</p>
+							)}
+						</PanelBox>
+						{event.fields.length > 0 && (
+							<div className="border">
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Carried</TableHead>
+											<TableHead>Level</TableHead>
+											<TableHead>As</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{event.fields.map((f) => (
+											<TableRow key={f.target}>
+												<TableCell className="font-mono">{f.target}</TableCell>
+												<TableCell>
+													<AccessLevelBadge level={f.level} />
+												</TableCell>
+												<TableCell className="whitespace-nowrap text-muted-foreground">
+													{sentAs(f)}
+												</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
+							</div>
+						)}
+						<PropertyList>
+							<PropertyRow label="Job">{event.job ?? "—"}</PropertyRow>
+							<PropertyRow label="Cap">{event.cap ?? "—"}</PropertyRow>
+							<PropertyRow label="Took">{took(event.took_ms)}</PropertyRow>
+						</PropertyList>
+						{event.run_id && (
+							<Button
+								asChild
+								size="sm"
+								variant="outline"
+								className="self-start"
+							>
+								<Link to={agentPaths.run(event.run_id)}>Open the run</Link>
+							</Button>
+						)}
+					</>
+				)}
+				{fresh.dialog}
+			</SheetContent>
+		</Sheet>
+	);
+}

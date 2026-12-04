@@ -3,7 +3,7 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | Invana, the Graph picker, the product dropdown (Explore and Model on a Graph; Agents anywhere), the World picker and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
+ * | header | Invana, the Graph picker, the product dropdown (Explore and Model on a Graph; Agents and Access anywhere), the World picker and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
  * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
@@ -61,6 +61,7 @@ import {
 	useNavigate,
 	useParams,
 } from "react-router";
+import { accessPaths } from "@/access/paths";
 import { agentPaths } from "@/agents/paths";
 import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
@@ -160,7 +161,9 @@ function useProduct() {
 			? "explore"
 			: pathname.startsWith(agentPaths.agents())
 				? "agents"
-				: "";
+				: pathname.startsWith(accessPaths.home())
+					? "access"
+					: "";
 	const options = [
 		...(graph
 			? [
@@ -181,6 +184,12 @@ function useProduct() {
 			label: "Agents",
 			description: "Your agents in every Graph, and every run",
 		},
+		{
+			value: "access",
+			label: "Access",
+			description:
+				"What your agents may see, change and call, and where it goes",
+		},
 	];
 	return {
 		current,
@@ -189,7 +198,9 @@ function useProduct() {
 		open: (key: string) =>
 			key === "agents"
 				? navigate(agentPaths.agents())
-				: graph && navigate(`/g/${graph}/${key}`),
+				: key === "access"
+					? navigate(accessPaths.home())
+					: graph && navigate(`/g/${graph}/${key}`),
 	};
 }
 

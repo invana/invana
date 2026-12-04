@@ -1,0 +1,202 @@
+/**
+ * The pieces every Access policy page shares, each a composition of kit parts.
+ *
+ * | Piece | Shows |
+ * |---|---|
+ * | `KIND` | a destination's or sees-nothing item's kind in words |
+ * | `DestinationChip` | an LLM provider or MCP server: its name, kind, and Private or Cloud |
+ * | `AgentChip` | an agent, by name |
+ * | `PolicyChip` | a policy, by name; opens it when `onOpen` is given |
+ * | `Suggested` | the **suggested** mark on a drafted row, with the words it came from |
+ * | `ChoiceList` | a checkbox per thing a policy may cover: a model, a file store, an MCP server |
+ * | `ChoiceDialog` | a `ChoiceList` in a modal, for a policy tab's **+ Add** |
+ * | `modelLabel` | `Graph › Model` |
+ */
+
+import { Checkbox } from "@invana/forms";
+import {
+	Badge,
+	Button,
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	ResourceChip,
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@invana/ui";
+import { Bot, Server, Shield } from "lucide-react";
+import type { ReactNode } from "react";
+
+export const KIND: Record<string, string> = {
+	agent: "agent",
+	llm: "LLM provider",
+	mcp: "MCP server",
+};
+
+export const modelLabel = (graph: string, model: string) =>
+	`${graph} › ${model}`;
+
+export function DestinationChip({
+	name,
+	kind,
+	isPrivate,
+}: {
+	name: string;
+	/** `llm` or `mcp`; unknown when the engine does not say. */
+	kind?: string;
+	isPrivate?: boolean | null;
+}) {
+	return (
+		<ResourceChip
+			icon={<Server className="size-3" aria-hidden />}
+			name={name}
+			kind={kind ? KIND[kind] : undefined}
+			tag={
+				isPrivate == null
+					? undefined
+					: {
+							label: isPrivate ? "Private" : "Cloud",
+							tone: isPrivate ? "success" : "info",
+						}
+			}
+		/>
+	);
+}
+
+export function AgentChip({ name }: { name: string }) {
+	return (
+		<ResourceChip
+			icon={<Bot className="size-3" aria-hidden />}
+			name={name}
+			kind="agent"
+		/>
+	);
+}
+
+export function PolicyChip({
+	name,
+	onOpen,
+}: {
+	name: string;
+	onOpen?: () => void;
+}) {
+	return (
+		<ResourceChip
+			icon={<Shield className="size-3" aria-hidden />}
+			name={name}
+			kind="policy"
+			onOpen={onOpen}
+		/>
+	);
+}
+
+/** A drafted row's mark, with the words in the instructions it came from. */
+export function Suggested({ why }: { why: string | undefined }) {
+	if (why === undefined) return null;
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<Badge variant="soft" size="xs" tone="info">
+					suggested
+				</Badge>
+			</TooltipTrigger>
+			{why && <TooltipContent>“{why}”</TooltipContent>}
+		</Tooltip>
+	);
+}
+
+export interface Choice {
+	id: string;
+	label: ReactNode;
+	/** One muted fact after the label: `S3`, `4 tools`. */
+	hint?: ReactNode;
+	/** The words a drafted choice came from; `undefined` when it was not suggested. */
+	why?: string;
+	checked: boolean;
+}
+
+export function ChoiceList({
+	choices,
+	onToggle,
+	empty,
+}: {
+	choices: Choice[];
+	/** Left out: read-only. */
+	onToggle?: (id: string, on: boolean) => void;
+	empty: string;
+}) {
+	if (choices.length === 0)
+		return <p className="text-muted-foreground text-sm">{empty}</p>;
+	return (
+		<ul className="flex flex-col gap-2">
+			{choices.map((c) => {
+				const id = `choice-${c.id}`;
+				return (
+					<li key={c.id} className="flex items-center gap-2">
+						<Checkbox
+							id={id}
+							checked={c.checked}
+							disabled={!onToggle}
+							onCheckedChange={(on) => onToggle?.(c.id, on === true)}
+						/>
+						<label htmlFor={id} className="font-medium">
+							{c.label}
+						</label>
+						{c.hint && (
+							<span className="text-muted-foreground text-sm">{c.hint}</span>
+						)}
+						<Suggested why={c.why} />
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
+
+/**
+ * A tab's **+ Add**: the choices in a modal; each toggle applies at once, Done closes it. With `action`, a
+ * pick applies only on that button, so the footer is Cancel and the action instead.
+ */
+export function ChoiceDialog({
+	title,
+	note,
+	onClose,
+	action,
+	children,
+}: {
+	title: string;
+	/** What a choice added starts at. */
+	note: string;
+	onClose: () => void;
+	/** The button that applies the pick; none: each choice applies as it is toggled. */
+	action?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>{title}</DialogTitle>
+					<DialogDescription>{note}</DialogDescription>
+				</DialogHeader>
+				{children}
+				<DialogFooter>
+					{action ? (
+						<>
+							<Button variant="outline" onClick={onClose}>
+								Cancel
+							</Button>
+							{action}
+						</>
+					) : (
+						<Button onClick={onClose}>Done</Button>
+					)}
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}

@@ -1,0 +1,235 @@
+/**
+ * Access › Activity › Events (AC-9): every step of the person's runs (LLM calls, tool calls, queries, file
+ * reads and writes, refusals), newest first. Filters (agent, when, kind, state, field, sent to, duration)
+ * and the page live in the address; the engine filters, counts and pages. A row opens the event in the
+ * right sheet: exactly what was sent, after a fresh sign-in, and its run.
+ */
+
+import {
+	Badge,
+	EmptyState,
+	FilterChip,
+	MultiFilterChip,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { useSearchParams } from "react-router";
+import { kindLabel, STEP_KINDS } from "@/agents/parts";
+import { useAgents } from "@/agents/queries";
+import { Pager } from "@/agents/RunsPage";
+import { count } from "@/app/PageTitle";
+import { ErrorAlert, Loading } from "@/app/states";
+import { ActivityEventSheet } from "./ActivityEventSheet";
+import { ActivityHeader, refusalWords, useWindow } from "./ActivityHeader";
+import {
+	type ActivityEvent,
+	EVENTS_PAGE,
+	type EventFilters,
+	useEvents,
+} from "./activityQueries";
+import { useDestinations } from "./checkQueries";
+
+const STATES = [
+	{ value: "sent", label: "allowed" },
+	{ value: "refused", label: "refused" },
+	{ value: "failed", label: "failed" },
+	{ value: "open", label: "not sent yet" },
+];
+const DURATIONS = [
+	{ value: "1000", label: "over 1 s" },
+	{ value: "5000", label: "over 5 s" },
+	{ value: "30000", label: "over 30 s" },
+];
+const TONE = {
+	sent: "success",
+	refused: "destructive",
+	failed: "destructive",
+	open: "muted",
+} as const;
+
+type Key = Exclude<keyof EventFilters, "when" | "page"> | "page" | "event";
+
+/** What a row carried: its fields, or for a refusal what was refused and why. */
+function carried(e: ActivityEvent): string {
+	if (e.state === "refused") return `${e.name} · ${refusalWords(e.refusal)}`;
+	return e.carried.length ? e.carried.join(", ") : e.name;
+}
+
+export function EventsPage() {
+	const when = useWindow();
+	const [params, setParams] = useSearchParams();
+	const filters: EventFilters = {
+		when,
+		agent: params.get("agent") ?? "",
+		kind: (params.get("kind") ?? "") as EventFilters["kind"],
+		state: (params.get("state") ?? "") as EventFilters["state"],
+		destination: params.get("to") ?? "",
+		field: params.get("field") ?? "",
+		min_ms: params.get("min_ms") ?? "",
+		page: Number(params.get("page") ?? 0) || 0,
+	};
+	const open = params.get("event");
+	const agents = useAgents();
+	const destinations = useDestinations();
+	const events = useEvents(filters);
+
+	/** Change one filter; any change but the page or the open event goes back to the first page. */
+	const set = (key: Key, value: string) =>
+		setParams(
+			(now) => {
+				const next = new URLSearchParams(now);
+				const name = key === "destination" ? "to" : key;
+				if (value) next.set(name, value);
+				else next.delete(name);
+				if (key !== "page" && key !== "event") next.delete("page");
+				return next;
+			},
+			{ replace: key !== "event" },
+		);
+	const one = (value: string) => (value ? [value] : []);
+
+	return (
+		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
+			<ActivityHeader
+				tab="events"
+				lead="every step of every run: LLM calls, tool calls, queries, file reads and writes, refusals"
+				when={when}
+			/>
+			<div className="flex flex-wrap items-center gap-2">
+				<MultiFilterChip
+					label="Agent"
+					multiple={false}
+					options={(agents.data ?? []).map((a) => ({
+						value: a.id,
+						label: a.name,
+					}))}
+					value={one(filters.agent)}
+					onChange={(v) => set("agent", v[0] ?? "")}
+				/>
+				<MultiFilterChip
+					label="Kind"
+					multiple={false}
+					options={STEP_KINDS}
+					value={one(filters.kind)}
+					onChange={(v) => set("kind", v[0] ?? "")}
+				/>
+				<MultiFilterChip
+					label="State"
+					multiple={false}
+					options={STATES}
+					value={one(filters.state)}
+					onChange={(v) => set("state", v[0] ?? "")}
+				/>
+				{filters.field && (
+					<FilterChip
+						label="Field"
+						value={filters.field}
+						active
+						readOnly
+						onRemove={() => set("field", "")}
+					/>
+				)}
+				<MultiFilterChip
+					label="Sent to"
+					multiple={false}
+					options={(destinations.data ?? []).map((d) => ({
+						value: d.id,
+						label: d.name,
+					}))}
+					value={one(filters.destination)}
+					onChange={(v) => set("destination", v[0] ?? "")}
+				/>
+				<MultiFilterChip
+					label="Took"
+					multiple={false}
+					options={DURATIONS}
+					value={one(filters.min_ms)}
+					onChange={(v) => set("min_ms", v[0] ?? "")}
+				/>
+				<span className="flex-1" />
+				{events.data && (
+					<span className="text-muted-foreground text-sm">
+						{count(events.data.total, "event")}
+					</span>
+				)}
+			</div>
+			{events.isPending ? (
+				<Loading />
+			) : events.isError ? (
+				<ErrorAlert error={events.error} onRetry={() => events.refetch()} />
+			) : events.data.events.length === 0 ? (
+				<EmptyState
+					title="No events"
+					description="Every step an agent takes shows here: what it sent, where, and whether it was allowed."
+				/>
+			) : (
+				<>
+					<div className="border">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Time</TableHead>
+									<TableHead>Kind</TableHead>
+									<TableHead>To</TableHead>
+									<TableHead>Carried</TableHead>
+									<TableHead />
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{events.data.events.map((e) => (
+									<TableRow
+										key={e.id}
+										data-state={open === e.id ? "selected" : undefined}
+										className="cursor-pointer"
+										onClick={() => set("event", e.id)}
+									>
+										<TableCell className="whitespace-nowrap tabular-nums">
+											<button
+												type="button"
+												className="hover:underline"
+												onClick={() => set("event", e.id)}
+											>
+												{new Date(e.created_at).toLocaleTimeString()}
+											</button>
+										</TableCell>
+										<TableCell className="whitespace-nowrap">
+											{e.state === "refused" ? "refused" : kindLabel(e.kind)}
+										</TableCell>
+										<TableCell className="whitespace-nowrap font-mono">
+											{e.destination ?? "—"}
+										</TableCell>
+										<TableCell className="w-full max-w-0 truncate">
+											{carried(e)}
+										</TableCell>
+										<TableCell className="text-right">
+											<Badge variant="soft" size="sm" tone={TONE[e.state]}>
+												{STATES.find((s) => s.value === e.state)?.label}
+											</Badge>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
+					<Pager
+						page={filters.page}
+						total={events.data.total}
+						size={EVENTS_PAGE}
+						onPage={(p) => set("page", p ? String(p) : "")}
+					/>
+				</>
+			)}
+			{open && (
+				<ActivityEventSheet
+					key={open}
+					id={open}
+					onClose={() => set("event", "")}
+				/>
+			)}
+		</div>
+	);
+}

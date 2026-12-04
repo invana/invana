@@ -1,0 +1,294 @@
+/**
+ * Raise a cap (AC-7b), in a modal. A cap is shared by every agent that sends where it is attached, so who
+ * gains what comes before the save. The change raises each field, path and tool the cap held back here to
+ * what the agent's job gives (a cap limits reading only, so a path goes to Read at most); the engine says
+ * who would gain what (`POST /api/policies/{id}/impact`), and **Raise** saves it (`PUT /api/policies/{id}`)
+ * after a fresh sign-in.
+ *
+ *     <CheckRaiseDialog cap={policy} check={check} graph={graph} agent={id} alt={choice} onClose={…} />
+ */
+
+import {
+	AccessLevelBadge,
+	Alert,
+	AlertDescription,
+	Button,
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	ResourceChip,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@invana/ui";
+import { Bot, Server, TriangleAlert } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import type { Check, LlmChoice, Policy } from "@/agents/queries";
+import { useFreshSignIn } from "@/app/FreshSignIn";
+import { ErrorAlert, Loading } from "@/app/states";
+import {
+	type Gain,
+	type PolicyIn,
+	useImpact,
+	useSaveCap,
+} from "./checkQueries";
+
+interface Change {
+	tab: "Models" | "Files" | "Tools";
+	target: string;
+	was: ReactNode;
+	will: ReactNode;
+}
+
+/** The cap with every row it held back here raised to what the job gives; and those changes, in words. */
+function raised(cap: Policy, check: Check, graph: string) {
+	const body: PolicyIn = {
+		name: cap.name,
+		note: cap.note,
+		models: cap.models,
+		records: cap.records,
+		fields: [...cap.fields],
+		paths: [...cap.paths],
+		tools: [...cap.tools],
+	};
+	const changes: Change[] = [];
+	for (const f of check.fields.filter((f) => f.limited_by === "cap")) {
+		body.fields = [
+			...body.fields.filter(
+				(x) => !(x.graph === graph && x.target === f.target),
+			),
+			{ graph, target: f.target, level: f.job },
+		];
+		changes.push({
+			tab: "Models",
+			target: f.target,
+			was: <AccessLevelBadge level={f.cap} />,
+			will: <AccessLevelBadge level={f.job} />,
+		});
+	}
+	for (const p of check.paths.filter((p) => p.limited_by === "cap")) {
+		const access = p.job === "read_write" ? "read" : p.job;
+		body.paths = [
+			...body.paths.filter(
+				(x) => !(x.connection_id === p.connection_id && x.path === p.path),
+			),
+			{ connection_id: p.connection_id, path: p.path, access },
+		];
+		changes.push({
+			tab: "Files",
+			target: p.path,
+			was: <AccessLevelBadge level={p.cap} />,
+			will: <AccessLevelBadge level={access} />,
+		});
+	}
+	for (const t of check.tools.filter((t) => t.limited_by === "cap")) {
+		body.tools = [
+			...body.tools.filter(
+				(x) => !(x.connection_id === t.connection_id && x.tool === t.tool),
+			),
+			{ connection_id: t.connection_id, tool: t.tool, on: true },
+		];
+		changes.push({ tab: "Tools", target: t.tool, was: "off", will: "on" });
+	}
+	return { body, changes };
+}
+
+/** What one agent would gain at one destination, in words. */
+function gained(g: Gain): string {
+	const parts = [
+		g.fields.length &&
+			`${g.fields.join(", ")}${g.more_fields ? ` and ${g.more_fields} more` : ""}`,
+		g.paths.length && g.paths.join(", "),
+		g.tools.length && `tools ${g.tools.join(", ")}`,
+	].filter(Boolean);
+	return parts.join(" · ") || "—";
+}
+
+export function CheckRaiseDialog({
+	cap,
+	check,
+	graph,
+	agent,
+	alt,
+	onClose,
+	onSendInstead,
+}: {
+	/** The policy attached as the destination's cap. */
+	cap: Policy;
+	check: Check;
+	graph: string;
+	/** The agent being checked: another agent that gains at a Cloud destination is the warning. */
+	agent: string;
+	/** Where the agent could be sent instead, when there is such a place. */
+	alt: LlmChoice | undefined;
+	onClose: () => void;
+	onSendInstead: () => void;
+}) {
+	const { body, changes } = useMemo(
+		() => raised(cap, check, graph),
+		[cap, check, graph],
+	);
+	const impact = useImpact(cap.id, body);
+	const save = useSaveCap(cap.id);
+	const fresh = useFreshSignIn();
+	const [error, setError] = useState<unknown>(null);
+	const capped = cap.attached
+		.filter((a) => a.kind === "cap")
+		.map((a) => a.name);
+	const leaks = [
+		...new Set(
+			(impact.data ?? [])
+				.filter((g) => !g.private && g.agent_id !== agent)
+				.map((g) => g.agent),
+		),
+	];
+
+	const raise = async () => {
+		setError(null);
+		try {
+			const saved = await fresh.run(() => save.mutateAsync(body));
+			if (saved) onClose();
+		} catch (e) {
+			setError(e);
+		}
+	};
+
+	return (
+		<Dialog open onOpenChange={(next) => !next && onClose()}>
+			<DialogContent className="sm:max-w-3xl">
+				<DialogHeader>
+					<DialogTitle>Raise {cap.name}?</DialogTitle>
+					<DialogDescription>
+						{cap.name} caps {capped.join(", ")}.
+						{capped.length > 1 &&
+							` Raising it raises it for all ${capped.length}.`}
+					</DialogDescription>
+				</DialogHeader>
+				<div className="border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Change in {cap.name}</TableHead>
+								<TableHead />
+								<TableHead>Now</TableHead>
+								<TableHead>After</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{changes.map((c) => (
+								<TableRow key={`${c.tab}-${c.target}`}>
+									<TableCell className="text-muted-foreground">
+										{c.tab}
+									</TableCell>
+									<TableCell className="font-mono">{c.target}</TableCell>
+									<TableCell>{c.was}</TableCell>
+									<TableCell>{c.will}</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
+				<div className="flex flex-col gap-2">
+					<span className="font-medium text-sm">
+						Who gains what{" "}
+						<span className="font-normal text-muted-foreground">
+							a cap is shared
+						</span>
+					</span>
+					{impact.isPending ? (
+						<Loading />
+					) : impact.isError ? (
+						<ErrorAlert error={impact.error} onRetry={() => impact.refetch()} />
+					) : (
+						<div className="border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Destination</TableHead>
+										<TableHead>Agent that sends there</TableHead>
+										<TableHead>Gain</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{impact.data.map((g) => (
+										<TableRow key={`${g.destination_id}-${g.agent_id}`}>
+											<TableCell>
+												<ResourceChip
+													icon={<Server className="size-3" aria-hidden />}
+													name={g.destination}
+													tag={{
+														label: g.private ? "Private" : "Cloud",
+														tone: g.private ? "success" : "info",
+													}}
+												/>
+											</TableCell>
+											<TableCell>
+												<ResourceChip
+													icon={<Bot className="size-3" aria-hidden />}
+													name={g.agent}
+													kind="agent"
+												/>
+											</TableCell>
+											<TableCell className="font-mono text-sm">
+												{gained(g)}
+											</TableCell>
+										</TableRow>
+									))}
+									{impact.data.length === 0 && (
+										<TableRow>
+											<TableCell colSpan={3} className="text-muted-foreground">
+												No agent gains anything.
+											</TableCell>
+										</TableRow>
+									)}
+								</TableBody>
+							</Table>
+						</div>
+					)}
+				</div>
+				{leaks.length > 0 && (
+					<Alert tone="warning">
+						<TriangleAlert aria-hidden />
+						<AlertDescription>
+							{leaks.join(", ")} would start sending more to a Cloud
+							destination. To stop that, take it out of their job first
+							{alt ? `, or send this agent to ${alt.connection} instead` : ""}.
+						</AlertDescription>
+					</Alert>
+				)}
+				<p className="text-muted-foreground text-sm">
+					Showing a destination more asks you to sign in again.
+				</p>
+				{error != null && (
+					<ErrorAlert error={error} title={`${cap.name} didn't change`} />
+				)}
+				<DialogFooter>
+					{alt && (
+						<Button variant="outline" onClick={onSendInstead}>
+							Send it to {alt.connection} instead
+						</Button>
+					)}
+					<Button variant="outline" onClick={onClose}>
+						Cancel
+					</Button>
+					<Button
+						variant="destructive"
+						disabled={
+							save.isPending || impact.isPending || changes.length === 0
+						}
+						onClick={raise}
+					>
+						Raise {cap.name}
+					</Button>
+				</DialogFooter>
+				{fresh.dialog}
+			</DialogContent>
+		</Dialog>
+	);
+}
