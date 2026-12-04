@@ -3642,6 +3642,27 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/activity/events/{step_id}/undo": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Undo Write
+		 * @description Put back what an agent's write replaced, or remove the file it made; needs a fresh sign-in. The undo is a step
+		 *     of the person's own.
+		 */
+		post: operations["undo_write_api_activity_events__step_id__undo_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/activity/evidence": {
 		parameters: {
 			query?: never;
@@ -5296,6 +5317,8 @@ export interface components {
 			question: string | null;
 			/** Asked At */
 			asked_at: string | null;
+			/** Undo */
+			undo?: ("can" | "done" | "expired") | null;
 		};
 		/**
 		 * EventOut
@@ -5716,7 +5739,7 @@ export interface components {
 			/** Tools */
 			tools: string[];
 			/** Nothing */
-			nothing: ("job" | "tool_server") | null;
+			nothing: "job" | null;
 		};
 		/**
 		 * GenerateIn
@@ -18187,6 +18210,37 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["EventDetail"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	undo_write_api_activity_events__step_id__undo_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				step_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["EventOut"];
 				};
 			};
 			/** @description Validation Error */

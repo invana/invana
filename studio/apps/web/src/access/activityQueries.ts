@@ -8,6 +8,7 @@
  * | `useEvents` | `GET /api/activity/events`: the person's steps, filtered and paged by the engine, and their runs |
  * | `exportEvents` | `GET /api/activity/events/export`: every step the filters match, saved as a CSV file |
  * | `exportEvidence` | `POST /api/activity/evidence`: the signed pack for the window, saved as a file (a fresh sign-in) |
+ * | `undoWrite` | `POST /api/activity/events/{id}/undo`: put back what an agent's write replaced (a fresh sign-in) |
  *
  * A window is a span of whole days, as the engine counts them (UTC). Every figure is the engine's; the pages
  * only format it.
@@ -58,7 +59,19 @@ export interface EventFilters {
 	page: number;
 }
 
-const activityKeys = {
+/** Put back what an agent's write replaced, or remove the file it made; the undo's own step. */
+export async function undoWrite(step: string): Promise<ActivityEvent> {
+	const { data, error } = await api.POST(
+		"/api/activity/events/{step_id}/undo",
+		{
+			params: { path: { step_id: step } },
+		},
+	);
+	if (!data) throw new ProblemError(error);
+	return data;
+}
+
+export const activityKeys = {
 	summary: (when: Window, graph: string) =>
 		["activity", "summary", when, graph] as const,
 	events: (f: EventFilters) => ["activity", "events", f] as const,

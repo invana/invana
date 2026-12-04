@@ -13437,6 +13437,53 @@
 				}
 			}
 		},
+		"/api/activity/events/{step_id}/undo": {
+			"post": {
+				"tags": ["activity"],
+				"summary": "Undo Write",
+				"description": "Put back what an agent's write replaced, or remove the file it made; needs a fresh sign-in. The undo is a step\nof the person's own.",
+				"operationId": "undo_write_api_activity_events__step_id__undo_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "step_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Step Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EventOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/activity/evidence": {
 			"post": {
 				"tags": ["activity"],
@@ -17383,6 +17430,18 @@
 							}
 						],
 						"title": "Asked At"
+					},
+					"undo": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["can", "done", "expired"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Undo"
 					}
 				},
 				"type": "object",
@@ -18323,7 +18382,7 @@
 						"anyOf": [
 							{
 								"type": "string",
-								"enum": ["job", "tool_server"]
+								"const": "job"
 							},
 							{
 								"type": "null"

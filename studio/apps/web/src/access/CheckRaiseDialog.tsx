@@ -99,8 +99,10 @@ function raised(cap: Policy, check: Check) {
 	return { body, changes };
 }
 
-/** A path gained, in words: its files, and whether it is what the job names or a wider glob gives it. */
-function pathWords(p: Gain["paths"][number]): string {
+/** A path gained, in words: its files, and whether it is what the job names or a wider glob gives it; at an MCP
+ * server, that its tool calls may follow a read of it. */
+function pathWords(p: Gain["paths"][number], kind: Gain["kind"]): string {
+	if (kind === "mcp") return `its tool calls may follow a read of ${p.path}`;
 	const files =
 		p.files == null
 			? p.path
@@ -112,8 +114,6 @@ function pathWords(p: Gain["paths"][number]): string {
 
 /** What one agent would gain at one destination, in words; or why it gains nothing. */
 function gained(g: Gain, filesOnly: boolean): string {
-	if (g.nothing === "tool_server")
-		return "nothing: tool calls carry fields, never files";
 	if (g.nothing === "job")
 		return filesOnly
 			? "nothing: its job reads no files"
@@ -121,7 +121,7 @@ function gained(g: Gain, filesOnly: boolean): string {
 	const parts = [
 		g.fields.length &&
 			`${g.fields.join(", ")}${g.more_fields ? ` and ${g.more_fields} more` : ""}`,
-		...g.paths.map(pathWords),
+		...g.paths.map((p) => pathWords(p, g.kind)),
 		g.tools.length && `tools ${g.tools.join(", ")}`,
 	].filter(Boolean);
 	return parts.join(" · ");

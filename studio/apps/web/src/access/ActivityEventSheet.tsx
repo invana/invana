@@ -2,6 +2,7 @@
  * One event of Access › Activity › Events, in the right sheet: exactly what was sent, each field it carried
  * with its level and how it went, the job and the cap it was sent under, why it was refused, and its run:
  * the question and when it was asked, with **Open the run**. What was sent needs a fresh sign-in, so the sheet asks for one as it opens.
+ * An agent's write to a file store has **Undo**, which puts back what the path held, while the engine keeps it.
  *
  *     <ActivityEventSheet id={step} onClose={() => …} />
  */
@@ -25,6 +26,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { kindLabel } from "@/agents/parts";
@@ -34,6 +36,13 @@ import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
 import { tokens, took } from "@/conversations/format";
 import { refusalWords } from "./ActivityHeader";
+import { undoWrite } from "./activityQueries";
+
+/** Where an agent's write stands, in words, for each `undo` state but `can`. */
+const UNDO_WORDS = {
+	done: "Undone: the path holds what it held before.",
+	expired: "Kept 30 days; this write can no longer be undone.",
+} as const;
 
 /** How a field went, by the level it was sent at. */
 function sentAs(f: StepEvent["fields"][number]): string {
@@ -68,6 +77,8 @@ export function ActivityEventSheet({
 	const [event, setEvent] = useState<StepEvent | null>(null);
 	const [error, setError] = useState<unknown>(null);
 	const [asked, setAsked] = useState(false);
+	const [undoing, setUndoing] = useState(false);
+	const queries = useQueryClient();
 
 	const reveal = useCallback(async () => {
 		setError(null);
@@ -85,7 +96,23 @@ export function ActivityEventSheet({
 		void reveal();
 	}, [reveal]);
 
+	const undo = async () => {
+		setError(null);
+		setUndoing(true);
+		try {
+			if (await run(() => undoWrite(id))) {
+				void queries.invalidateQueries({ queryKey: ["activity"] });
+				await reveal();
+			}
+		} catch (e) {
+			setError(e);
+		} finally {
+			setUndoing(false);
+		}
+	};
+
 	const refusal = event?.refusal_detail as Refusal | null | undefined;
+	const file = event?.kind === "file_read" || event?.kind === "file_write";
 
 	return (
 		<Sheet open onOpenChange={(next) => !next && onClose()}>
@@ -145,10 +172,36 @@ export function ActivityEventSheet({
 								<p className="text-muted-foreground text-sm">
 									{event.state === "refused"
 										? "Nothing was sent."
-										: "Its text was cleared with its conversation."}
+										: file
+											? "A file step keeps its path; the text is in the run's LLM steps."
+											: "Its text was cleared with its conversation."}
 								</p>
 							)}
 						</PanelBox>
+						{event.undo && (
+							<PanelBox title="Undo">
+								{event.undo === "can" ? (
+									<div className="flex flex-col items-start gap-2">
+										<p className="text-muted-foreground text-sm">
+											Put back what {event.name} held before {event.agent} wrote
+											it.
+										</p>
+										<Button
+											size="sm"
+											variant="outline"
+											disabled={undoing}
+											onClick={undo}
+										>
+											Undo this write
+										</Button>
+									</div>
+								) : (
+									<p className="text-muted-foreground text-sm">
+										{UNDO_WORDS[event.undo]}
+									</p>
+								)}
+							</PanelBox>
+						)}
 						{event.fields.length > 0 && (
 							<div className="border">
 								<Table>
