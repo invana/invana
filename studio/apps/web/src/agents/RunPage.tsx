@@ -286,12 +286,12 @@ function Loaded({ run }: { run: RunDetail }) {
 									<span className="text-muted-foreground text-sm">
 										{t.question}
 									</span>
-									<p className="whitespace-pre-wrap">{a.text || "—"}</p>
 									{limited && (
 										<span className="text-muted-foreground text-sm">
 											{limited}
 										</span>
 									)}
+									<p className="whitespace-pre-wrap">{a.text || "—"}</p>
 									{a.more > 0 && (
 										<span className="text-muted-foreground text-sm">
 											and {count(a.more, "more block")} in the conversation
