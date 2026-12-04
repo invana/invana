@@ -49,6 +49,11 @@ MAX_BYTES = 1_000_000  # bytes of a file a read or a write takes
 UNDO_DAYS = 30
 
 Verb = Literal["list", "read", "write"]
+PATH = {
+    "type": "string",
+    "description": "The file's whole path, exactly as list_files answers it; keep every folder in it, even one "
+    "named like the store.",
+}
 
 
 @dataclass(frozen=True)
@@ -118,7 +123,7 @@ async def offered(
                 "read_file",
                 f"A text file's text, {READ_CHARS:,} characters at a time from `offset`; read on from `next_offset`.",
                 names,
-                {"path": {"type": "string"}, "offset": {"type": "integer", "minimum": 0}},
+                {"path": PATH, "offset": {"type": "integer", "minimum": 0}},
                 ["path"],
             ),
             "read",
@@ -132,7 +137,7 @@ async def offered(
                 "Write text to a file: `replace: false` makes a new one, `replace: true` replaces one the store holds. "
                 "The person can undo it.",
                 sorted(writable),
-                {"path": {"type": "string"}, "text": {"type": "string"}, "replace": {"type": "boolean"}},
+                {"path": PATH, "text": {"type": "string"}, "replace": {"type": "boolean"}},
                 ["path", "text", "replace"],
             ),
             "write",
