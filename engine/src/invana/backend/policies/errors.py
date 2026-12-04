@@ -97,6 +97,12 @@ class PolicyInvalid(ValidationFailed):
     code = "policy.invalid"
 
 
+class ActivityTooMany(ValidationFailed):
+    """An export that matches more steps than one file holds."""
+
+    code = "activity.too_many"
+
+
 class PolicyInUse(Conflict):
     """A policy that is attached cannot be deleted, and the built-in one cannot be changed."""
 

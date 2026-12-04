@@ -2,32 +2,41 @@
 
 Every figure is the engine's: the Dashboard counts ``run_steps`` in the window and reads the most-sent fields from
 ``step_fields_daily``; Events pages the steps newest first, filtered by agent, kind, state, destination, field and
-time. One event carries exactly what was sent, behind a fresh sign-in::
+time, and exports them as CSV. One event carries exactly what was sent, behind a fresh sign-in::
 
     dash = await summary(session, principal, since=day, until=today)
     page = await events(session, principal, EventFilter(kind=StepKind.TOOL, state=StepState.REFUSED))
     one = await event(session, principal, box, step_id)     # with ``sent``, decrypted
+    text = await export(session, principal, EventFilter(agent_id=agent))   # CSV, never a value
 """
 
+import csv
+import io
 import uuid
 from datetime import date, datetime, time, timedelta
 
 from pydantic import BaseModel
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from invana.backend.access.auth.fresh import require_fresh
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.agents import Agent
+from invana.backend.ai.sessions import Turn
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import NotFound
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
+from invana.backend.policies.errors import ActivityTooMany
 from invana.backend.policies.models import (
     AccessPolicy,
+    AttachedAs,
     Level,
+    PolicyAttachment,
+    PolicyModel,
     RunStep,
     StepField,
     StepFieldDaily,
@@ -37,6 +46,8 @@ from invana.backend.policies.models import (
 )
 
 TOP_FIELDS = 10
+EXPORT_MAX = 100_000
+EXPORT_BATCH = 1_000
 
 
 class Totals(BaseModel):
@@ -65,10 +76,12 @@ class RefusedCount(BaseModel):
     refusal: str  # access.* code
     side: str | None  # job · cap · people · settings
     target: str | None  # the field, path or tool refused
+    destination_id: uuid.UUID | None
     destination: str | None
     agent_id: uuid.UUID | None
     agent: str | None
     steps: int
+    last_run_id: uuid.UUID | None  # the run of the latest of those steps
 
 
 class WriteCount(BaseModel):
@@ -79,6 +92,7 @@ class WriteCount(BaseModel):
     agent_id: uuid.UUID | None
     agent: str | None
     steps: int
+    last_at: datetime  # the latest write
 
 
 class FieldCount(BaseModel):
@@ -87,10 +101,12 @@ class FieldCount(BaseModel):
     target: str
     private: int
     cloud: int
+    capped_private: bool  # a step to a Private destination was refused at this field by its cap
+    capped_cloud: bool  # a step to a Cloud destination was refused at this field by its cap
 
 
 class AgentCount(BaseModel):
-    """One agent's runs, how many sent to Cloud, its writes and refusals in the window."""
+    """One agent's runs, how many sent to Cloud, its writes and refusals in the window; zero when it has no steps."""
 
     agent_id: uuid.UUID | None
     agent: str
@@ -99,6 +115,7 @@ class AgentCount(BaseModel):
     wrote: int  # file writes
     steps: int
     refused: int
+    sees_nothing: bool  # it has no job
 
 
 class Summary(BaseModel):
@@ -162,16 +179,35 @@ async def summary(
         .order_by(hour)
     )
     side, target = RunStep.refusal_detail["side"].astext, RunStep.refusal_detail["target"].astext
+    latest_run = array_agg(RunStep.session_id, order_by=RunStep.created_at.desc())[1]
     reasons = await session.execute(
-        select(RunStep.refusal, side, target, Connection.name, RunStep.agent_id, Agent.name, func.count())
+        select(
+            RunStep.refusal,
+            side,
+            target,
+            RunStep.connection_id,
+            Connection.name,
+            RunStep.agent_id,
+            Agent.name,
+            func.count(),
+            latest_run,
+        )
         .outerjoin(Connection, Connection.id == RunStep.connection_id)
         .outerjoin(Agent, Agent.id == RunStep.agent_id)
         .where(*where, refused)
-        .group_by(RunStep.refusal, side, target, Connection.name, RunStep.agent_id, Agent.name)
+        .group_by(RunStep.refusal, side, target, RunStep.connection_id, Connection.name, RunStep.agent_id, Agent.name)
         .order_by(func.count().desc())
     )
+    capped = {
+        (t, bool(p))
+        for t, p in await session.execute(
+            select(target, RunStep.private)
+            .where(*where, refused, RunStep.refusal == "access.field", side == "cap", target.is_not(None))
+            .distinct()
+        )
+    }
     writes = await session.execute(
-        select(Connection.name, RunStep.name, RunStep.agent_id, Agent.name, func.count())
+        select(Connection.name, RunStep.name, RunStep.agent_id, Agent.name, func.count(), func.max(RunStep.created_at))
         .outerjoin(Connection, Connection.id == RunStep.connection_id)
         .outerjoin(Agent, Agent.id == RunStep.agent_id)
         .where(*where, sent, RunStep.kind == StepKind.FILE_WRITE)
@@ -214,6 +250,19 @@ async def summary(
         .group_by(RunStep.agent_id, Agent.name)
         .order_by(func.count().desc())
     )
+    counted = [
+        AgentCount(
+            agent_id=a,
+            agent=name or ("agent deleted" if a is None else ""),
+            runs=r,
+            to_cloud=tc,
+            wrote=w,
+            steps=st,
+            refused=x,
+            sees_nothing=False,
+        )
+        for a, name, r, tc, w, st, x in per_agent
+    ]
     return Summary(
         since=since,
         until=until,
@@ -228,24 +277,75 @@ async def summary(
         ),
         by_hour=[HourCount(hour=h, private=p, cloud=c) for h, p, c in hours],
         refused=[
-            RefusedCount(refusal=r or "", side=sd, target=t, destination=d, agent_id=a, agent=an, steps=n)
-            for r, sd, t, d, a, an, n in reasons
-        ],
-        writes=[WriteCount(destination=d, path=p, agent_id=a, agent=an, steps=n) for d, p, a, an, n in writes],
-        fields=[FieldCount(target=t, private=int(p), cloud=int(c)) for t, p, c in top],
-        agents=[
-            AgentCount(
+            RefusedCount(
+                refusal=r or "",
+                side=sd,
+                target=t,
+                destination_id=di,
+                destination=d,
                 agent_id=a,
-                agent=name or ("agent deleted" if a is None else ""),
-                runs=r,
-                to_cloud=tc,
-                wrote=w,
-                steps=st,
-                refused=x,
+                agent=an,
+                steps=n,
+                last_run_id=run,
             )
-            for a, name, r, tc, w, st, x in per_agent
+            for r, sd, t, di, d, a, an, n, run in reasons
         ],
+        writes=[
+            WriteCount(destination=d, path=p, agent_id=a, agent=an, steps=n, last_at=at)
+            for d, p, a, an, n, at in writes
+        ],
+        fields=[
+            FieldCount(
+                target=t,
+                private=int(p),
+                cloud=int(c),
+                capped_private=(t, True) in capped,
+                capped_cloud=(t, False) in capped,
+            )
+            for t, p, c in top
+        ],
+        agents=await _every_agent(session, principal, graph, counted),
     )
+
+
+async def _every_agent(
+    session: AsyncSession, principal: Principal, graph: Graph | None, counted: list[AgentCount]
+) -> list[AgentCount]:
+    """``counted`` with each agent marked when it has no job, then a zero row for every other agent of the person.
+
+    With ``graph``, the zero rows are the agents the Overview keeps: those whose job is the built-in policy or has a
+    model in that Graph, and those with no job.
+    """
+    job = and_(PolicyAttachment.agent_id == Agent.id, PolicyAttachment.kind == AttachedAs.JOB)
+    q = (
+        select(Agent.id, Agent.name, PolicyAttachment.policy_id)
+        .outerjoin(PolicyAttachment, job)
+        .where(Agent.user_id == principal.user_id)
+        .order_by(Agent.name)
+    )
+    every = {a: (name, p) for a, name, p in await session.execute(q)}
+    if graph is not None:
+        in_graph = exists().where(PolicyModel.policy_id == PolicyAttachment.policy_id, PolicyModel.graph_id == graph.id)
+        builtin = exists().where(AccessPolicy.id == PolicyAttachment.policy_id, AccessPolicy.builtin)
+        kept = {
+            a
+            for (a,) in await session.execute(
+                select(Agent.id)
+                .outerjoin(PolicyAttachment, job)
+                .where(Agent.user_id == principal.user_id, or_(PolicyAttachment.policy_id.is_(None), builtin, in_graph))
+            )
+        }
+    else:
+        kept = set(every)
+    for c in counted:
+        c.sees_nothing = c.agent_id in every and every[c.agent_id][1] is None
+    seen = {c.agent_id for c in counted}
+    zero = [
+        AgentCount(agent_id=a, agent=name, runs=0, to_cloud=0, wrote=0, steps=0, refused=0, sees_nothing=p is None)
+        for a, (name, p) in every.items()
+        if a in kept and a not in seen
+    ]
+    return counted + zero
 
 
 class EventFilter(BaseModel):
@@ -275,6 +375,7 @@ class EventOut(BaseModel):
     private: bool | None
     state: StepState
     refusal: str | None
+    rows: int | None  # the rows a query step answered; null for any other kind
     tokens_in: int
     tokens_out: int
     took_ms: float
@@ -285,10 +386,11 @@ class EventOut(BaseModel):
 
 
 class EventPage(BaseModel):
-    """One page of events, newest first, and how many match."""
+    """One page of events, newest first, how many steps match and in how many runs."""
 
     events: list[EventOut]
     total: int
+    runs: int
 
 
 class SentField(BaseModel):
@@ -305,6 +407,8 @@ class EventDetail(EventOut):
     refusal_detail: dict | None
     fields: list[SentField]
     sent: str | None  # null when its conversation's text was cleared
+    question: str | None  # the turn's question; null once its run is deleted
+    asked_at: datetime | None
 
 
 def _query(principal: Principal, f: EventFilter) -> Select:
@@ -348,6 +452,7 @@ def _event(step: RunStep, agent: str | None, destination: str | None) -> EventOu
         private=step.private,
         state=step.state,
         refusal=step.refusal,
+        rows=step.rows,
         tokens_in=step.tokens_in,
         tokens_out=step.tokens_out,
         took_ms=step.took_ms,
@@ -360,11 +465,57 @@ async def events(
 ) -> EventPage:
     """The caller's steps, newest first, filtered and paged by the engine."""
     q = _query(principal, f)
-    total = await session.scalar(select(func.count()).select_from(q.subquery()))
+    matched = q.subquery()
+    total, runs = (await session.execute(select(func.count(), func.count(func.distinct(matched.c.session_id))))).one()
     rows = await session.execute(q.order_by(RunStep.id.desc()).offset(offset).limit(limit))
     found = [_event(*r) for r in rows]
     await _decorate(session, found)
-    return EventPage(events=found, total=total or 0)
+    return EventPage(events=found, total=total, runs=runs)
+
+
+EXPORT_COLUMNS = [
+    "created_at",
+    "run_id",
+    "turn_n",
+    "agent",
+    "kind",
+    "name",
+    "destination",
+    "private",
+    "state",
+    "refusal",
+    "rows",
+    "tokens_in",
+    "tokens_out",
+    "took_ms",
+    "job",
+    "cap",
+    "carried",
+]
+
+
+async def export(session: AsyncSession, principal: Principal, f: EventFilter) -> str:
+    """Every step Events lists for ``f``, newest first, as CSV: the row's columns, never a value or what was sent.
+
+    Over ``EXPORT_MAX`` steps is ``activity.too_many``: narrow the filters.
+    """
+    q = _query(principal, f)
+    total = await session.scalar(select(func.count()).select_from(q.subquery())) or 0
+    if total > EXPORT_MAX:
+        raise ActivityTooMany(f"{total:,} steps match; export at most {EXPORT_MAX:,}. Narrow the filters.")
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(EXPORT_COLUMNS)
+    for offset in range(0, total, EXPORT_BATCH):
+        rows = await session.execute(q.order_by(RunStep.id.desc()).offset(offset).limit(EXPORT_BATCH))
+        page = [_event(*r) for r in rows]
+        await _decorate(session, page)
+        for e in page:
+            row = e.model_dump()
+            row["created_at"] = e.created_at.isoformat()
+            row["carried"] = ";".join(e.carried)
+            w.writerow(["" if row[c] is None else row[c] for c in EXPORT_COLUMNS])
+    return out.getvalue()
 
 
 async def _decorate(session: AsyncSession, found: list[EventOut]) -> None:
@@ -401,6 +552,11 @@ async def event(session: AsyncSession, principal: Principal, box: SecretBox, ste
     step, agent, destination = found
     kept = await session.scalar(select(StepText.text).where(StepText.step_id == step.id))
     carried = await session.scalars(select(StepField).where(StepField.step_id == step.id).order_by(StepField.target))
+    asked = (
+        await session.execute(
+            select(Turn.question, Turn.created_at).where(Turn.session_id == step.session_id, Turn.n == step.turn_n)
+        )
+    ).first()
     out = _event(step, agent, destination)
     await _decorate(session, [out])
     return EventDetail(
@@ -408,4 +564,6 @@ async def event(session: AsyncSession, principal: Principal, box: SecretBox, ste
         refusal_detail=step.refusal_detail,
         fields=[SentField(target=c.target, level=c.level, stand_ins=c.stand_ins) for c in carried],
         sent=box.decrypt(kept)["text"] if kept else None,
+        question=asked[0] if asked else None,
+        asked_at=asked[1] if asked else None,
     )

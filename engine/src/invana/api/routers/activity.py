@@ -1,7 +1,8 @@
 """``/api/activity``: every step of the caller's runs, from the data's side.
 
 The Dashboard (``summary``) and Events read the gateway's step log; every figure is the engine's. One event carries
-exactly what was sent, behind a fresh sign-in. A person reads only their own steps, a platform admin included. The
+exactly what was sent, behind a fresh sign-in; Events export as CSV without one, since they hold what the list shows.
+A person reads only their own steps, a platform admin included. The
 platform admin exports the evidence pack, signed with the install's key, behind a fresh sign-in.
 """
 
@@ -9,7 +10,7 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
 
 from invana.api.auth.deps import CurrentPrincipal
@@ -17,7 +18,16 @@ from invana.api.deps import DatabaseDep
 from invana.backend.access.auth.fresh import require_fresh
 from invana.backend.core.db import utcnow
 from invana.backend.graphs.graphs import get_graph
-from invana.backend.policies.activity import EventDetail, EventFilter, EventPage, Summary, event, events, summary
+from invana.backend.policies.activity import (
+    EventDetail,
+    EventFilter,
+    EventPage,
+    Summary,
+    event,
+    events,
+    export,
+    summary,
+)
 from invana.backend.policies.evidence import SigningKey, evidence_pack, signing_keys
 from invana.backend.policies.models import StepKind, StepState
 
@@ -38,10 +48,7 @@ async def dashboard(
         return await summary(session, principal, since=since, until=until, graph=g)
 
 
-@router.get("/events")
-async def list_events(
-    principal: CurrentPrincipal,
-    database: DatabaseDep,
+def event_filter(
     agent: uuid.UUID | None = None,
     kind: StepKind | None = None,
     state: StepState | None = None,
@@ -50,11 +57,9 @@ async def list_events(
     since: date | None = None,
     until: date | None = None,
     min_ms: Annotated[float | None, Query(ge=0)] = None,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> EventPage:
-    """The caller's steps, newest first, filtered by agent, kind, state, destination, field and time."""
-    f = EventFilter(
+) -> EventFilter:
+    """Events' filters, shared by the list and its export."""
+    return EventFilter(
         agent_id=agent,
         kind=kind,
         state=state,
@@ -64,8 +69,31 @@ async def list_events(
         until=until,
         min_ms=min_ms,
     )
+
+
+Filters = Annotated[EventFilter, Depends(event_filter)]
+
+
+@router.get("/events")
+async def list_events(
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    f: Filters,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> EventPage:
+    """The caller's steps, newest first, filtered by agent, kind, state, destination, field and time."""
     async with database.session() as session:
         return await events(session, principal, f, offset=offset, limit=limit)
+
+
+@router.get("/events/export", response_class=Response, responses={200: {"content": {"text/csv": {}}}})
+async def export_events(principal: CurrentPrincipal, database: DatabaseDep, f: Filters) -> Response:
+    """Every step the list shows for these filters, as CSV; never a value or what was sent."""
+    async with database.session() as session:
+        text = await export(session, principal, f)
+    name = f"invana-events-{utcnow().date().isoformat()}.csv"
+    return Response(text, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/events/{step_id}")
