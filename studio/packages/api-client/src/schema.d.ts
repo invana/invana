@@ -8786,6 +8786,10 @@ export interface components {
 			}[];
 			/** State */
 			state: string;
+			/** Limit */
+			limit: ("steps" | "tokens") | null;
+			/** Limit At */
+			limit_at: number | null;
 			/** Took Ms */
 			took_ms: number;
 			/**
@@ -10060,6 +10064,12 @@ export interface components {
 			page?: string | null;
 		};
 		/**
+		 * TurnLimit
+		 * @description The limit a turn ended at, so its answer may be incomplete.
+		 * @enum {string}
+		 */
+		TurnLimit: "steps" | "tokens";
+		/**
 		 * TurnMade
 		 * @description One question and the tools that answered it; the question is empty once the conversation's text is cleared.
 		 */
@@ -10116,6 +10126,9 @@ export interface components {
 			tokens_out: number;
 			/** Took Ms */
 			took_ms: number;
+			limit?: components["schemas"]["TurnLimit"] | null;
+			/** Limit At */
+			limit_at?: number | null;
 			/**
 			 * Created At
 			 * Format: date-time

@@ -25037,6 +25037,29 @@
 						"type": "string",
 						"title": "State"
 					},
+					"limit": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["steps", "tokens"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Limit"
+					},
+					"limit_at": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Limit At"
+					},
 					"took_ms": {
 						"type": "number",
 						"title": "Took Ms"
@@ -25053,6 +25076,8 @@
 					"question",
 					"answer",
 					"state",
+					"limit",
+					"limit_at",
 					"took_ms",
 					"created_at"
 				],
@@ -27913,6 +27938,12 @@
 				"title": "TurnIn",
 				"description": "A question, what the person added for the assistant to look at, and the page they are on."
 			},
+			"TurnLimit": {
+				"type": "string",
+				"enum": ["steps", "tokens"],
+				"title": "TurnLimit",
+				"description": "The limit a turn ended at, so its answer may be incomplete."
+			},
 			"TurnMade": {
 				"properties": {
 					"session_id": {
@@ -28003,6 +28034,27 @@
 					"took_ms": {
 						"type": "number",
 						"title": "Took Ms"
+					},
+					"limit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/TurnLimit"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"limit_at": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Limit At"
 					},
 					"created_at": {
 						"type": "string",

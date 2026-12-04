@@ -33,6 +33,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { limitNote } from "@/assistant/conversation";
 import type { ToolCall } from "@/assistant/queries";
 import { useGraphs } from "@/model/queries";
 import { agentPaths } from "./paths";
@@ -55,6 +56,7 @@ export function RunItDialog({
 	const [phase, setPhase] = useState<Phase>("ready");
 	const [steps, setSteps] = useState<ToolCall[]>([]);
 	const [message, setMessage] = useState<string | null>(null);
+	const [limited, setLimited] = useState<string | undefined>();
 	const abort = useRef<AbortController | null>(null);
 
 	const start = async (e: React.FormEvent) => {
@@ -64,6 +66,7 @@ export function RunItDialog({
 		setPhase("running");
 		setSteps([]);
 		setMessage(null);
+		setLimited(undefined);
 		try {
 			for await (const event of runAgent(
 				agent.id,
@@ -71,8 +74,10 @@ export function RunItDialog({
 				controller.signal,
 			)) {
 				if (event.event === "step") setSteps((now) => [...now, event.data]);
-				else if (event.event === "done") setPhase(event.data.state);
-				else if (event.event === "error") {
+				else if (event.event === "done") {
+					setPhase(event.data.state);
+					setLimited(limitNote(event.data.limit, event.data.limit_at));
+				} else if (event.event === "error") {
 					setPhase("failed");
 					setMessage(event.data.detail);
 				}
@@ -171,6 +176,7 @@ export function RunItDialog({
 													: "Failed"
 									}
 								/>
+								{limited && <p className="text-muted-foreground">{limited}</p>}
 								{message && (
 									<p role="alert" className="text-destructive">
 										{message}

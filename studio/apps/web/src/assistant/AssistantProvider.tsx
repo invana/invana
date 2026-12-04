@@ -473,6 +473,8 @@ export function AssistantProvider({
 							tokens_in: done.tokens_in,
 							tokens_out: done.tokens_out,
 							took_ms: done.took_ms,
+							limit: done.limit,
+							limit_at: done.limit_at,
 						};
 						log.push(settle(settled));
 						setLive((now) => (now ? { ...now, ...settled } : now));

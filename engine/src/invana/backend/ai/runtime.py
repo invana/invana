@@ -32,7 +32,7 @@ from invana.backend.ai.agents import Agent, assistant_of
 from invana.backend.ai.errors import AssistantBoardConversation, AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.preferences import turn_limits
 from invana.backend.ai.prompt import board_text, context_text, history, system_prompt
-from invana.backend.ai.sessions import Session, Turn, TurnState, conversation, own_session
+from invana.backend.ai.sessions import Session, Turn, TurnLimit, TurnState, conversation, own_session
 from invana.backend.ai.tools import TOOLS, ToolResult, ToolRun, read_global_model, run_tool
 from invana.backend.boards.boards import BoardNotFound, get_board, link_session
 from invana.backend.boards.models import Board
@@ -466,6 +466,8 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
         max_tokens, max_steps = await turn_limits(session, ctx.principal.user_id, ctx.settings)
     max_tokens, max_steps = begun.max_tokens or max_tokens, begun.max_steps or max_steps
     state = TurnState.FAILED
+    limit: TurnLimit | None = None
+    limit_at: int | None = None
 
     def totals() -> dict[str, Any]:
         took = (time.perf_counter() - started) * 1000
@@ -476,6 +478,8 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
             "tokens_in": tokens_in,
             "tokens_out": tokens_out,
             "took_ms": took,
+            "limit": limit,
+            "limit_at": limit_at,
         }
 
     try:
@@ -493,6 +497,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
                 break
             if begun.max_run_tokens and tokens_in + tokens_out >= begun.max_run_tokens:
                 answer = None  # the run's tokens are spent: answer with what was read
+                limit, limit_at = TurnLimit.TOKENS, begun.max_run_tokens
                 break
             messages.append(Message(role="assistant", text=answer.text, tool_calls=answer.tool_calls))
             for call in answer.tool_calls:
@@ -514,6 +519,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
             answer = None
         if state is not TurnState.STOPPED:
             if answer is None:  # the steps ran out on tool calls: answer with what was read
+                limit, limit_at = (limit, limit_at) if limit else (TurnLimit.STEPS, max_steps)
                 thinking = time.perf_counter()
                 answer = await _llm_step(begun, messages, [], max_tokens)
                 rounds.append(_thought(begun, started, thinking, len(rounds), answer))

@@ -399,6 +399,8 @@ class RunTurn(BaseModel):
     question: str
     answer: list[dict[str, Any]]  # the answer's blocks, as the conversation shows them
     state: str
+    limit: Literal["steps", "tokens"] | None  # the limit it ended at
+    limit_at: int | None  # that limit's value then
     took_ms: float
     created_at: datetime
 
@@ -626,6 +628,8 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
                 question=t.question,
                 answer=t.blocks or [],
                 state=t.state.value,
+                limit=t.limit.value if t.limit else None,
+                limit_at=t.limit_at,
                 took_ms=t.took_ms,
                 created_at=t.created_at,
             )

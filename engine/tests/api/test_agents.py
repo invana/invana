@@ -1,13 +1,16 @@
 """Agents: each person's own, the Assistant first with **Metadata only** as its job; a new one sees nothing and is
 not run; runs carry the engine's counts and outlive their agent; a policy is drafted from its instructions.
 
-Runs on the test Postgres alone; the Graph and the runs are written straight to it, so no graph database or LLM is
-touched.
+Runs on the test Postgres; the Graph and the runs are written straight to it, so no graph database is touched. One
+run goes to the e2e ``ollama`` (``qwen2.5:0.5b``), to end at its step limit.
 """
 
 import asyncio
+import json
+import os
 from collections.abc import Callable
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -121,6 +124,45 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
     assert (helper["fallback_connection"], helper["created_at"] is not None) == (None, True)
     assert counted == 1
     assert (after["agent"], after["agent_id"]) == ("agent deleted", None)
+
+
+def test_a_run_that_ends_at_its_step_limit_keeps_the_limit_and_one_that_answers_keeps_none(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("INVANA_EGRESS_ALLOW", "127.0.0.1")
+    me = _bearer(client, add_user("grace"))
+    url = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://127.0.0.1:11435")
+    llm = client.post(
+        "/api/connections", json={"name": "ollama", "kind": "ollama", "config": {"url": url}}, headers=me
+    ).json()["id"]
+    client.patch(f"/api/connections/{llm}/llms", json={"llms": {"qwen2.5:0.5b": {"in_use": True}}}, headers=me)
+    body = {"name": "Reader", "connection_id": llm, "llm": "qwen2.5:0.5b", "max_steps": 1}
+    agent = client.post("/api/agents", json=body, headers=me).json()["id"]
+    for name, to in (("Reader job", {"agent_id": agent}), ("Ollama cap", {"connection_id": llm})):
+        policy = client.post("/api/policies", json={"name": name}, headers=me).json()["id"]
+        client.post(f"/api/policies/{policy}/attachments", json=to, headers=me)
+    _graph_and_runs(settings, "grace", agent)
+
+    def done(task: str) -> dict:
+        with client.stream("POST", f"/api/agents/{agent}/run", json={"graph": "care", "task": task}, headers=me) as r:
+            lines = [line for line in r.iter_lines() if line.startswith("data:")]
+        return json.loads(lines[-1][5:])
+
+    limited = answered = None
+    for _ in range(6):  # a 0.5B LLM samples: it may or may not call a tool
+        ended = done("Call read_global_model, then name the models.")
+        if ended["limit"] is None:
+            answered = answered or ended
+        else:
+            limited = limited or ended
+        if limited and answered:
+            break
+    runs = client.get("/api/agents/runs", params={"source": "run_it"}, headers=me).json()["runs"]
+    turns = [t for r in runs for t in client.get(f"/api/agents/runs/{r['id']}", headers=me).json()["turns"]]
+
+    assert limited is not None and (limited["state"], limited["limit"], limited["limit_at"]) == ("answered", "steps", 1)
+    assert answered is None or answered["limit_at"] is None
+    assert ("steps", 1) in {(t["limit"], t["limit_at"]) for t in turns}
 
 
 def test_a_policy_is_drafted_from_the_instructions_with_its_tools_left_off(

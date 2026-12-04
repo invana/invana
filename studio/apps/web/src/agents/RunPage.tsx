@@ -34,6 +34,7 @@ import { accessPaths } from "@/access/paths";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
+import { limitNote } from "@/assistant/conversation";
 import { stopRun } from "@/assistant/queries";
 import { tokens, took } from "@/conversations/format";
 import { isNotFound } from "@/model/isNotFound";
@@ -279,12 +280,18 @@ function Loaded({ run }: { run: RunDetail }) {
 					<div className="flex flex-col gap-4">
 						{run.turns.map((t) => {
 							const a = answerText(t.answer);
+							const limited = limitNote(t.limit, t.limit_at);
 							return (
 								<div key={t.n} className="flex flex-col gap-1">
 									<span className="text-muted-foreground text-sm">
 										{t.question}
 									</span>
 									<p className="whitespace-pre-wrap">{a.text || "—"}</p>
+									{limited && (
+										<span className="text-muted-foreground text-sm">
+											{limited}
+										</span>
+									)}
 									{a.more > 0 && (
 										<span className="text-muted-foreground text-sm">
 											and {count(a.more, "more block")} in the conversation

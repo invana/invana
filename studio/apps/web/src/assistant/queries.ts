@@ -88,6 +88,8 @@ export interface TurnDone {
 	tokens_in: number;
 	tokens_out: number;
 	took_ms: number;
+	limit: "steps" | "tokens" | null;
+	limit_at: number | null;
 }
 
 async function unwrap<T>(

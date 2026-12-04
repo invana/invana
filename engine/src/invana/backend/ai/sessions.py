@@ -60,6 +60,13 @@ class TurnState(StrEnum):
     FAILED = "failed"
 
 
+class TurnLimit(StrEnum):
+    """The limit a turn ended at, so its answer may be incomplete."""
+
+    STEPS = "steps"  # max_steps: the LLM still asked for tools
+    TOKENS = "tokens"  # an agent's max_run_tokens were spent
+
+
 class Session(HasId, HasTimestamps, Base):
     """One person's conversation with the assistant in one Graph."""
 
@@ -103,6 +110,8 @@ class Turn(HasId, HasCreatedAt, Base):
     tokens_in: Mapped[int] = mapped_column(default=0)
     tokens_out: Mapped[int] = mapped_column(default=0)
     took_ms: Mapped[float] = mapped_column(default=0.0)
+    limit: Mapped[TurnLimit | None] = mapped_column(_enum(TurnLimit, "assistant_turn_limit"))  # null: answered freely
+    limit_at: Mapped[int | None]  # the limit's value in effect then
 
 
 class ConnectionReport(BaseModel):
@@ -189,6 +198,8 @@ class TurnOut(BaseModel):
     tokens_in: int
     tokens_out: int
     took_ms: float
+    limit: TurnLimit | None = None
+    limit_at: int | None = None
     created_at: datetime
     report: RunReport | None = None  # the turn in counters; none while it runs
     approval_ms: float = (
