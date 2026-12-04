@@ -1,7 +1,8 @@
 """A model's Usage and Performance, counted from recorded runs.
 
 No graph database is read: the Graph's connection points nowhere, the AirRoutes starter is published without a
-connector, and runs are resolved by the validator and recorded as ``run_plan`` records them.
+connector, and runs are resolved by the validator and recorded as ``run_plan`` records them. A draft that stages
+nothing against the active version is not published, which needs no connector either.
 """
 
 import asyncio
@@ -16,8 +17,9 @@ from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.ontology.actors import Caller, CallerKind
-from invana.backend.ontology.models.publish import publish
-from invana.backend.ontology.models.store import get_model
+from invana.backend.ontology.errors import VersionNothingStaged
+from invana.backend.ontology.models.publish import check_draft, publish
+from invana.backend.ontology.models.store import get_model, start_draft
 from invana.backend.ontology.queryplan.ir import Filter, QueryPlan, Start
 from invana.backend.ontology.queryplan.log import RunStatus, record_run
 from invana.backend.ontology.queryplan.validator import Touched, validate
@@ -155,3 +157,28 @@ def test_under_fifty_runs_nothing_is_signalled_and_another_users_graph_and_a_bad
     assert client.get(f"{model}/usage", headers=other).status_code == 404
     assert client.get(f"{model}/performance", params={"days": 0}, headers=owner).status_code == 422
     assert client.get(f"{model}/performance", params={"days": 91}, headers=owner).status_code == 422
+
+
+def test_a_draft_that_stages_nothing_is_not_published(
+    client: TestClient, settings: Settings, owner: dict[str, str]
+) -> None:
+    _airroutes(client, settings, owner, "grace")
+
+    async def run() -> str:
+        database = Database(settings)
+        try:
+            async with database.session() as session:
+                user = await session.scalar(select(User).where(User.username == "grace"))
+                model = await get_model(session, await get_graph(session, "airways", user.id), "AirRoutes")
+                await start_draft(session, model)
+                staged = (await check_draft(session, model, None)).staged  # the check answers; only publish refuses
+                assert staged == []
+                try:
+                    await publish(session, model, None, publisher_id=user.id)
+                except VersionNothingStaged as error:
+                    return error.code
+                return "published"
+        finally:
+            await database.dispose()
+
+    assert asyncio.run(run()) == "version.nothing_staged"

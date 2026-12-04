@@ -42,6 +42,7 @@ import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { type ProblemError, usePolicy } from "@/agents/queries";
 import { ago } from "@/app/ago";
+import { useCrumbName } from "@/app/crumbNames";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { AttachedTab } from "./AttachedTab";
@@ -97,6 +98,7 @@ function gained(g: Gain): string {
 }
 
 function Loaded({ policy }: { policy: Policy }) {
+	useCrumbName(policy.id, policy.name);
 	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	const open = (TABS.find((t) => t.key === params.get("tab"))?.key ??

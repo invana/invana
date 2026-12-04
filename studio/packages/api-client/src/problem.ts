@@ -24,6 +24,7 @@ const USER_FACING = new Set([
 	"source_refused",
 	"version.invalid",
 	"version.not_draft",
+	"version.nothing_staged",
 	"publish.change_failed",
 	"publish.precheck_failed",
 	"world.invalid",

@@ -31,6 +31,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { accessPaths } from "@/access/paths";
+import { useCrumbName } from "@/app/crumbNames";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
@@ -114,6 +115,7 @@ export function RunPage() {
 }
 
 function Loaded({ run }: { run: RunDetail }) {
+	useCrumbName(run.id, `Run · ${started(run.created_at)}`);
 	const navigate = useNavigate();
 	const [kinds, setKinds] = useState<string[]>([]);
 	const [open, setOpen] = useState<string | null>(null);

@@ -21,7 +21,7 @@ describe("exchange", () => {
 		const tokens = exchange(turn("tokens", 20000));
 		expect(steps.map((t) => t.role)).toEqual(["analyst", "assistant", "note"]);
 		expect(steps[2]).toMatchObject({
-			text: "Ended at its limit of 8 steps, so this answer may be incomplete.",
+			text: "Ended at its limit of 8 tool calls, so this answer may be incomplete.",
 		});
 		expect(tokens[2]).toMatchObject({
 			text: `Ended at its limit of ${(20000).toLocaleString()} tokens, so this answer may be incomplete.`,

@@ -9,13 +9,14 @@ import asyncio
 import json
 import os
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import User
-from invana.backend.ai.sessions import Session
+from invana.backend.ai.sessions import Session, Turn, TurnState
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
@@ -63,6 +64,28 @@ def _graph_and_runs(settings: Settings, username: str, agent_id: str) -> None:
     asyncio.run(run())
 
 
+def _left_running(settings: Settings, session_id: str) -> None:
+    """A turn of the run still marked running, begun three seconds ago."""
+
+    async def run() -> None:
+        database = Database(settings)
+        try:
+            async with database.session() as session:
+                session.add(
+                    Turn(
+                        session_id=session_id,
+                        n=1,
+                        question="Find",
+                        state=TurnState.RUNNING,
+                        created_at=datetime.now(UTC) - timedelta(seconds=3),
+                    )
+                )
+        finally:
+            await database.dispose()
+
+    asyncio.run(run())
+
+
 def test_the_assistant_comes_first_with_the_starter_and_a_new_agent_sees_nothing_and_is_not_run(
     client: TestClient, settings: Settings, add_user: Callable[..., Account]
 ) -> None:
@@ -101,6 +124,9 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
     page = client.get("/api/agents/runs", params={"status": "refused"}, headers=me).json()
     conversations = client.get("/api/agents/runs", params={"source": "conversation"}, headers=me).json()
     one = client.get(f"/api/agents/runs/{page['runs'][0]['id']}", headers=me).json()
+    _left_running(settings, page["runs"][0]["id"])  # its loop is gone: nothing else will time it
+    stopped = client.post(f"/api/agents/runs/{page['runs'][0]['id']}/stop", headers=me)
+    timed = client.get(f"/api/agents/runs/{page['runs'][0]['id']}", headers=me).json()["turns"][0]
     today = client.get("/api/agents", params={"since": "2000-01-01T00:00:00Z"}, headers=me).json()
     later = client.get("/api/agents/runs", params={"since": "2999-01-01T00:00:00Z"}, headers=me).json()
     helper = client.get(f"/api/agents/{agent}", headers=me).json()
@@ -118,6 +144,7 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
         "refused": 1,
         "tokens_in": 20,
     }
+    assert stopped.status_code == 204 and timed["state"] == "stopped" and timed["took_ms"] >= 3000
     assert [(s["state"], s["refusal"]) for s in one["run_steps"]] == [("sent", None), ("refused", "access.tool_off")]
     assert (one["tokens"], one["by_kind"]["llm"], one["fell_back_to"], one["turns"]) == (20, 2, None, [])
     assert next(a for a in today if a["id"] == agent)["runs_since"] == 1

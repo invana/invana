@@ -126,12 +126,16 @@ export const router = createBrowserRouter([
 									},
 									{
 										path: "runs/:run",
-										handle: crumb("Runs", "A run"),
+										handle: {
+											crumb: (p) => ["Runs", p.run ?? ""],
+										} satisfies ShellHandle,
 										element: <RunPage />,
 									},
 									{
 										path: ":agent",
-										handle: crumb("Agents", "An agent"),
+										handle: {
+											crumb: (p) => ["Agents", p.agent ?? ""],
+										} satisfies ShellHandle,
 										element: <AgentPage />,
 									},
 								],
@@ -160,7 +164,9 @@ export const router = createBrowserRouter([
 									},
 									{
 										path: "policies/:policy",
-										handle: crumb("Policies", "A policy"),
+										handle: {
+											crumb: (p) => ["Policies", p.policy ?? ""],
+										} satisfies ShellHandle,
 										element: <PolicyPage />,
 									},
 									{

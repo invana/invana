@@ -669,7 +669,8 @@ async def stop_run(session: AsyncSession, principal: Principal, run_id: uuid.UUI
     stopped = await session.execute(
         update(Turn)
         .where(Turn.session_id == run.id, Turn.state == TurnState.RUNNING)
-        .values(state=TurnState.STOPPED)
+        # the time so far: a loop still running overwrites it with its own when it ends, one that is gone does not
+        .values(state=TurnState.STOPPED, took_ms=func.extract("epoch", func.now() - Turn.created_at) * 1000)
         .returning(Turn.n)
     )
     if not stopped.all():

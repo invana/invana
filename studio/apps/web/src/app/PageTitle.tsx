@@ -17,7 +17,7 @@ export function PageTitle({
 	actions,
 }: {
 	title: ReactNode;
-	/** One line under the name: counts and scope, from the engine's numbers. */
+	/** One line under the name: counts and scope, from the engine's numbers; a `div`, as it may hold badges. */
 	lead?: ReactNode;
 	/** The page's own actions, at the right. */
 	actions?: ReactNode;
@@ -27,7 +27,7 @@ export function PageTitle({
 			<div className="min-w-0">
 				<h1 className="truncate text-[22px] font-semibold">{title}</h1>
 				{lead != null && lead !== "" && (
-					<p className="text-muted-foreground">{lead}</p>
+					<div className="text-muted-foreground">{lead}</div>
 				)}
 			</div>
 			{actions && (

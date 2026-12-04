@@ -480,7 +480,7 @@ export function limitNote(
 	if (!limit || at == null) return undefined;
 	const what =
 		limit === "steps"
-			? `${at.toLocaleString()} ${at === 1 ? "step" : "steps"}`
+			? `${at.toLocaleString()} ${at === 1 ? "tool call" : "tool calls"}`
 			: `${at.toLocaleString()} tokens`;
 	return `Ended at its limit of ${what}, so this answer may be incomplete.`;
 }

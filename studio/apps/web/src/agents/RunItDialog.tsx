@@ -152,7 +152,7 @@ export function RunItDialog({
 								{steps.map((s, i) => (
 									// biome-ignore lint/suspicious/noArrayIndexKey: steps only append, so each keeps its place
 									<span key={i} className="font-mono">
-										{s.summary ?? s.name}
+										{s.summary ? `${s.name} · ${s.summary}` : s.name}
 										{s.outcome !== "ok" && (
 											<span className="text-destructive"> · {s.outcome}</span>
 										)}

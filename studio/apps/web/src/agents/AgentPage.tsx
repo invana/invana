@@ -43,6 +43,7 @@ import { EyeOff, Play } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ago } from "@/app/ago";
+import { useCrumbName } from "@/app/crumbNames";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { isNotFound } from "@/model/isNotFound";
 import { AccessTab } from "./AccessTab";
@@ -83,6 +84,7 @@ export function AgentPage() {
 }
 
 function Loaded({ agent }: { agent: Agent }) {
+	useCrumbName(agent.id, agent.name);
 	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	const open = (TABS.find((t) => t.key === params.get("tab"))?.key ??
