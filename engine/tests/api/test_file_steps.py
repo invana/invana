@@ -21,6 +21,7 @@ from invana.backend.ai import file_tools, mcp_tools
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.errors import InvanaError
 from invana.backend.core.secrets import SecretBox
+from invana.backend.policies.compiled import matches
 from invana.backend.policies.gateway import Gateway
 from tests.api.sign_in import sign_in
 from tests.api.test_connections import _bearer
@@ -221,3 +222,10 @@ async def _flight(gate: Gateway, pool: Any, principal: Principal) -> tuple[Any, 
         server = await session.scalar(select(Connection).where(Connection.name == "flights"))
     offers = await mcp_tools.offered(pool, principal, None, await gate.reach(server))
     return offers["flights__find_flight"], {"code": "BA1"}
+
+
+def test_a_star_stays_in_its_folder_and_two_stars_cross_folders() -> None:
+    assert matches("cases/a.md", "cases/*")
+    assert not matches("cases/sealed/b.md", "cases/*")
+    assert matches("cases/sealed/b.md", "cases/**")
+    assert matches("cases/sheet.pdf", "cases/**/sheet.pdf")

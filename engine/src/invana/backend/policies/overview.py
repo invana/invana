@@ -12,7 +12,6 @@ cover; nothing is stored::
     where = await agent_destinations(session, principal, agent)  # every place it sends, its cap and what it gets
 """
 
-import fnmatch
 import uuid
 from datetime import datetime, timedelta
 from typing import Literal
@@ -33,7 +32,7 @@ from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.scope.guardrails import guarded
-from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy
+from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy, matches
 from invana.backend.policies.destinations import destination_kind, is_private, private_networks
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.models import (
@@ -548,7 +547,7 @@ class Gain(BaseModel):
 
 def _job_glob(job: Policy, connection_id: uuid.UUID, path: str) -> str | None:
     """The job's most specific glob that matches ``path``, or None."""
-    matched = [glob for glob, _ in job.paths.get(connection_id, ()) if fnmatch.fnmatch(path, glob)]
+    matched = [glob for glob, _ in job.paths.get(connection_id, ()) if matches(path, glob)]
     return max(matched, key=lambda g: len(g.replace("*", ""))) if matched else None
 
 
@@ -603,7 +602,7 @@ async def _file_counts(
                 connection_id=connection_id,
                 path=path,
                 job_path=job_path,
-                files=sum(fnmatch.fnmatch(n, path) for n in found[0]) if found else None,
+                files=sum(matches(n, path) for n in found[0]) if found else None,
                 more_files=bool(found and found[1]),
             )
         )

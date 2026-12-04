@@ -14,12 +14,15 @@ Graph's guardrails). A field's level in one policy: a ``Model.Type.field`` row, 
 ``*.field`` row, else the strictest ``tag:`` row that reaches it, else its model's default; a model the policy does
 not cover is Hidden. The built-in **Metadata only** covers every model at Metadata only.
 
-A path: the most specific glob that matches wins, and a ``none`` that matches always wins; a store or path not
-listed is None. A cap limits reading only; writing is the job's alone. A tool: its switch in Settings, then in the
-job; the cap must be attached, and limits only what the call carries.
+A path: ``*`` matches within one folder and ``**`` across folders (``matches``); the most specific glob that matches
+wins, and a ``none`` that matches always wins; a store or path not listed is None. A cap limits reading only; writing
+is the job's alone. A tool: its switch in Settings, then in the job; the cap must be attached, and limits only what
+the call carries.
 """
 
-import fnmatch
+import functools
+import glob
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Literal
@@ -65,6 +68,17 @@ class GraphView:
         return self.fields.get(type_name, {}).get(prop, self.models[model])
 
 
+@functools.cache
+def _pattern(path_glob: str) -> re.Pattern[str]:
+    return re.compile(glob.translate(path_glob, recursive=True, include_hidden=True, seps="/"))
+
+
+def matches(path: str, path_glob: str) -> bool:
+    """Whether ``path`` is under ``path_glob``: ``*`` matches within one folder, ``**`` across folders
+    (``cases/*`` holds ``cases/a.md``, not ``cases/sealed/b.md``; ``cases/**`` holds both)."""
+    return _pattern(path_glob).fullmatch(path) is not None
+
+
 @dataclass(frozen=True)
 class Policy:
     """One policy's rows, as loaded."""
@@ -81,7 +95,7 @@ class Policy:
 
     def path(self, connection_id: uuid.UUID, path: str) -> FileAccess:
         """How much of ``path`` on the store ``connection_id`` this policy gives."""
-        matched = [(glob, access) for glob, access in self.paths.get(connection_id, ()) if fnmatch.fnmatch(path, glob)]
+        matched = [(g, access) for g, access in self.paths.get(connection_id, ()) if matches(path, g)]
         if not matched:
             return FileAccess.NONE
         if any(access is FileAccess.NONE for _, access in matched):
