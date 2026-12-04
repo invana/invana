@@ -32,7 +32,13 @@ from itertools import islice
 from typing import Any, BinaryIO
 
 from invana.backend.connectors.sources.datasets.base import BATCH, Dataset, DatasetConnector, DatasetField
-from invana.backend.connectors.sources.datasets.tools import CREATE_FILES, DELETE_FILES, READ_ROWS, UPDATE_FILES
+from invana.backend.connectors.sources.datasets.tools import (
+    CREATE_FILES,
+    DELETE_FILES,
+    LIST_DATASETS,
+    READ_ROWS,
+    UPDATE_FILES,
+)
 from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import tool
 from invana.backend.core.errors import Conflict, NotFound, SourceRefused, ValidationFailed
@@ -236,6 +242,12 @@ class FileConnector(DatasetConnector):
         """Remove the file at ``path``; ``NotFound`` when the store holds none there."""
         file = await self._held(path)
         await self._remove(file.name)
+
+    @tool(LIST_DATASETS)
+    async def file_names(self) -> tuple[list[str], bool]:
+        """The paths of the first ``MAX_FILES`` files of any kind, and whether the store holds more; never read."""
+        files, more = await self._listing()
+        return [f.name for f in files], more
 
     async def _listing(self) -> tuple[list[StoredFile], bool]:
         """The first ``MAX_FILES`` files, and whether the store holds more."""

@@ -273,3 +273,93 @@ def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gi
     assert "Pager" not in {a["name"] for a in airways["agents"]}  # its job reaches no model in airways
     assert len(airways["destinations"]) == len(everything["destinations"])
     assert nowhere.status_code == 404
+
+
+def test_check_access_reads_every_graph_of_the_job_and_a_write_is_the_agents_alone(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace"))
+    w = _world(client, admin)
+    _airroutes(client, settings, admin, "grace")
+    model = {"graph": "airways", "model": "AirRoutes", "default_level": "readable"}
+    paths = [{"connection_id": w["hook"], "path": "drafts/**", "access": "read_write"}]
+    job = client.post("/api/policies", json={"name": "Routes", "models": [model], "paths": paths}, headers=admin)
+    client.post(f"/api/policies/{job.json()['id']}/attachments", json={"agent_id": w["agent"]}, headers=admin)
+
+    out = client.get("/api/policies/check", params={"agent": w["agent"], "destination": w["llm"]}, headers=admin)
+
+    fields = out.json()["fields"]
+    assert fields and {f["graph"] for f in fields} == {"airways"}
+    assert {f["used"] for f in fields} == {0}
+    assert [(p["path"], p["cap"], p["gets"], p["limited_by"]) for p in out.json()["paths"]] == [
+        ("drafts/**", "none", "read_write", None)
+    ]
+
+
+def test_moving_an_agent_names_what_changes_and_a_cloud_llm_needs_a_fresh_sign_in(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace"))
+    stale = {
+        "Authorization": "Bearer "
+        + client.post("/api/auth/api-keys", json={"name": "script"}, headers=admin).json()["key"]
+    }
+    w = _world(client, admin)
+    _airroutes(client, settings, admin, "grace")
+    body = {"name": "cloud", "kind": "openai-compatible", "config": {"url": "https://example.com/v1"}}
+    cloud = client.post("/api/connections", json=body, headers=admin).json()["id"]
+    model = {"graph": "airways", "model": "AirRoutes", "default_level": "readable"}
+    routes = client.post("/api/policies", json={"name": "Routes", "models": [model]}, headers=admin).json()["id"]
+    client.post(f"/api/policies/{routes}/attachments", json={"agent_id": w["agent"]}, headers=admin)
+    client.post(f"/api/policies/{routes}/attachments", json={"connection_id": cloud}, headers=admin)
+    starter = client.get("/api/policies", headers=admin).json()[0]["id"]
+    client.post(f"/api/policies/{starter}/attachments", json={"connection_id": w["llm"]}, headers=admin)
+
+    moved = client.get(
+        "/api/policies/move", params={"agent": w["agent"], "to": cloud, "llm": "gpt-x"}, headers=admin
+    ).json()
+    agent = {"name": "Pager", "instructions": "Send an alert.", "connection_id": cloud, "llm": "gpt-x"}
+    unchecked = client.put(f"/api/agents/{w['agent']}", json=agent, headers=stale)
+
+    assert (moved["now"]["destination"], moved["now"]["cap"]) == ("lab", "Metadata only")
+    assert (moved["after"]["destination"], moved["after"]["private"], moved["after"]["cap"]) == (
+        "cloud",
+        False,
+        "Routes",
+    )
+    assert moved["fields"] and {(f["now"], f["after"]) for f in moved["fields"]} == {("metadata_only", "readable")}
+    assert moved["fresh"] is True
+    assert (unchecked.status_code, unchecked.json()["code"]) == (401, "auth.reauth_required")
+
+
+def test_raising_a_cap_names_who_gains_a_path_and_who_gains_nothing_and_why(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace"))
+    w = _world(client, admin)
+    store = w["hook"]
+    job = {
+        "name": "Cases",
+        "paths": [{"connection_id": store, "path": "cases/**", "access": "read"}],
+        "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}],
+    }
+    cases = client.post("/api/policies", json=job, headers=admin).json()["id"]
+    client.post(f"/api/policies/{cases}/attachments", json={"agent_id": w["agent"]}, headers=admin)
+    idle = client.post("/api/agents", json={"name": "Idle"}, headers=admin).json()["id"]
+    empty = client.post("/api/policies", json={"name": "Empty"}, headers=admin).json()["id"]
+    client.post(f"/api/policies/{empty}/attachments", json={"agent_id": idle}, headers=admin)
+    cap = client.post("/api/policies", json={"name": "Cloud safe"}, headers=admin).json()["id"]
+    for destination in (w["llm"], w["hook"]):
+        client.post(f"/api/policies/{cap}/attachments", json={"connection_id": destination}, headers=admin)
+    raised = {"name": "Cloud safe", "paths": [{"connection_id": store, "path": "cases/**/sheet.pdf", "access": "read"}]}
+
+    gains = client.post(f"/api/policies/{cap}/impact", json=raised, headers=admin).json()
+
+    rows = {(g["agent"], g["destination"]): g for g in gains}
+    assert set(rows) == {("Idle", "lab"), ("Pager", "lab"), ("Pager", "alerts")}
+    assert [(p["path"], p["job_path"], p["files"]) for p in rows["Pager", "lab"]["paths"]] == [
+        ("cases/**/sheet.pdf", "cases/**", None)
+    ]
+    assert rows["Pager", "lab"]["nothing"] is None
+    assert (rows["Pager", "alerts"]["kind"], rows["Pager", "alerts"]["nothing"]) == ("mcp", "tool_server")
+    assert rows["Idle", "lab"]["nothing"] == "job"

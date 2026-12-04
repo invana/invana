@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.auth.fresh import require_fresh
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.errors import AssistantLlmNoTools
 from invana.backend.connectors.connections import Connection
@@ -29,6 +30,7 @@ from invana.backend.core.config import Settings
 from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
+from invana.backend.policies.destinations import is_private, private_networks
 from invana.backend.policies.models import (
     AccessPolicy,
     AttachedAs,
@@ -272,11 +274,19 @@ async def save_agent(
     data: AgentIn,
     agent_id: uuid.UUID | None = None,
 ) -> AgentOut:
-    """Make an agent, or save one; it sees nothing until a job is attached."""
-    await _check_llm(session, pool, principal, data)
+    """Make an agent, or save one; it sees nothing until a job is attached. Saving an agent with a job so that it
+    sends to a Cloud LLM provider it did not send to (its LLM, else the person's default, or its fallback) needs a
+    fresh sign-in."""
+    from invana.backend.policies.overview import llms_of  # noqa: PLC0415 — overview reads agents
+
     agent = await _own(session, principal, agent_id) if agent_id else Agent(user_id=principal.user_id)
+    before = set(await llms_of(session, agent)) if agent_id else set()
     for key, value in data.model_dump().items():
         setattr(agent, key, value)
+    if agent_id and await _job(session, agent.id) is not None:
+        added = [c for c in await llms_of(session, agent) if c not in before]
+        await _fresh_for_cloud(session, principal, added)
+    await _check_llm(session, pool, principal, data)
     session.add(agent)
     try:
         await session.flush()
@@ -284,6 +294,16 @@ async def save_agent(
         raise AgentNameTaken(f"You already have an agent named {data.name!r}.") from error
     await session.refresh(agent)
     return await _out(session, agent, settings)
+
+
+async def _fresh_for_cloud(session: AsyncSession, principal: Principal, connection_ids: list[uuid.UUID]) -> None:
+    """Raise ``ReauthRequired`` unless the sign-in is fresh when one of ``connection_ids`` is a Cloud destination."""
+    networks = await private_networks(session)
+    for connection_id in connection_ids:
+        connection = await session.get(Connection, connection_id)
+        if connection is not None and not await is_private(connection, networks):
+            require_fresh(principal)
+            return
 
 
 async def delete_agent(session: AsyncSession, principal: Principal, agent_id: uuid.UUID) -> None:

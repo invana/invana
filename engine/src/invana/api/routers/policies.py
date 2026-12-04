@@ -17,7 +17,7 @@ from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep
 from invana.backend.core.db import Database
 from invana.backend.graphs.graphs import get_graph
-from invana.backend.policies.check import CheckOut, check_access
+from invana.backend.policies.check import CheckOut, MoveOut, check_access, move
 from invana.backend.policies.models import AttachedAs
 from invana.backend.policies.overview import (
     Gain,
@@ -140,6 +140,15 @@ async def check(
         return await check_access(session, principal, agent_id=agent, destination_id=destination, graph=g)
 
 
+@router.get("/move")
+async def move_agent(
+    agent: uuid.UUID, to: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep, llm: str | None = None
+) -> MoveOut:
+    """What sending the caller's agent to the LLM ``llm`` of the provider ``to`` would change; nothing is saved."""
+    async with database.session() as session:
+        return await move(session, principal, agent_id=agent, to_id=to, llm=llm)
+
+
 @router.get("/{policy_id}")
 async def one(policy_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> PolicyOut:
     """One of the caller's policies, or the built-in, with its four tabs and what it is attached to."""
@@ -172,11 +181,12 @@ async def what_limits_it(policy_id: uuid.UUID, principal: CurrentPrincipal, data
 
 @router.post("/{policy_id}/impact")
 async def who_gains(
-    policy_id: uuid.UUID, body: PolicyIn, principal: CurrentPrincipal, database: DatabaseDep
+    policy_id: uuid.UUID, body: PolicyIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> list[Gain]:
-    """Who would get more, and of what, were the policy's tabs these; nothing is saved."""
+    """Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is
+    saved."""
     async with database.session() as session:
-        return await impact(session, principal, policy_id, body)
+        return await impact(session, request.app.state.connector_pool, principal, policy_id, body)
 
 
 @router.put("/{policy_id}")
