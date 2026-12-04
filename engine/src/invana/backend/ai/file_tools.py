@@ -223,7 +223,7 @@ async def _checked(
         needs = "Read and write" if write else "Read"
         where = f"{llm.name}'s cap" if side == "cap" and llm else "its job"
         error = PathRefused(
-            f"{store.name}/{path} is not {needs} in {where}.",
+            f"{path} on the store {store.name} is not {needs} in {where}.",
             side=side,
             policy=policy.name if policy else None,
             target=path,
@@ -343,7 +343,9 @@ async def undo(
     except NotFound:
         now = None
     if now is None or hashlib.sha256(now).hexdigest() != row.after_digest:
-        raise FileChangedSince(f"{store.name}/{path} has changed since the agent wrote it, so it is not undone.")
+        raise FileChangedSince(
+            f"{path} on the store {store.name} has changed since the agent wrote it, so it is not undone."
+        )
     gate = Gateway(database, box, key, user_id=principal.user_id, agent_id=None, graph=None)
     undone = await gate.open(StepKind.FILE_WRITE, store, path)
     began = time.perf_counter()
