@@ -3,7 +3,7 @@
  *
  * | Group | Shows |
  * |---|---|
- * | Access · every Graph | Overview, Policies (how many), Check access, Activity |
+ * | Access · every Graph, or the Graph in `?graph=` | Overview, Policies (how many), Check access, Activity |
  * | Sees nothing | each agent with no job and each LLM provider or MCP server with no cap; an agent opens its page |
  * | foot | the account, added by the shell |
  */
@@ -16,7 +16,7 @@ import {
 	Shield,
 	ShieldCheck,
 } from "lucide-react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { agentPaths } from "@/agents/paths";
 import { KIND } from "./parts";
 import { accessPaths } from "./paths";
@@ -24,6 +24,8 @@ import { usePolicies, useSeesNothing } from "./queries";
 
 export function useAccessNavVertical(): NavVerticalProps {
 	const { pathname } = useLocation();
+	const [params] = useSearchParams();
+	const graph = params.get("graph");
 	const navigate = useNavigate();
 	const policies = usePolicies();
 	const blind = useSeesNothing();
@@ -38,7 +40,7 @@ export function useAccessNavVertical(): NavVerticalProps {
 		activeKey: active,
 		groups: [
 			{
-				label: "Access · every Graph",
+				label: `Access · ${graph || "every Graph"}`,
 				items: [
 					{
 						key: "overview",
