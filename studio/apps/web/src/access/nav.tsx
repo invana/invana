@@ -3,7 +3,7 @@
  *
  * | Group | Shows |
  * |---|---|
- * | Access · every Graph, or the Graph in `?graph=` | Overview, Policies (how many), Check access, Activity |
+ * | Access · every Graph, or the Graph in `?graph=` | Overview, Policies (how many), Check access, Activity; each keeps `?graph=` |
  * | Sees nothing | each agent with no job and each LLM provider or MCP server with no cap; an agent opens its page |
  * | foot | the account, added by the shell |
  */
@@ -27,6 +27,9 @@ export function useAccessNavVertical(): NavVerticalProps {
 	const [params] = useSearchParams();
 	const graph = params.get("graph");
 	const navigate = useNavigate();
+	/** Go to an Access page, keeping the Graph the page is filtered to. */
+	const go = (path: string) =>
+		navigate(graph ? `${path}?graph=${encodeURIComponent(graph)}` : path);
 	const policies = usePolicies();
 	const blind = useSeesNothing();
 	const active = pathname.startsWith(accessPaths.check())
@@ -46,26 +49,26 @@ export function useAccessNavVertical(): NavVerticalProps {
 						key: "overview",
 						name: "Overview",
 						icon: MapIcon,
-						onClick: () => navigate(accessPaths.home()),
+						onClick: () => go(accessPaths.home()),
 					},
 					{
 						key: "policies",
 						name: "Policies",
 						icon: Shield,
 						count: policies.data?.length,
-						onClick: () => navigate(accessPaths.policies()),
+						onClick: () => go(accessPaths.policies()),
 					},
 					{
 						key: "check",
 						name: "Check access",
 						icon: ShieldCheck,
-						onClick: () => navigate(accessPaths.check()),
+						onClick: () => go(accessPaths.check()),
 					},
 					{
 						key: "activity",
 						name: "Activity",
 						icon: Activity,
-						onClick: () => navigate(accessPaths.activity()),
+						onClick: () => go(accessPaths.activity()),
 					},
 				],
 			},
