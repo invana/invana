@@ -179,11 +179,15 @@ function useSettle() {
 	};
 }
 
-export function useCreatePolicy() {
+/** Make a policy; `draftedFor` is the agent whose instructions it was made from. */
+export function useCreatePolicy(draftedFor?: string) {
 	const settle = useSettle();
 	return useMutation({
 		mutationFn: async (body: PolicyIn) => {
-			const { data, error } = await api.POST("/api/policies", { body });
+			const { data, error } = await api.POST("/api/policies", {
+				params: { query: { drafted_for: draftedFor || undefined } },
+				body,
+			});
 			return data ?? fail(error);
 		},
 		onSuccess: (policy: Policy) => settle(policy),

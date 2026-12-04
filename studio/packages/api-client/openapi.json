@@ -9326,64 +9326,6 @@
 				}
 			}
 		},
-		"/api/graphs/{graph}/assistant/sessions/{session_id}/turns/{n}/stop": {
-			"post": {
-				"tags": ["assistant"],
-				"summary": "Stop Turn",
-				"description": "Stop a running turn; it ends before its next step, and what it read is kept.",
-				"operationId": "stop_turn_api_graphs__graph__assistant_sessions__session_id__turns__n__stop_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "session_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Session Id"
-						}
-					},
-					{
-						"name": "n",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "integer",
-							"title": "N"
-						}
-					}
-				],
-				"responses": {
-					"204": {
-						"description": "Successful Response"
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/api/graphs/{graph}/assistant/proposals/{proposal_id}": {
 			"get": {
 				"tags": ["assistant"],
@@ -11384,11 +11326,30 @@
 			"post": {
 				"tags": ["policies"],
 				"summary": "Create",
-				"description": "Make a policy; one that covers anything needs a fresh sign-in.",
+				"description": "Make a policy; one that covers anything needs a fresh sign-in. ``drafted_for``: the caller's agent whose\ninstructions it was made from.",
 				"operationId": "create_api_policies_post",
 				"security": [
 					{
 						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "drafted_for",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Drafted For"
+						}
 					}
 				],
 				"requestBody": {
@@ -12066,44 +12027,78 @@
 			"get": {
 				"tags": ["agents"],
 				"summary": "Agents",
-				"description": "The caller's agents, the Assistant first, each with its job, LLM and runs in 30 days.",
+				"description": "The caller's agents, the Assistant first, each with its job, LLM, runs in 30 days and runs from ``since``\n(Studio sends the start of the person's today).",
 				"operationId": "agents_api_agents_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "since",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date-time"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Since"
+						}
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "Successful Response",
 						"content": {
 							"application/json": {
 								"schema": {
+									"type": "array",
 									"items": {
 										"$ref": "#/components/schemas/AgentOut"
 									},
-									"type": "array",
 									"title": "Response Agents Api Agents Get"
 								}
 							}
 						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
 					}
-				},
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				]
+				}
 			},
 			"post": {
 				"tags": ["agents"],
 				"summary": "Create",
 				"description": "Make an agent; it sees nothing until a policy is attached as its job.",
 				"operationId": "create_api_agents_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
 				"requestBody": {
+					"required": true,
 					"content": {
 						"application/json": {
 							"schema": {
 								"$ref": "#/components/schemas/AgentIn"
 							}
 						}
-					},
-					"required": true
+					}
 				},
 				"responses": {
 					"201": {
@@ -12126,12 +12121,7 @@
 							}
 						}
 					}
-				},
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				]
+				}
 			}
 		},
 		"/api/agents/llms": {
@@ -12167,7 +12157,7 @@
 			"get": {
 				"tags": ["agents"],
 				"summary": "Runs",
-				"description": "The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused) and source.",
+				"description": "The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused), source and\nstart (``since``).",
 				"operationId": "runs_api_agents_runs_get",
 				"security": [
 					{
@@ -12230,6 +12220,23 @@
 								}
 							],
 							"title": "Source"
+						}
+					},
+					{
+						"name": "since",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "date-time"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Since"
 						}
 					},
 					{
@@ -12313,6 +12320,46 @@
 								}
 							}
 						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/agents/runs/{run_id}/stop": {
+			"post": {
+				"tags": ["agents"],
+				"summary": "Stop",
+				"description": "Stop the run's running turn; it ends before its next step, and what it read is kept.",
+				"operationId": "stop_api_agents_runs__run_id__stop_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "run_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Run Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
 					},
 					"422": {
 						"description": "Validation Error",
@@ -12453,6 +12500,57 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/agents/{agent_id}/destinations": {
+			"get": {
+				"tags": ["agents"],
+				"summary": "Destinations",
+				"description": "Every place the agent sends (its LLM, its fallback, the MCP servers its job names), each with its cap, since\nwhen it sends there and what the agent gets.",
+				"operationId": "destinations_api_agents__agent_id__destinations_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "agent_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Agent Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AgentDestination"
+									},
+									"title": "Response Destinations Api Agents  Agent Id  Destinations Get"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -13602,6 +13700,81 @@
 				"title": "AgentCount",
 				"description": "One agent's runs, how many sent to Cloud, its writes and refusals in the window."
 			},
+			"AgentDestination": {
+				"properties": {
+					"destination_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Destination Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/invana__backend__policies__overview__Kind"
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private"
+					},
+					"cap": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PolicyRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"since": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Since"
+					},
+					"gets": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Gets"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"held": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Held"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": [
+					"destination_id",
+					"name",
+					"kind",
+					"private",
+					"cap",
+					"since",
+					"gets",
+					"held"
+				],
+				"title": "AgentDestination",
+				"description": "One place an agent sends: Private or Cloud, its cap, since when it sends there and what the agent gets."
+			},
 			"AgentIn": {
 				"properties": {
 					"name": {
@@ -13826,6 +13999,20 @@
 						],
 						"title": "Connection"
 					},
+					"fallback_connection": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Fallback Connection"
+					},
+					"in_effect": {
+						"$ref": "#/components/schemas/Limits"
+					},
 					"job": {
 						"anyOf": [
 							{
@@ -13840,6 +14027,10 @@
 						"type": "integer",
 						"title": "Runs"
 					},
+					"runs_since": {
+						"type": "integer",
+						"title": "Runs Since"
+					},
 					"last_run_at": {
 						"anyOf": [
 							{
@@ -13851,6 +14042,27 @@
 							}
 						],
 						"title": "Last Run At"
+					},
+					"sends_since": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Sends Since"
+					},
+					"refused_runs_since": {
+						"type": "integer",
+						"title": "Refused Runs Since"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
 					},
 					"updated_at": {
 						"type": "string",
@@ -13864,13 +14076,19 @@
 					"id",
 					"builtin",
 					"connection",
+					"fallback_connection",
+					"in_effect",
 					"job",
 					"runs",
+					"runs_since",
 					"last_run_at",
+					"sends_since",
+					"refused_runs_since",
+					"created_at",
 					"updated_at"
 				],
 				"title": "AgentOut",
-				"description": "An agent with its job and the engine's counts of its runs."
+				"description": "An agent with its job, the limits in effect, its LLM's story and the engine's counts of its runs."
 			},
 			"AggregateRow": {
 				"properties": {
@@ -14408,6 +14626,38 @@
 				],
 				"title": "BoardSummary",
 				"description": "A board in a list."
+			},
+			"ByKind": {
+				"properties": {
+					"llm": {
+						"type": "integer",
+						"title": "Llm",
+						"default": 0
+					},
+					"tool": {
+						"type": "integer",
+						"title": "Tool",
+						"default": 0
+					},
+					"query": {
+						"type": "integer",
+						"title": "Query",
+						"default": 0
+					},
+					"file_read": {
+						"type": "integer",
+						"title": "File Read",
+						"default": 0
+					},
+					"file_write": {
+						"type": "integer",
+						"title": "File Write",
+						"default": 0
+					}
+				},
+				"type": "object",
+				"title": "ByKind",
+				"description": "A run's steps, counted by kind."
 			},
 			"CallerCount": {
 				"properties": {
@@ -15624,6 +15874,55 @@
 				"type": "object",
 				"title": "Constraint",
 				"description": "Bounds on a property's values: a range, or a list of allowed values."
+			},
+			"CoveredModel": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"field_count": {
+						"type": "integer",
+						"title": "Field Count"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "model", "field_count"],
+				"title": "CoveredModel",
+				"description": "A model a policy reaches, and how many of its fields it gives above None."
+			},
+			"Covers": {
+				"properties": {
+					"models": {
+						"items": {
+							"$ref": "#/components/schemas/CoveredModel"
+						},
+						"type": "array",
+						"title": "Models"
+					},
+					"paths": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Paths"
+					},
+					"tools": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Tools"
+					}
+				},
+				"type": "object",
+				"required": ["models", "paths", "tools"],
+				"title": "Covers",
+				"description": "What a policy covers: its models with their field counts, the paths it opens and the tools it switches on."
 			},
 			"Dataset": {
 				"properties": {
@@ -16929,6 +17228,29 @@
 				"title": "Fact",
 				"description": "One line of the preview: a value, or a time Studio words."
 			},
+			"FellBack": {
+				"properties": {
+					"destination": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Destination"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					}
+				},
+				"type": "object",
+				"required": ["destination", "llm"],
+				"title": "FellBack",
+				"description": "Where a run went once its LLM was unavailable."
+			},
 			"FieldCheck": {
 				"properties": {
 					"target": {
@@ -17232,6 +17554,9 @@
 						},
 						"type": "array",
 						"title": "Refused"
+					},
+					"covers": {
+						"$ref": "#/components/schemas/Covers"
 					}
 				},
 				"type": "object",
@@ -17242,7 +17567,8 @@
 					"short",
 					"more",
 					"more_count",
-					"refused"
+					"refused",
+					"covers"
 				],
 				"title": "Fit",
 				"description": "How one policy fits the agent's job: what it lacks, what it gives beyond it, and the steps it would refuse."
@@ -17471,6 +17797,10 @@
 				"type": "object",
 				"title": "Geo",
 				"description": "Where a node type's nodes are: the names of its latitude and longitude properties."
+			},
+			"Gets": {
+				"type": "string",
+				"enum": ["all", "some", "no_values", "nothing"]
 			},
 			"GlobalModelOut": {
 				"properties": {
@@ -18581,6 +18911,11 @@
 					"name": {
 						"type": "string",
 						"title": "Name"
+					},
+					"drafted_for_it": {
+						"type": "boolean",
+						"title": "Drafted For It",
+						"default": false
 					}
 				},
 				"type": "object",
@@ -18755,6 +19090,33 @@
 				],
 				"title": "Limit",
 				"description": "One agent the policy is the job of, at one destination: the cap there and what it holds back."
+			},
+			"Limits": {
+				"properties": {
+					"max_steps": {
+						"type": "integer",
+						"title": "Max Steps"
+					},
+					"max_tokens": {
+						"type": "integer",
+						"title": "Max Tokens"
+					},
+					"max_run_tokens": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Max Run Tokens"
+					}
+				},
+				"type": "object",
+				"required": ["max_steps", "max_tokens", "max_run_tokens"],
+				"title": "Limits",
+				"description": "The limits a run of the agent uses: its own, else the person's."
 			},
 			"LitRead": {
 				"properties": {
@@ -22005,6 +22367,23 @@
 				"title": "PolicyOut",
 				"description": "A policy with its tabs, what it is attached to, and the Graphs it covers."
 			},
+			"PolicyRef": {
+				"properties": {
+					"policy_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Policy Id"
+					},
+					"name": {
+						"type": "string",
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["policy_id", "name"],
+				"title": "PolicyRef",
+				"description": "A policy by id and name."
+			},
 			"Precheck": {
 				"properties": {
 					"where": {
@@ -23403,6 +23782,16 @@
 						"type": "string",
 						"title": "Llm"
 					},
+					"fell_back_to": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/FellBack"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"title": {
 						"type": "string",
 						"title": "Title"
@@ -23434,6 +23823,10 @@
 						"type": "integer",
 						"title": "Tokens Out"
 					},
+					"tokens": {
+						"type": "integer",
+						"title": "Tokens"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -23449,16 +23842,18 @@
 					"source",
 					"destination",
 					"llm",
+					"fell_back_to",
 					"title",
 					"state",
 					"steps",
 					"refused",
 					"tokens_in",
 					"tokens_out",
+					"tokens",
 					"created_at"
 				],
 				"title": "RunOut",
-				"description": "One run: which agent, where, on which LLM, and the engine's counts of its steps."
+				"description": "One run: which agent, where, on which LLM (and its fallback), and the engine's counts of its steps."
 			},
 			"RunPage": {
 				"properties": {
@@ -23581,6 +23976,14 @@
 						"type": "string",
 						"title": "Question"
 					},
+					"answer": {
+						"items": {
+							"additionalProperties": true,
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Answer"
+					},
 					"state": {
 						"type": "string",
 						"title": "State"
@@ -23596,7 +23999,14 @@
 					}
 				},
 				"type": "object",
-				"required": ["n", "question", "state", "took_ms", "created_at"],
+				"required": [
+					"n",
+					"question",
+					"answer",
+					"state",
+					"took_ms",
+					"created_at"
+				],
 				"title": "RunTurn",
 				"description": "One question of a run and where it ended."
 			},
@@ -28040,6 +28450,16 @@
 						"type": "string",
 						"title": "Llm"
 					},
+					"fell_back_to": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/FellBack"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"title": {
 						"type": "string",
 						"title": "Title"
@@ -28071,10 +28491,41 @@
 						"type": "integer",
 						"title": "Tokens Out"
 					},
+					"tokens": {
+						"type": "integer",
+						"title": "Tokens"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
 						"title": "Created At"
+					},
+					"job": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PolicyRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"cap": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PolicyRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"by_kind": {
+						"$ref": "#/components/schemas/ByKind"
+					},
+					"took_ms": {
+						"type": "number",
+						"title": "Took Ms"
 					},
 					"turns": {
 						"items": {
@@ -28100,18 +28551,24 @@
 					"source",
 					"destination",
 					"llm",
+					"fell_back_to",
 					"title",
 					"state",
 					"steps",
 					"refused",
 					"tokens_in",
 					"tokens_out",
+					"tokens",
 					"created_at",
+					"job",
+					"cap",
+					"by_kind",
+					"took_ms",
 					"turns",
 					"run_steps"
 				],
 				"title": "RunDetail",
-				"description": "A run with its questions and its steps, oldest first."
+				"description": "A run with its job and cap, its steps by kind, its duration, its questions and its steps, oldest first."
 			},
 			"invana__backend__ai__agents__StepOut": {
 				"properties": {
@@ -28190,6 +28647,17 @@
 						"type": "integer",
 						"title": "Fields"
 					},
+					"rows": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Rows"
+					},
 					"tokens_in": {
 						"type": "integer",
 						"title": "Tokens In"
@@ -28220,6 +28688,7 @@
 					"refusal",
 					"refusal_detail",
 					"fields",
+					"rows",
 					"tokens_in",
 					"tokens_out",
 					"took_ms",

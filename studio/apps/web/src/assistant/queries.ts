@@ -186,15 +186,12 @@ export function useStartSession(graph: string) {
 	});
 }
 
-/** Stop a running turn; it ends before its next step. */
-export function stopTurn(graph: string, sessionId: string, n: number) {
+/** Stop a run's (a session's) running turn; it ends before its next step. */
+export function stopRun(sessionId: string) {
 	return unwrap(
-		api.POST(
-			"/api/graphs/{graph}/assistant/sessions/{session_id}/turns/{n}/stop",
-			{
-				params: { path: { graph, session_id: sessionId, n } },
-			},
-		),
+		api.POST("/api/agents/runs/{run_id}/stop", {
+			params: { path: { run_id: sessionId } },
+		}),
 	);
 }
 

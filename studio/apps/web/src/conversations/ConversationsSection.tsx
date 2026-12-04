@@ -45,7 +45,7 @@ import { useNavigate } from "react-router";
 import { ago } from "@/app/ago";
 import { ErrorAlert, Loading } from "@/app/states";
 import { keptLine, useAssistantPreferences } from "@/assistant/preferences";
-import { stopTurn, useAssistantSession } from "@/assistant/queries";
+import { stopRun, useAssistantSession } from "@/assistant/queries";
 import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
 import { CallSheet } from "./CallSheet";
@@ -475,7 +475,7 @@ function TracePanel({
 						onClick={() => {
 							const last = detail.data?.turns.at(-1);
 							if (last)
-								void stopTurn(s.graph, s.id, last.n)
+								void stopRun(s.id)
 									.catch(() => undefined)
 									.then(() => detail.refetch());
 						}}

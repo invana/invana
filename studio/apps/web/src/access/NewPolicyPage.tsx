@@ -4,7 +4,8 @@
  * Opened with `?agent=` it starts from the engine's draft of that agent's instructions: each drafted row is
  * marked **suggested** with the words it came from, and no tool is switched on for the person. The last step
  * names it, sums it up, warns of a step the instructions ask for that will be refused, and offers to attach
- * it as that agent's job. **Create** (and attach) needs a fresh sign-in when it shows anything.
+ * it as that agent's job, and the policy remembers it was made for that agent. **Create** (and attach) needs a
+ * fresh sign-in when it shows anything.
  *
  * | Step | Edits with |
  * |---|---|
@@ -127,7 +128,7 @@ function Wizard({
 	);
 	const [attachIt, setAttachIt] = useState(!!agent);
 	const why = suggestion?.why;
-	const create = useCreatePolicy();
+	const create = useCreatePolicy(suggestion ? agent?.id : undefined);
 	const attach = useAttach();
 	const fresh = useFreshSignIn();
 	// Made once: a fresh sign-in asked for by the attach repeats the act, never the create.

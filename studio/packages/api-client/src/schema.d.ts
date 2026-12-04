@@ -2573,26 +2573,6 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	"/api/graphs/{graph}/assistant/sessions/{session_id}/turns/{n}/stop": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/**
-		 * Stop Turn
-		 * @description Stop a running turn; it ends before its next step, and what it read is kept.
-		 */
-		post: operations["stop_turn_api_graphs__graph__assistant_sessions__session_id__turns__n__stop_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
 	"/api/graphs/{graph}/assistant/proposals/{proposal_id}": {
 		parameters: {
 			query?: never;
@@ -3083,7 +3063,8 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create
-		 * @description Make a policy; one that covers anything needs a fresh sign-in.
+		 * @description Make a policy; one that covers anything needs a fresh sign-in. ``drafted_for``: the caller's agent whose
+		 *     instructions it was made from.
 		 */
 		post: operations["create_api_policies_post"];
 		delete?: never;
@@ -3294,7 +3275,8 @@ export interface paths {
 		};
 		/**
 		 * Agents
-		 * @description The caller's agents, the Assistant first, each with its job, LLM and runs in 30 days.
+		 * @description The caller's agents, the Assistant first, each with its job, LLM, runs in 30 days and runs from ``since``
+		 *     (Studio sends the start of the person's today).
 		 */
 		get: operations["agents_api_agents_get"];
 		put?: never;
@@ -3338,7 +3320,8 @@ export interface paths {
 		};
 		/**
 		 * Runs
-		 * @description The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused) and source.
+		 * @description The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused), source and
+		 *     start (``since``).
 		 */
 		get: operations["runs_api_agents_runs_get"];
 		put?: never;
@@ -3369,6 +3352,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/agents/runs/{run_id}/stop": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Stop
+		 * @description Stop the run's running turn; it ends before its next step, and what it read is kept.
+		 */
+		post: operations["stop_api_agents_runs__run_id__stop_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/agents/{agent_id}": {
 		parameters: {
 			query?: never;
@@ -3392,6 +3395,27 @@ export interface paths {
 		 * @description Delete an agent; its runs stay and read "agent deleted". The Assistant cannot be deleted.
 		 */
 		delete: operations["remove_api_agents__agent_id__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/{agent_id}/destinations": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Destinations
+		 * @description Every place the agent sends (its LLM, its fallback, the MCP servers its job names), each with its cap, since
+		 *     when it sends there and what the agent gets.
+		 */
+		get: operations["destinations_api_agents__agent_id__destinations_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -3818,6 +3842,27 @@ export interface components {
 			refused: number;
 		};
 		/**
+		 * AgentDestination
+		 * @description One place an agent sends: Private or Cloud, its cap, since when it sends there and what the agent gets.
+		 */
+		AgentDestination: {
+			/**
+			 * Destination Id
+			 * Format: uuid
+			 */
+			destination_id: string;
+			/** Name */
+			name: string;
+			kind: components["schemas"]["invana__backend__policies__overview__Kind"];
+			/** Private */
+			private: boolean;
+			cap: components["schemas"]["PolicyRef"] | null;
+			/** Since */
+			since: string | null;
+			gets: components["schemas"]["Gets"] | null;
+			held: components["schemas"]["Held"] | null;
+		};
+		/**
 		 * AgentIn
 		 * @description An agent as it is saved: its name, instructions, LLM and limits; a field left null takes the person's.
 		 */
@@ -3846,7 +3891,7 @@ export interface components {
 		};
 		/**
 		 * AgentOut
-		 * @description An agent with its job and the engine's counts of its runs.
+		 * @description An agent with its job, the limits in effect, its LLM's story and the engine's counts of its runs.
 		 */
 		AgentOut: {
 			/** Name */
@@ -3879,11 +3924,25 @@ export interface components {
 			builtin: boolean;
 			/** Connection */
 			connection: string | null;
+			/** Fallback Connection */
+			fallback_connection: string | null;
+			in_effect: components["schemas"]["Limits"];
 			job: components["schemas"]["JobOut"] | null;
 			/** Runs */
 			runs: number;
+			/** Runs Since */
+			runs_since: number;
 			/** Last Run At */
 			last_run_at: string | null;
+			/** Sends Since */
+			sends_since: string | null;
+			/** Refused Runs Since */
+			refused_runs_since: number;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -4138,6 +4197,37 @@ export interface components {
 			updated_at: string;
 			/** Read At */
 			read_at: string | null;
+		};
+		/**
+		 * ByKind
+		 * @description A run's steps, counted by kind.
+		 */
+		ByKind: {
+			/**
+			 * Llm
+			 * @default 0
+			 */
+			llm: number;
+			/**
+			 * Tool
+			 * @default 0
+			 */
+			tool: number;
+			/**
+			 * Query
+			 * @default 0
+			 */
+			query: number;
+			/**
+			 * File Read
+			 * @default 0
+			 */
+			file_read: number;
+			/**
+			 * File Write
+			 * @default 0
+			 */
+			file_write: number;
 		};
 		/**
 		 * CallerCount
@@ -4615,6 +4705,30 @@ export interface components {
 			max?: number | string | null;
 			/** Values */
 			values?: string[] | null;
+		};
+		/**
+		 * CoveredModel
+		 * @description A model a policy reaches, and how many of its fields it gives above None.
+		 */
+		CoveredModel: {
+			/** Graph */
+			graph: string;
+			/** Model */
+			model: string;
+			/** Field Count */
+			field_count: number;
+		};
+		/**
+		 * Covers
+		 * @description What a policy covers: its models with their field counts, the paths it opens and the tools it switches on.
+		 */
+		Covers: {
+			/** Models */
+			models: components["schemas"]["CoveredModel"][];
+			/** Paths */
+			paths: string[];
+			/** Tools */
+			tools: string[];
 		};
 		/**
 		 * Dataset
@@ -5157,6 +5271,16 @@ export interface components {
 			at?: string | null;
 		};
 		/**
+		 * FellBack
+		 * @description Where a run went once its LLM was unavailable.
+		 */
+		FellBack: {
+			/** Destination */
+			destination: string | null;
+			/** Llm */
+			llm: string;
+		};
+		/**
 		 * FieldCheck
 		 * @description One field: the job's level, the cap's, what the agent gets, who limited it, and its use in 30 days.
 		 */
@@ -5325,6 +5449,7 @@ export interface components {
 			more_count: number;
 			/** Refused */
 			refused: string[];
+			covers: components["schemas"]["Covers"];
 		};
 		/**
 		 * Focus
@@ -5440,6 +5565,8 @@ export interface components {
 			/** Lon */
 			lon?: string | null;
 		};
+		/** @enum {string} */
+		Gets: "all" | "some" | "no_values" | "nothing";
 		/**
 		 * GlobalModelOut
 		 * @description Every model's active version and the active stitches, for the global model board.
@@ -6013,6 +6140,11 @@ export interface components {
 			policy_id: string;
 			/** Name */
 			name: string;
+			/**
+			 * Drafted For It
+			 * @default false
+			 */
+			drafted_for_it: boolean;
 		};
 		/**
 		 * LabelInfo
@@ -6095,6 +6227,18 @@ export interface components {
 			/** Cap */
 			cap: string | null;
 			held: components["schemas"]["Held"];
+		};
+		/**
+		 * Limits
+		 * @description The limits a run of the agent uses: its own, else the person's.
+		 */
+		Limits: {
+			/** Max Steps */
+			max_steps: number;
+			/** Max Tokens */
+			max_tokens: number;
+			/** Max Run Tokens */
+			max_run_tokens: number | null;
 		};
 		/**
 		 * LitRead
@@ -7486,6 +7630,19 @@ export interface components {
 			updated_at: string;
 		};
 		/**
+		 * PolicyRef
+		 * @description A policy by id and name.
+		 */
+		PolicyRef: {
+			/**
+			 * Policy Id
+			 * Format: uuid
+			 */
+			policy_id: string;
+			/** Name */
+			name: string;
+		};
+		/**
 		 * Precheck
 		 * @description What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses.
 		 */
@@ -8144,7 +8301,7 @@ export interface components {
 		};
 		/**
 		 * RunOut
-		 * @description One run: which agent, where, on which LLM, and the engine's counts of its steps.
+		 * @description One run: which agent, where, on which LLM (and its fallback), and the engine's counts of its steps.
 		 */
 		RunOut: {
 			/**
@@ -8167,6 +8324,7 @@ export interface components {
 			destination: string | null;
 			/** Llm */
 			llm: string;
+			fell_back_to: components["schemas"]["FellBack"] | null;
 			/** Title */
 			title: string;
 			/** State */
@@ -8179,6 +8337,8 @@ export interface components {
 			tokens_in: number;
 			/** Tokens Out */
 			tokens_out: number;
+			/** Tokens */
+			tokens: number;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -8249,6 +8409,10 @@ export interface components {
 			n: number;
 			/** Question */
 			question: string;
+			/** Answer */
+			answer: {
+				[key: string]: unknown;
+			}[];
 			/** State */
 			state: string;
 			/** Took Ms */
@@ -10136,7 +10300,7 @@ export interface components {
 		};
 		/**
 		 * RunDetail
-		 * @description A run with its questions and its steps, oldest first.
+		 * @description A run with its job and cap, its steps by kind, its duration, its questions and its steps, oldest first.
 		 */
 		invana__backend__ai__agents__RunDetail: {
 			/**
@@ -10159,6 +10323,7 @@ export interface components {
 			destination: string | null;
 			/** Llm */
 			llm: string;
+			fell_back_to: components["schemas"]["FellBack"] | null;
 			/** Title */
 			title: string;
 			/** State */
@@ -10171,11 +10336,18 @@ export interface components {
 			tokens_in: number;
 			/** Tokens Out */
 			tokens_out: number;
+			/** Tokens */
+			tokens: number;
 			/**
 			 * Created At
 			 * Format: date-time
 			 */
 			created_at: string;
+			job: components["schemas"]["PolicyRef"] | null;
+			cap: components["schemas"]["PolicyRef"] | null;
+			by_kind: components["schemas"]["ByKind"];
+			/** Took Ms */
+			took_ms: number;
 			/** Turns */
 			turns: components["schemas"]["RunTurn"][];
 			/** Run Steps */
@@ -10209,6 +10381,8 @@ export interface components {
 			} | null;
 			/** Fields */
 			fields: number;
+			/** Rows */
+			rows: number | null;
 			/** Tokens In */
 			tokens_in: number;
 			/** Tokens Out */
@@ -15543,37 +15717,6 @@ export interface operations {
 			};
 		};
 	};
-	stop_turn_api_graphs__graph__assistant_sessions__session_id__turns__n__stop_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				session_id: string;
-				n: number;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			204: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content?: never;
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
 	proposal_api_graphs__graph__assistant_proposals__proposal_id__get: {
 		parameters: {
 			query?: never;
@@ -16603,7 +16746,9 @@ export interface operations {
 	};
 	create_api_policies_post: {
 		parameters: {
-			query?: never;
+			query?: {
+				drafted_for?: string | null;
+			};
 			header?: never;
 			path?: never;
 			cookie?: never;
@@ -17016,7 +17161,9 @@ export interface operations {
 	};
 	agents_api_agents_get: {
 		parameters: {
-			query?: never;
+			query?: {
+				since?: string | null;
+			};
 			header?: never;
 			path?: never;
 			cookie?: never;
@@ -17030,6 +17177,15 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["AgentOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};
@@ -17095,6 +17251,7 @@ export interface operations {
 					| ("running" | "answered" | "stopped" | "failed" | "refused")
 					| null;
 				source?: ("run_it" | "conversation") | null;
+				since?: string | null;
 				offset?: number;
 				limit?: number;
 			};
@@ -17143,6 +17300,35 @@ export interface operations {
 				content: {
 					"application/json": components["schemas"]["invana__backend__ai__agents__RunDetail"];
 				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	stop_api_agents_runs__run_id__stop_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				run_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Validation Error */
 			422: {
@@ -17238,6 +17424,37 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	destinations_api_agents__agent_id__destinations_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				agent_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AgentDestination"][];
+				};
 			};
 			/** @description Validation Error */
 			422: {

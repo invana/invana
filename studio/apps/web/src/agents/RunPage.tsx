@@ -1,7 +1,9 @@
 /**
- * A run (AGP-7): what it was (agent, from, sent to, LLM, tokens, refused), its trace on the kit's Gantt (a
- * row per step on the run's clock, a kind filter, **Open failures**), and a step open in the right sheet:
- * why it was refused (the policy, the side, the target) and, after a fresh sign-in, what was sent.
+ * A run (AGP-7): what it was (agent, its job and cap, from, sent to, LLM and any fallback, tokens, its steps
+ * by kind, how long it took), its trace on the kit's Gantt (a row per step on the run's clock, each with its
+ * line — "2 rows · 38 ms" for a query —, a kind filter, **Open failures**), each question's answer, and a step
+ * open in the right sheet: why it was refused (the policy, the side, the target) and, after a fresh sign-in,
+ * what was sent.
  *
  * A running run reads again every few seconds; **Stop** ends it before its next step. A conversation's run
  * opens in its Graph with the assistant on it.
@@ -32,11 +34,11 @@ import { accessPaths } from "@/access/paths";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
-import { stopTurn } from "@/assistant/queries";
+import { stopRun } from "@/assistant/queries";
 import { tokens, took } from "@/conversations/format";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
-import { kindLabel, STEP_KINDS } from "./parts";
+import { JobChip, kindLabel, STEP_KINDS } from "./parts";
 import { agentPaths } from "./paths";
 import {
 	type RunDetail,
@@ -60,6 +62,39 @@ interface Refusal {
 	policy?: string;
 	policy_id?: string;
 	target?: string;
+}
+
+/** A step's line on the trace: a query's rows and time, a refusal's code. */
+function stepLine(s: RunStep): string | undefined {
+	if (s.refusal) return s.refusal;
+	if (s.kind === "query" && s.rows !== null)
+		return `${count(s.rows, "row")} · ${took(s.took_ms)}`;
+	return undefined;
+}
+
+/** A run's steps by kind, in words: "6 · 2 LLM calls · 1 query". */
+function byKind(run: RunDetail): string {
+	return STEP_KINDS.filter((k) => run.by_kind[k.value] > 0)
+		.map((k) =>
+			count(
+				run.by_kind[k.value],
+				k.label,
+				k.value === "query" ? "queries" : undefined,
+			),
+		)
+		.join(" · ");
+}
+
+/** The answer's words: its text blocks, and how many others it showed in the conversation. */
+function answerText(blocks: Record<string, unknown>[]): {
+	text: string;
+	more: number;
+} {
+	const text = blocks.filter((b) => b.kind === "text");
+	return {
+		text: text.map((b) => String(b.text ?? "")).join("\n\n"),
+		more: blocks.length - text.length,
+	};
 }
 
 export function RunPage() {
@@ -102,14 +137,14 @@ function Loaded({ run }: { run: RunDetail }) {
 		startedAt: s.created_at,
 		durationMs: s.took_ms,
 		status: STATUS[s.state],
-		summary: s.refusal ?? undefined,
+		summary: stepLine(s),
 	}));
 
 	const stop = async () => {
 		if (!lastTurn) return;
 		setStopping(true);
 		try {
-			await stopTurn(run.graph, run.id, lastTurn.n);
+			await stopRun(run.id);
 		} finally {
 			setStopping(false);
 		}
@@ -133,6 +168,9 @@ function Loaded({ run }: { run: RunDetail }) {
 							{runFrom(run)}
 						</span>
 						<RunState run={run} />
+						<span className="text-muted-foreground text-sm">
+							{took(run.took_ms)}
+						</span>
 					</>
 				}
 				actions={
@@ -168,6 +206,12 @@ function Loaded({ run }: { run: RunDetail }) {
 					<PropertyRow label="Agent">
 						{run.agent_id ? run.agent : "agent deleted"}
 					</PropertyRow>
+					<PropertyRow label="Job">
+						<JobChip
+							job={run.job ? { ...run.job, drafted_for_it: false } : null}
+						/>
+					</PropertyRow>
+					<PropertyRow label="Cap">{run.cap?.name ?? "—"}</PropertyRow>
 					<PropertyRow label="Graph" mono>
 						{run.graph}
 					</PropertyRow>
@@ -177,15 +221,23 @@ function Loaded({ run }: { run: RunDetail }) {
 					<PropertyRow label="LLM" mono>
 						{run.llm}
 					</PropertyRow>
+					{run.fell_back_to && (
+						<PropertyRow label="Fell back to" mono>
+							{run.fell_back_to.destination ?? "—"} · {run.fell_back_to.llm}
+						</PropertyRow>
+					)}
 					<PropertyRow label="Tokens">
+						{run.tokens.toLocaleString()} ·{" "}
 						{tokens(run.tokens_in, run.tokens_out)}
 					</PropertyRow>
 					<PropertyRow label="Steps">
-						{count(run.steps, "step")}
+						{run.steps}
+						{byKind(run) && ` · ${byKind(run)}`}
 						{run.refused > 0 && (
 							<span className="text-destructive"> · {run.refused} refused</span>
 						)}
 					</PropertyRow>
+					<PropertyRow label="Took">{took(run.took_ms)}</PropertyRow>
 				</PropertyList>
 			</PanelBox>
 			<PanelBox
@@ -222,6 +274,28 @@ function Loaded({ run }: { run: RunDetail }) {
 					/>
 				)}
 			</PanelBox>
+			{run.turns.some((t) => t.answer.length > 0) && (
+				<PanelBox title="Answer">
+					<div className="flex flex-col gap-4">
+						{run.turns.map((t) => {
+							const a = answerText(t.answer);
+							return (
+								<div key={t.n} className="flex flex-col gap-1">
+									<span className="text-muted-foreground text-sm">
+										{t.question}
+									</span>
+									<p className="whitespace-pre-wrap">{a.text || "—"}</p>
+									{a.more > 0 && (
+										<span className="text-muted-foreground text-sm">
+											and {count(a.more, "more block")} in the conversation
+										</span>
+									)}
+								</div>
+							);
+						})}
+					</div>
+				</PanelBox>
+			)}
 			{step && (
 				<StepSheet
 					step={step}

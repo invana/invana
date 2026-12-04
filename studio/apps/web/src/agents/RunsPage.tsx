@@ -1,6 +1,6 @@
 /**
  * Agents › Runs (AGP-6): every run of every agent the person has; a conversation with the assistant is
- * the assistant's runs, one per question. Filters (agent, status, from) and the page live in the address,
+ * the assistant's runs, one per question. Filters (agent, status, from, when) and the page live in the address,
  * and the engine filters, counts and pages. A row opens its run.
  *
  * `RunsView` is the table with its filters; an agent's Runs tab shows it fixed to that agent.
@@ -22,7 +22,6 @@ import { Bot } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
-import { tokens } from "@/conversations/format";
 import { agentPaths } from "./paths";
 import {
 	RUNS_PAGE,
@@ -43,6 +42,7 @@ const SOURCES = [
 	{ value: "run_it", label: "Run it" },
 	{ value: "conversation", label: "Conversation" },
 ];
+const WHEN = [{ value: "today", label: "Today" }];
 
 /** A run's state as the kit's run status, and its word. */
 export function RunState({ run }: { run: Pick<Run, "state" | "refused"> }) {
@@ -102,13 +102,17 @@ export function RunsView({ agent }: { agent?: string }) {
 		agent: agent ?? params.get("agent") ?? "",
 		status: (params.get("status") ?? "") as RunFilters["status"],
 		source: (params.get("source") ?? "") as RunFilters["source"],
+		today: params.get("when") === "today",
 		page: Number(params.get("page") ?? 0) || 0,
 	};
 	const agents = useAgents();
 	const runs = useRuns(filters);
 
 	/** Change one filter; any change but the page goes back to the first page. */
-	const set = (key: "agent" | "status" | "source" | "page", value: string) =>
+	const set = (
+		key: "agent" | "status" | "source" | "when" | "page",
+		value: string,
+	) =>
 		setParams(
 			(now) => {
 				const next = new URLSearchParams(now);
@@ -150,6 +154,13 @@ export function RunsView({ agent }: { agent?: string }) {
 					options={SOURCES}
 					value={one(filters.source)}
 					onChange={(v) => set("source", v[0] ?? "")}
+				/>
+				<MultiFilterChip
+					label="When"
+					multiple={false}
+					options={WHEN}
+					value={filters.today ? ["today"] : []}
+					onChange={(v) => set("when", v[0] ?? "")}
 				/>
 				<span className="flex-1" />
 				{runs.data && (
@@ -219,9 +230,7 @@ export function RunsView({ agent }: { agent?: string }) {
 											{r.steps}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{r.state === "running"
-												? "—"
-												: tokens(r.tokens_in, r.tokens_out)}
+											{r.state === "running" ? "—" : r.tokens.toLocaleString()}
 										</TableCell>
 									</TableRow>
 								))}

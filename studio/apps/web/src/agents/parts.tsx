@@ -97,8 +97,11 @@ export function ownLlm(
 	);
 }
 
-/** What the LLM's cap lets this agent get there, in words; `job` names the agent's policy. */
-export function gets(choice: LlmChoice, job: string | undefined): string {
+/** What a destination's cap lets this agent get there, in words; `job` names the agent's policy. */
+export function gets(
+	choice: Pick<LlmChoice, "gets" | "held">,
+	job: string | undefined,
+): string {
 	switch (choice.gets) {
 		case "all":
 			return `all of ${job ?? "its job"}`;

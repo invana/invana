@@ -1,7 +1,7 @@
 /**
  * An agent › LLM and limits (AGP-5): each LLM with what its cap would let this agent get there, before
  * saving; the fallback (none by default, so the run fails when its LLM is down); and the limits. A limit
- * left blank is the person's own.
+ * left blank is the person's own, and says what is in effect (`in_effect`).
  *
  * | Limit | Range | Column |
  * |---|---|---|
@@ -141,8 +141,9 @@ export function LlmTab({ agent }: { agent: Agent }) {
 						</SelectContent>
 					</Select>
 					<FieldDescription>
-						When its LLM is down, the run moves once to the fallback, which is
-						checked against its own cap.
+						{agent.fallback_connection
+							? `When ${agent.connection ?? "its LLM"} is down, the run moves once to ${agent.fallback_connection}, which is checked against its own cap.`
+							: `Nothing: the run fails when ${agent.connection ?? "its LLM"} is down. A fallback is checked against its own cap.`}
 					</FieldDescription>
 				</Field>
 			</PanelBox>
@@ -156,7 +157,7 @@ export function LlmTab({ agent }: { agent: Agent }) {
 								type="number"
 								min={l.min}
 								max={l.max}
-								placeholder="yours"
+								placeholder={`yours: ${agent.in_effect[l.key]?.toLocaleString() ?? "no limit"}`}
 								value={draft.limits[l.key]}
 								onChange={(e) =>
 									setDraft({
@@ -166,7 +167,9 @@ export function LlmTab({ agent }: { agent: Agent }) {
 								}
 							/>
 							<FieldDescription>
-								{l.min.toLocaleString()}–{l.max.toLocaleString()}; blank: yours
+								{l.min.toLocaleString()}–{l.max.toLocaleString()}; blank: yours,
+								in effect{" "}
+								{agent.in_effect[l.key]?.toLocaleString() ?? "no limit"}
 								{"note" in l ? `. ${l.note}` : ""}
 							</FieldDescription>
 						</Field>

@@ -4,7 +4,9 @@
  * **Change policy**. With no job it says so and offers a policy to pick. Its job opens in Access.
  *
  * What it may see is the engine's check at its LLM (`GET /api/policies/check`), in the Graph picked here:
- * per field, path and tool, the level it gets and which side limited it.
+ * per field, path and tool, the level it gets and which side limited it. Where it sends is one call
+ * (`GET /api/agents/{id}/destinations`): its LLM, its fallback and the MCP servers its job names, each with
+ * its cap and what it lets through. A job made from these instructions says so.
  */
 
 import {
@@ -36,7 +38,13 @@ import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import { JobPicker } from "./JobPicker";
 import { gets, JobChip, LIMITED_BY, ownLlm } from "./parts";
-import { type Agent, useCheck, useFits, useLlmChoices } from "./queries";
+import {
+	type Agent,
+	useCheck,
+	useDestinations,
+	useFits,
+	useLlmChoices,
+} from "./queries";
 
 export function AccessTab({ agent }: { agent: Agent }) {
 	if (!agent.job)
@@ -62,11 +70,7 @@ function WithJob({ agent }: { agent: Agent }) {
 	const graph = picked ?? graphs.data?.[0]?.name ?? "";
 	const llms = useLlmChoices(agent.id);
 	const own = ownLlm(agent, llms.data);
-	const fallback = llms.data?.find(
-		(c) =>
-			c.connection_id === agent.fallback_connection_id &&
-			c.llm === agent.fallback_llm,
-	);
+	const destinations = useDestinations(agent.id);
 	const check = useCheck(agent.id, own?.connection_id ?? "", graph);
 	const fits = useFits(agent.id);
 	const refused =
@@ -82,6 +86,11 @@ function WithJob({ agent }: { agent: Agent }) {
 						agent.job && navigate(accessPaths.policy(agent.job.policy_id))
 					}
 				/>
+				{agent.job?.drafted_for_it && (
+					<span className="text-muted-foreground text-sm">
+						made from its instructions
+					</span>
+				)}
 				<span className="flex-1" />
 				<Select value={graph} onValueChange={setPicked}>
 					<SelectTrigger aria-label="Graph" className="w-56">
@@ -199,25 +208,39 @@ function WithJob({ agent }: { agent: Agent }) {
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{[own, fallback].filter(Boolean).map((c, i) =>
-							c ? (
-								<TableRow key={`${c.connection_id}-${c.llm}`}>
-									<TableCell>
-										<ResourceChip
-											icon={<Server className="size-3" aria-hidden />}
-											name={c.connection}
-											kind={i === 0 ? "LLM provider" : "fallback"}
-											tag={{
-												label: c.private ? "Private" : "Cloud",
-												tone: c.private ? "success" : "info",
-											}}
-										/>
-									</TableCell>
-									<TableCell>{c.cap ?? "Sees nothing"}</TableCell>
-									<TableCell>{gets(c, agent.job?.name)}</TableCell>
-								</TableRow>
-							) : null,
+						{destinations.isError && (
+							<TableRow>
+								<TableCell colSpan={3}>
+									<ErrorAlert
+										error={destinations.error}
+										onRetry={() => destinations.refetch()}
+									/>
+								</TableCell>
+							</TableRow>
 						)}
+						{destinations.data?.map((d, i) => (
+							<TableRow key={d.destination_id}>
+								<TableCell>
+									<ResourceChip
+										icon={<Server className="size-3" aria-hidden />}
+										name={d.name}
+										kind={
+											d.kind === "mcp"
+												? "MCP server"
+												: i === 0
+													? "LLM provider"
+													: "fallback"
+										}
+										tag={{
+											label: d.private ? "Private" : "Cloud",
+											tone: d.private ? "success" : "info",
+										}}
+									/>
+								</TableCell>
+								<TableCell>{d.cap?.name ?? "Sees nothing"}</TableCell>
+								<TableCell>{gets(d, agent.job?.name)}</TableCell>
+							</TableRow>
+						))}
 					</TableBody>
 				</Table>
 			</PanelBox>

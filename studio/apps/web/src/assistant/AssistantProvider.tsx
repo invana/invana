@@ -50,7 +50,7 @@ import {
 	assistantKeys,
 	readSession,
 	type SessionDetail,
-	stopTurn,
+	stopRun,
 	type ToolCall,
 	type TurnDone,
 	useStartSession,
@@ -521,7 +521,7 @@ export function AssistantProvider({
 
 	const stop = useCallback(() => {
 		if (!graph || !sessionId || !live || live.state !== "running") return;
-		void stopTurn(graph, sessionId, live.n).catch(() => undefined);
+		void stopRun(sessionId).catch(() => undefined);
 	}, [graph, sessionId, live]);
 
 	const value = useMemo<AssistantState>(

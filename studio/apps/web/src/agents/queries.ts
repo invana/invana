@@ -3,7 +3,9 @@
  *
  * | Hook | Reads or writes |
  * |---|---|
- * | `useAgents` · `useAgent` | `GET /api/agents` (the Assistant first) · one |
+ * | `useAgents` · `useAgent` | `GET /api/agents?since=` (the Assistant first; `runs_since` from the start of today) · one |
+ * | `useRunsToday` | `GET /api/agents/runs?since=`: the runs since the start of today, the engine's count |
+ * | `useDestinations` | `GET /api/agents/{id}/destinations`: every place it sends, its cap, since when, what it gets |
  * | `useLlmChoices` | `GET /api/agents/llms`, or with an agent, what it would get at each (`/{id}/llms`) |
  * | `useCreateAgent` · `useSaveAgent` · `useDeleteAgent` | `POST` · `PUT` · `DELETE /api/agents` |
  * | `useRuns` · `useRun` | `GET /api/agents/runs` (filtered and paged by the engine) · one with its turns and steps |
@@ -33,6 +35,7 @@ export type RunDetail =
 	components["schemas"]["invana__backend__ai__agents__RunDetail"];
 export type RunStep = RunDetail["run_steps"][number];
 export type Fit = components["schemas"]["Fit"];
+export type Destination = components["schemas"]["AgentDestination"];
 export type Check = components["schemas"]["CheckOut"];
 export type Policy = components["schemas"]["PolicyOut"];
 export type StepEvent = components["schemas"]["EventDetail"];
@@ -43,11 +46,23 @@ export interface RunFilters {
 	agent: string;
 	status: "" | "running" | "answered" | "stopped" | "failed" | "refused";
 	source: "" | "run_it" | "conversation";
+	/** Only the runs since the start of today. */
+	today: boolean;
 	page: number;
+}
+
+/** The start of the person's today, as the engine's `since`: the window opens here, the engine counts. */
+export function startOfToday(): string {
+	const at = new Date();
+	at.setHours(0, 0, 0, 0);
+	return at.toISOString();
 }
 
 export const agentKeys = {
 	all: ["agents"] as const,
+	list: (since: string) => ["agents", "list", since] as const,
+	today: (since: string) => ["agents", "runs", "today", since] as const,
+	destinations: (id: string) => ["agents", id, "destinations"] as const,
 	one: (id: string) => ["agents", id] as const,
 	llms: (agent?: string) => ["agents", "llms", agent ?? ""] as const,
 	runs: (f: RunFilters) => ["agents", "runs", f] as const,
@@ -75,10 +90,43 @@ function fail(error: unknown): never {
 }
 
 export function useAgents() {
+	const since = startOfToday();
 	return useQuery<Agent[]>({
-		queryKey: agentKeys.all,
+		queryKey: agentKeys.list(since),
 		queryFn: async ({ signal }) => {
-			const { data, error } = await api.GET("/api/agents", { signal });
+			const { data, error } = await api.GET("/api/agents", {
+				params: { query: { since } },
+				signal,
+			});
+			return data ?? fail(error);
+		},
+	});
+}
+
+/** How many runs started since the start of today, counted by the engine. */
+export function useRunsToday() {
+	const since = startOfToday();
+	return useQuery<number>({
+		queryKey: agentKeys.today(since),
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/agents/runs", {
+				params: { query: { since, limit: 1 } },
+				signal,
+			});
+			return data ? data.total : fail(error);
+		},
+	});
+}
+
+/** Every place the agent sends, in order (its LLM, its fallback, its MCP servers), with its cap and what it gets. */
+export function useDestinations(agent: string) {
+	return useQuery<Destination[]>({
+		queryKey: agentKeys.destinations(agent),
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET(
+				"/api/agents/{agent_id}/destinations",
+				{ params: { path: { agent_id: agent } }, signal },
+			);
 			return data ?? fail(error);
 		},
 	});
@@ -188,6 +236,7 @@ export function useRuns(f: RunFilters) {
 						agent: f.agent || undefined,
 						status: f.status || undefined,
 						source: f.source || undefined,
+						since: f.today ? startOfToday() : undefined,
 						offset: f.page * RUNS_PAGE,
 						limit: RUNS_PAGE,
 					},

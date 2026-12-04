@@ -1,7 +1,8 @@
 /**
- * Agents › Agents: the person's agents in every Graph, the Assistant first. A row names the agent, its job
+ * Agents › Agents: the person's agents in every Graph, the Assistant first. A row names the agent (with **new**
+ * when it was added today, and its LLM's story when runs were refused since it started sending there), its job
  * (or **Sees nothing**), the LLM it runs on, its runs in the last 30 days and its last run; the name opens
- * the agent. **New agent** opens the modal.
+ * the agent. The header counts today's runs. **New agent** opens the modal.
  *
  * An agent with no job is called out under the table: it is not run until a policy is attached.
  */
@@ -9,6 +10,7 @@
 import {
 	Alert,
 	AlertDescription,
+	Badge,
 	Button,
 	EmptyState,
 	Table,
@@ -21,17 +23,20 @@ import {
 import { EyeOff, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+import { when } from "@/access/parts";
 import { ago } from "@/app/ago";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { NewAgentDialog } from "./NewAgentDialog";
 import { JobChip, llmLabel } from "./parts";
 import { agentPaths } from "./paths";
-import { useAgents } from "./queries";
+import { startOfToday, useAgents, useRunsToday } from "./queries";
 
 export function AgentsPage() {
 	const agents = useAgents();
+	const today = useRunsToday();
 	const [creating, setCreating] = useState(false);
+	const dayStart = startOfToday();
 	const blind = agents.data?.filter((a) => !a.job) ?? [];
 
 	return (
@@ -41,6 +46,7 @@ export function AgentsPage() {
 				lead={[
 					"yours · every Graph",
 					agents.data ? count(agents.data.length, "agent") : null,
+					today.data !== undefined ? `${count(today.data, "run")} today` : null,
 				]
 					.filter(Boolean)
 					.join(" · ")}
@@ -83,9 +89,30 @@ export function AgentsPage() {
 											>
 												{a.name}
 											</Link>
-											{a.builtin && (
+											{a.created_at >= dayStart && (
+												<Badge
+													variant="soft"
+													size="sm"
+													tone="info"
+													className="ml-2"
+												>
+													new
+												</Badge>
+											)}
+											{a.builtin ? (
 												<div className="text-muted-foreground text-sm">
 													the assistant · built in
+												</div>
+											) : a.created_at >= dayStart ? (
+												<div className="text-muted-foreground text-sm">
+													added {ago(a.created_at)}
+												</div>
+											) : null}
+											{a.refused_runs_since > 0 && a.sends_since && (
+												<div className="text-sm text-warning">
+													sends to {a.connection ?? "its LLM"} since{" "}
+													{when(a.sends_since)} · {a.refused_runs_since} refused
+													since
 												</div>
 											)}
 										</TableCell>

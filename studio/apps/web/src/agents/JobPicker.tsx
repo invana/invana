@@ -1,5 +1,6 @@
 /**
- * Pick a policy for the agent's job: each of the person's policies with the engine's verdict on these
+ * Pick a policy for the agent's job: each of the person's policies with what it covers ("CaseFiles · 3 fields ·
+ * post_message", the engine's `Fit.covers`), the engine's verdict on these
  * instructions (fits, can't read what it needs, reads more than it needs, a step it would refuse), and who
  * else it is attached to. Picking one attaches it, replacing the job it had; that needs a fresh sign-in.
  * **New policy from these instructions** opens Access's New policy, drafted from them.
@@ -23,6 +24,23 @@ import { accessPaths } from "@/access/paths";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Agent, type Fit, useAttachJob, useFits } from "./queries";
+
+/** What a policy covers, in words: each model with its field count, then the paths and the tools switched on. */
+function covers(fit: Fit): string {
+	const { models, paths, tools } = fit.covers;
+	return [
+		...models.map(
+			(m) =>
+				`${m.model} · ${m.field_count} ${m.field_count === 1 ? "field" : "fields"}`,
+		),
+		paths.length
+			? `${paths.length} ${paths.length === 1 ? "path" : "paths"}`
+			: "",
+		tools.length === 1 ? tools[0] : tools.length ? `${tools.length} tools` : "",
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
 
 /** The engine's verdict on a policy for these instructions, in words. */
 function verdict(fit: Fit): { text: string; tone: "success" | "warning" } {
@@ -87,6 +105,9 @@ export function JobPicker({
 											/>
 											{fit.policy}
 										</span>
+										<div className="text-muted-foreground text-sm">
+											{covers(fit) || "nothing"}
+										</div>
 									</TableCell>
 									<TableCell>
 										<span
