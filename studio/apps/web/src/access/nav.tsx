@@ -3,7 +3,7 @@
  *
  * | Group | Shows |
  * |---|---|
- * | Access · every Graph, or the Graph in `?graph=` | Overview, Policies (how many), Check access, Activity; each keeps `?graph=` |
+ * | Access · every Graph, or the Graph in `?graph=` | Overview, Policies (how many, in that Graph), Check access, Activity; each keeps `?graph=` |
  * | Sees nothing | each agent with no job and each LLM provider or MCP server with no cap; an agent opens its page |
  * | foot | the account, added by the shell |
  */
@@ -30,7 +30,7 @@ export function useAccessNavVertical(): NavVerticalProps {
 	/** Go to an Access page, keeping the Graph the page is filtered to. */
 	const go = (path: string) =>
 		navigate(graph ? `${path}?graph=${encodeURIComponent(graph)}` : path);
-	const policies = usePolicies();
+	const policies = usePolicies(graph ?? "");
 	const blind = useSeesNothing();
 	const active = pathname.startsWith(accessPaths.check())
 		? "check"
