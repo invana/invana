@@ -19,7 +19,7 @@ import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -27,6 +27,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
+from invana.backend.ai import mcp_tools
 from invana.backend.ai.agents import Agent, assistant_of
 from invana.backend.ai.errors import AssistantBoardConversation, AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.preferences import turn_limits
@@ -109,6 +110,7 @@ class Begun:
     max_tokens: int | None = None
     max_run_tokens: int | None = None
     fallback: Callable[[], Awaitable[tuple[Guarded, Connection, str]]] | None = None  # the agent's, opened when needed
+    mcp: dict[str, mcp_tools.McpOffer] = field(default_factory=dict)  # the MCP tools its job names, by LLM name
 
 
 async def begin(
@@ -193,6 +195,7 @@ async def begin(
         agent.max_tokens if agent else None,
         agent.max_run_tokens if agent else None,
         _fallback_of(ctx, agent),
+        await mcp_tools.offered(ctx.pool, ctx.principal, ctx.record, reach),
     )
 
 
@@ -362,10 +365,18 @@ def _step(
     round_: int,
     result: ToolResult | None,
     database: str | None,
+    offer: mcp_tools.McpOffer | None = None,
 ) -> dict[str, Any]:
     """One tool call as the turn keeps it: what went in, how it ran, what came back and what the LLM saw."""
     tool = TOOLS.get(call.name)
-    writes = bool(tool and tool.writes)
+    writes = offer.writes if offer else bool(tool and tool.writes)
+    policy = (
+        f"an MCP tool on {offer.connection.name}: its job names it"
+        if offer
+        else "proposes; nothing changes until the person accepts"
+        if writes
+        else "reads as the person"
+    )
     return {
         "name": call.name,
         "arguments": call.arguments,
@@ -377,9 +388,9 @@ def _step(
         "result": (result.result if result else "") or (f"{len(text):,} characters" if outcome == "ok" else ""),
         "writes": writes,
         "rows": result.rows if result else 0,
-        "connection": database if result and result.connection else None,
+        "connection": offer.connection.name if offer else database if result and result.connection else None,
         "went_in": json.dumps(call.arguments, ensure_ascii=False),
-        "policy": "proposes; nothing changes until the person accepts" if writes else "reads as the person",
+        "policy": policy,
         "came_back": text[:CAME_BACK_CHARS],
         "llm_saw": text[:KEPT_CHARS],
         "llm_chars": len(text),
@@ -398,6 +409,13 @@ def _thought(begun: Begun, started: float, began: float, n: int, answer: Convers
         "tokens_out": answer.tokens_out,
         "tool_calls": len(answer.tool_calls),
     }
+
+
+async def _call(ctx: Context, begun: Begun, call: ToolCall, offer: mcp_tools.McpOffer | None) -> ToolResult:
+    """Run one tool call: an MCP tool its job names, through the gateway, else one of Invana's own."""
+    if offer is not None:
+        return ToolResult(await mcp_tools.call(begun.gate, ctx.pool, ctx.principal, ctx.record, offer, call.arguments))
+    return await run_tool(_tools(ctx, begun), call.name, call.arguments)
 
 
 async def _stopped(ctx: Context, turn_id: uuid.UUID) -> bool:
@@ -424,7 +442,7 @@ async def _settle(ctx: Context, begun: Begun, state: TurnState, **values: Any) -
 async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0915 - one loop, one place for its state
     """The turn's loop, as events; the turn is saved as answered, stopped or failed when it ends."""
     started = time.perf_counter()
-    specs = [t.spec for t in TOOLS.values()]
+    specs = [t.spec for t in TOOLS.values()] + [o.spec for o in begun.mcp.values()]
     messages = list(begun.messages)
     blocks: list[dict[str, Any]] = []
     calls: list[dict[str, Any]] = []
@@ -466,14 +484,15 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
             for call in answer.tool_calls:
                 began = time.perf_counter()
                 result: ToolResult | None = None
+                offer = begun.mcp.get(call.name)
                 try:
-                    result = await _in(begun, len(calls) + 1, run_tool(_tools(ctx, begun), call.name, call.arguments))
+                    result = await _in(begun, len(calls) + 1, _call(ctx, begun, call, offer))
                     outcome, text = "ok", result.text
                     blocks.extend(result.blocks)
                 except InvanaError as error:
                     outcome, text = error.code, f"{error.code}: {error.detail}"
                 since = begun.offset_ms + (began - started) * 1000
-                entry = _step(call, answer, outcome, text, began, since, round_, result, begun.database)
+                entry = _step(call, answer, outcome, text, began, since, round_, result, begun.database, offer)
                 calls.append(entry)
                 await _progress(ctx, begun, calls, rounds)
                 yield Event(event="step", data=entry)
