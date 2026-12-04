@@ -26,6 +26,8 @@ from invana.backend.ai.runtime import Context, begin
 from invana.backend.ai.sessions import Session, Turn, TurnState, fail_stale_turns
 from invana.backend.ai.tools import ToolRun, run_tool
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.models.store import actives
+from invana.backend.policies.compiled import Reach, graph_view, load_policy
 from tests.conftest import Account
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
@@ -691,3 +693,48 @@ def test_a_proposal_is_its_persons_alone_and_another_person_cannot_decide_it(
     assert rejected.json()["steps"][0]["state"] == "rejected"
     assert [v["number"] for v in versions] == [1]
     assert _decided(client, admin) == [("proposal_rejected", 200, "grace", 1, None)]
+
+
+def test_which_records_keep_what_a_run_counts_and_the_count_and_preview_show_it(
+    client: TestClient, add_user: Callable[..., Account], graphdb: tuple[str, dict]
+) -> None:
+    _, admin, _ = _setup(client, add_user, graphdb=graphdb)
+    dublin = [{"property": "code", "op": "eq", "value": "DUB"}]
+    tabs = {
+        "name": "Dublin only",
+        "models": [{"graph": "airways", "model": "Air", "default_level": "readable"}],
+        "fields": [{"graph": "airways", "target": "Air.airport.name", "level": "masked"}],
+        "records": [{"graph": "airways", "type": "Air.airport", "where": dublin}],
+    }
+    count = client.post(
+        "/api/policies/records/count", json={"graph": "airways", "type": "Air.airport", "where": dublin}, headers=admin
+    ).json()
+    shown = client.post(
+        "/api/policies/preview", json={"tabs": tabs, "graph": "airways", "type": "Air.airport"}, headers=admin
+    ).json()
+    job = client.post("/api/policies", json=tabs, headers=admin).json()["id"]
+    state = client.app.state  # type: ignore[attr-defined]
+
+    async def as_job(name: str, args: dict) -> str:
+        async with state.database.session() as session:
+            user = await session.scalar(select(User).where(User.username == "grace"))
+            g = await session.scalar(select(Graph).where(Graph.name == "airways"))
+            policy = await load_policy(session, uuid.UUID(job))
+            models = await actives(session, g)
+            view = graph_view(policy, g.id, models)
+        reach = Reach(job=policy, cap=policy, job_view=view, cap_view=view)
+        principal = Principal(user.id, user.username, "access_token")
+        run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, g.id, reach=reach)
+        return (await run_tool(run, name, args)).text
+
+    found = json.loads(client.portal.call(as_job, "find_records", {"model": "Air", "type": "airport"}))
+    typed = json.loads(client.portal.call(as_job, "read_type", {"model": "Air", "type": "airport"}))
+
+    assert count == {"matched": 1, "total": 2}
+    assert shown["key"] == "DUB"
+    assert {f["field"]: (f["level"], f["value"]) for f in shown["fields"]} == {
+        "code": ("readable", "DUB"),
+        "name": ("masked", "AIRPORT_1"),
+    }
+    assert found["total"] == 1
+    assert typed["records"] == 1

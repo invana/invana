@@ -12,10 +12,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import CurrentPrincipal
-from invana.api.deps import AccessContextDep, DatabaseDep
+from invana.api.deps import AccessContextDep, DatabaseDep, call_record
+from invana.backend.access.identity.models import Principal
 from invana.backend.core.db import Database
+from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.policies.check import CheckOut, MoveOut, check_access, move
 from invana.backend.policies.models import AttachedAs
@@ -29,6 +32,7 @@ from invana.backend.policies.overview import (
     overview,
     sees_nothing,
 )
+from invana.backend.policies.records import CountIn, Matched, Preview, PreviewIn, count_matching, preview
 from invana.backend.policies.store import (
     HistoryRow,
     PolicyIn,
@@ -138,6 +142,25 @@ async def check(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id) if graph else None
         return await check_access(session, principal, agent_id=agent, destination_id=destination, graph=g)
+
+
+def _acting(request: Request, session: AsyncSession, principal: Principal) -> Acting:
+    state = request.app.state
+    return Acting(session, state.connector_pool, principal, state.settings, call_record(request))
+
+
+@router.post("/records/count")
+async def records_count(body: CountIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> Matched:
+    """How many of a type's records its Which records filters keep, of all it holds; nothing is saved."""
+    async with database.session() as session:
+        return await count_matching(_acting(request, session, principal), body)
+
+
+@router.post("/preview")
+async def one_record(body: PreviewIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> Preview:
+    """The first record inside the tabs' Which records, as a tool call would carry it under them; nothing is saved."""
+    async with database.session() as session:
+        return await preview(_acting(request, session, principal), body)
 
 
 @router.get("/move")

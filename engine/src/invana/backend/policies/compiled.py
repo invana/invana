@@ -55,7 +55,7 @@ class GraphView:
 
     models: dict[str, Level]  # covered model name → the level of its fields not listed
     fields: dict[str, dict[str, Level]]  # Model.Type → property → level
-    records: dict[str, dict]  # Model.Type → QueryPlan filter
+    records: dict[str, list[dict]]  # Model.Type → its QueryPlan filters, every one holding
 
     def level(self, type_name: str, prop: str) -> Level:
         """The level this policy gives ``prop`` of ``type_name`` (``Model.Type``)."""

@@ -31,8 +31,10 @@ from invana.backend.connectors.connections import Connection, connector_kind, li
 from invana.backend.connectors.sources.llm.base import LlmProvider
 from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Model
+from invana.backend.ontology.models.base import Content, Model, NodeTypeShape
 from invana.backend.ontology.models.store import actives
+from invana.backend.ontology.queryplan.ir import Filter
+from invana.backend.ontology.queryplan.validator import OPS_BY_RANGE
 from invana.backend.ontology.scope.guardrails import guarded, resolve_target
 from invana.backend.policies.compiled import people_level
 from invana.backend.policies.destinations import DestinationKind, destination_kind, is_private, private_networks
@@ -72,11 +74,11 @@ class FieldLevel(BaseModel):
 
 
 class WhichRecords(BaseModel):
-    """The records of one type the policy reaches: a QueryPlan filter."""
+    """The records of one type the policy reaches: QueryPlan filters, every one holding."""
 
     graph: str
     type: str  # Model.Type
-    filter: dict[str, Any]
+    where: list[Filter] = Field(min_length=1)
 
 
 class PathAccess(BaseModel):
@@ -228,7 +230,9 @@ async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -
             ModelLevel(graph=graphs[m.graph_id], model=models[m.model_id], default_level=m.default_level) for m in pm
         ],
         fields=[FieldLevel(graph=graphs[f.graph_id], target=f.target, level=f.level) for f in pf],
-        records=[WhichRecords(graph=graphs[r.graph_id], type=r.type, filter=r.filter) for r in pr],
+        records=[
+            WhichRecords(graph=graphs[r.graph_id], type=r.type, where=[Filter(**f) for f in r.filter]) for r in pr
+        ],
         paths=[
             PathAccess(connection_id=p.connection_id, path=p.path, access=p.access)
             for p in await session.scalars(rows(PolicyPath))
@@ -313,8 +317,8 @@ def shows_more(before: PolicyIn | None, after: PolicyIn) -> bool:
         held = fields.get((f.graph, f.target), model_default)
         if _rank(f.level) > _rank(held):
             return True
-    records = {(r.graph, r.type): r.filter for r in was.records}
-    if any(records.get((r.graph, r.type)) != r.filter for r in after.records if (r.graph, r.type) in records):
+    records = {(r.graph, r.type): r.where for r in was.records}
+    if any(records.get((r.graph, r.type)) != r.where for r in after.records if (r.graph, r.type) in records):
         return True
     if set(records) - {(r.graph, r.type) for r in after.records}:
         return True
@@ -327,6 +331,42 @@ def shows_more(before: PolicyIn | None, after: PolicyIn) -> bool:
     return any(t.on and not tools.get((t.connection_id, t.tool), False) for t in after.tools)
 
 
+def node_type(models: list[tuple[Model, Content]], type_name: str) -> NodeTypeShape | None:
+    """The node type ``Model.Type`` among ``models``, or None."""
+    model, _, name = type_name.partition(".")
+    return next((t for m, c in models if m.name == model for t in c.node_types if t.name == name), None)
+
+
+def where_problem(type_name: str, shape: NodeTypeShape, where: list[Filter]) -> str | None:
+    """Why ``where`` can't filter ``shape``'s records, or None: a property it lacks, an op its range doesn't take."""
+    for f in where:
+        prop = next((p for p in shape.properties if p.name == f.property), None)
+        if prop is None:
+            return f"{type_name} has no property {f.property}."
+        if prop.range not in OPS_BY_RANGE[f.op]:
+            return f"{f.op} does not fit {type_name}.{prop.name}, a {prop.range}."
+        if f.op == "in" and not isinstance(f.value, list):
+            return f"in takes a list of values for {type_name}.{prop.name}."
+    return None
+
+
+def _check_graph(name: str, models: list[tuple[Model, Content]], data: PolicyIn) -> None:
+    """Refuse a model, field target or Which records in Graph ``name`` that its published ``models`` don't have."""
+    known = {m.name for m, _ in models}
+    for m in (m for m in data.models if m.graph == name):
+        if m.model not in known:
+            raise PolicyInvalid(f"{name} has no published model {m.model!r}.")
+    for f in (f for f in data.fields if f.graph == name):
+        if not resolve_target(f.target, models):
+            raise PolicyInvalid(f"{f.target} matches no field in {name}'s published models.")
+    for r in (r for r in data.records if r.graph == name):
+        shape = node_type(models, r.type)
+        if shape is None:
+            raise PolicyInvalid(f"{r.type} is not a node type of {name}'s published models.")
+        if (problem := where_problem(r.type, shape, r.where)) is not None:
+            raise PolicyInvalid(problem)
+
+
 async def check_tabs(session: AsyncSession, principal: Principal, data: PolicyIn) -> dict[str, Graph]:
     """Refuse what cannot be saved: an unknown Graph or model, a target that matches nothing, a store or server that
     is not the caller's, or a duplicate row."""
@@ -335,17 +375,7 @@ async def check_tabs(session: AsyncSession, principal: Principal, data: PolicyIn
         for name in {*(m.graph for m in data.models), *(f.graph for f in data.fields), *(r.graph for r in data.records)}
     }
     for name, graph in graphs.items():
-        models = await actives(session, graph)
-        known = {m.name for m, _ in models}
-        for m in (m for m in data.models if m.graph == name):
-            if m.model not in known:
-                raise PolicyInvalid(f"{name} has no published model {m.model!r}.")
-        for f in (f for f in data.fields if f.graph == name):
-            if not resolve_target(f.target, models):
-                raise PolicyInvalid(f"{f.target} matches no field in {name}'s published models.")
-        for r in (r for r in data.records if r.graph == name):
-            if len(r.type.split(".")) != 2 or r.type.split(".")[0] not in known:
-                raise PolicyInvalid(f"{r.type} is not a type of {name}'s published models.")
+        _check_graph(name, await actives(session, graph), data)
     mine = {c.id: c for c in await list_connections(session, principal.user_id)}
     for p in data.paths:
         if p.connection_id not in mine:
@@ -376,7 +406,10 @@ async def _write_tabs(session: AsyncSession, row: AccessPolicy, data: PolicyIn, 
         PolicyField(policy_id=row.id, graph_id=graphs[f.graph].id, target=f.target, level=f.level) for f in data.fields
     )
     session.add_all(
-        PolicyRecords(policy_id=row.id, graph_id=graphs[r.graph].id, type=r.type, filter=r.filter) for r in data.records
+        PolicyRecords(
+            policy_id=row.id, graph_id=graphs[r.graph].id, type=r.type, filter=[f.model_dump() for f in r.where]
+        )
+        for r in data.records
     )
     session.add_all(
         PolicyPath(policy_id=row.id, connection_id=p.connection_id, path=p.path, access=p.access) for p in data.paths

@@ -49,6 +49,7 @@ from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, N
 from invana.backend.ontology.models.diff import diff
 from invana.backend.ontology.models.hierarchy import Inherited, effective, geo_of
 from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
+from invana.backend.ontology.queryplan.ir import Filter
 from invana.backend.ontology.stitches import StitchState, list_stitches
 from invana.backend.policies.compiled import Reach
 from invana.backend.policies.errors import FieldRefused
@@ -85,6 +86,18 @@ class ToolRun:
     def knows(self, model: str, type_name: str, prop: str) -> bool:
         """Whether the LLM may know ``prop`` of ``model.type_name``, without counting it as carried."""
         return self.reach is None or self.reach.field(f"{model}.{type_name}", prop).level is not Level.HIDDEN
+
+    def within(self, model: str, type_name: str) -> list[Filter] | None:
+        """The Which records filters of the job and the cap for ``model.type_name``, every one holding; None: all."""
+        if self.reach is None:
+            return None
+        found = [
+            Filter(**f)
+            for view in (self.reach.job_view, self.reach.cap_view)
+            if view is not None
+            for f in view.records.get(f"{model}.{type_name}", [])
+        ]
+        return found or None
 
     def sees(self, model: str, type_name: str, prop: str) -> bool:
         """Whether the LLM may know ``prop`` of ``model.type_name``; what it may is counted as carried."""
@@ -316,7 +329,14 @@ async def read_type(run: ToolRun, args: dict[str, Any]) -> ToolResult:
         acting = Acting(session, run.pool, run.principal, run.settings, run.record)
         try:
             records: int | str = (
-                await list_records(acting, await _graph(session, run), model=model.name, type=found.name, limit=1)
+                await list_records(
+                    acting,
+                    await _graph(session, run),
+                    model=model.name,
+                    type=found.name,
+                    limit=1,
+                    within=run.within(model.name, found.name),
+                )
             ).total
         except InvanaError as error:
             records = f"not counted: {error.detail}"
@@ -358,7 +378,14 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
         started = time.perf_counter()
         try:
             page = await list_records(
-                acting, await _graph(session, run), model=model.name, type=found.name, where=where, q=q, limit=1
+                acting,
+                await _graph(session, run),
+                model=model.name,
+                type=found.name,
+                where=where,
+                q=q,
+                limit=1,
+                within=run.within(model.name, found.name),
             )
         except BaseException:
             if step is not None and run.gate is not None:

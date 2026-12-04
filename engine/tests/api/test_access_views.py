@@ -363,3 +363,20 @@ def test_raising_a_cap_names_who_gains_a_path_and_who_gains_nothing_and_why(
     assert rows["Pager", "lab"]["nothing"] is None
     assert (rows["Pager", "alerts"]["kind"], rows["Pager", "alerts"]["nothing"]) == ("mcp", "tool_server")
     assert rows["Idle", "lab"]["nothing"] == "job"
+
+
+def test_which_records_on_a_property_the_type_lacks_or_an_op_it_does_not_take_is_refused(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace"))
+    _airroutes(client, settings, admin, "grace")
+    model = {"graph": "airways", "model": "AirRoutes", "default_level": "readable"}
+
+    def made(where: list[dict]) -> tuple[int, str]:
+        records = [{"graph": "airways", "type": "AirRoutes.airport", "where": where}]
+        out = client.post("/api/policies", json={"name": "Some", "models": [model], "records": records}, headers=admin)
+        return out.status_code, out.json().get("code", "")
+
+    assert made([{"property": "nope", "op": "eq", "value": "x"}]) == (422, "policy.invalid")
+    assert made([{"property": "elev", "op": "contains", "value": "1"}]) == (422, "policy.invalid")
+    assert made([{"property": "code", "op": "eq", "value": "LHR"}])[0] == 201

@@ -624,7 +624,9 @@ async def policy_from(session: AsyncSession, principal: Principal, base: Policy,
         PolicyField(policy_id=base.id, graph_id=graphs[f.graph].id, target=f.target, level=f.level) for f in tabs.fields
     ]
     rows_r = [
-        PolicyRecords(policy_id=base.id, graph_id=graphs[r.graph].id, type=r.type, filter=r.filter)
+        PolicyRecords(
+            policy_id=base.id, graph_id=graphs[r.graph].id, type=r.type, filter=[f.model_dump() for f in r.where]
+        )
         for r in tabs.records
     ]
     paths: dict[uuid.UUID, list[tuple[str, FileAccess]]] = {}
