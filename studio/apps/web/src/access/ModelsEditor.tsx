@@ -44,6 +44,7 @@ import { ChoiceList, modelLabel, Suggested } from "./parts";
 import {
 	type CatalogModel,
 	type Level,
+	type Policy,
 	type PolicyIn,
 	useModelCatalog,
 } from "./queries";
@@ -78,6 +79,8 @@ interface EditorProps {
 	onChange?: (next: PolicyIn) => void;
 	/** A drafted row's target → the words it came from. */
 	why?: Record<string, string>;
+	/** The fields the Graph's people rules lower, at the most they let through (`PolicyOut.people`). */
+	people?: Policy["people"];
 }
 
 const covers = (value: PolicyIn, c: CatalogModel) =>
@@ -139,7 +142,7 @@ export function ModelChoices({ value, onChange, why }: EditorProps) {
 }
 
 /** Per covered model, its fields and their levels; targets that name no covered model below them. */
-export function ModelsEditor({ value, onChange, why }: EditorProps) {
+export function ModelsEditor({ value, onChange, why, people }: EditorProps) {
 	const loose = value.fields.filter(
 		(f) =>
 			!value.models.some(
@@ -156,6 +159,7 @@ export function ModelsEditor({ value, onChange, why }: EditorProps) {
 					value={value}
 					onChange={onChange}
 					why={why}
+					people={people}
 				/>
 			))}
 			{loose.length > 0 && (
@@ -187,6 +191,36 @@ export function ModelsEditor({ value, onChange, why }: EditorProps) {
 				</PanelBox>
 			)}
 		</div>
+	);
+}
+
+/** What the Graph's people rules hold back in one model, whatever the policy says: "people can't see …". */
+function PeopleNote({
+	graph,
+	prefix,
+	people = [],
+}: {
+	graph: string;
+	prefix: string;
+	people?: Policy["people"];
+}) {
+	const mine = people.filter(
+		(p) => p.graph === graph && p.target.startsWith(prefix),
+	);
+	const named = (level: Level) =>
+		mine
+			.filter((p) => p.level === level)
+			.map((p) => p.target.slice(prefix.length));
+	const hidden = named("hidden");
+	const masked = named("masked");
+	if (!hidden.length && !masked.length) return null;
+	return (
+		<p className="px-3 py-2 text-muted-foreground text-sm">
+			{hidden.length > 0 &&
+				`Hidden · people can't see it: ${hidden.join(", ")}`}
+			{hidden.length > 0 && masked.length > 0 && " · "}
+			{masked.length > 0 && `Masked · people see •••: ${masked.join(", ")}`}
+		</p>
 	);
 }
 
@@ -275,6 +309,7 @@ function ModelSection({
 	value,
 	onChange,
 	why,
+	people,
 }: EditorProps & { graph: string; model: string }) {
 	const info = useModel(graph, model);
 	const content = info.data?.active_version ?? null;
@@ -326,6 +361,7 @@ function ModelSection({
 			}
 			flush
 		>
+			<PeopleNote graph={graph} prefix={`${model}.`} people={people} />
 			{info.isPending ? (
 				<Loading />
 			) : info.isError ? (

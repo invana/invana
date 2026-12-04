@@ -7,6 +7,7 @@
  * | `useSeesNothing` | `GET /api/policies/sees-nothing`: agents with no job, LLM providers and MCP servers with no cap |
  * | `useOverview` | `GET /api/policies/overview`: the agents, policies and destinations (Private or Cloud, their cap) |
  * | `useLimits` · `useImpact` | `GET /api/policies/{id}/limits` · `POST /api/policies/{id}/impact` (nothing saved) |
+ * | `useHistory` · `useAgentFits` | `GET /api/policies/{id}/history`: every change · `GET /api/policies/{id}/fits`: each agent's fit, no LLM |
  * | `useSuggestion` | `POST /api/policies/suggest`: a draft from an agent's instructions; nothing saved |
  * | `useCreatePolicy` · `useSavePolicy` · `useDeletePolicy` | `POST` · `PUT` · `DELETE /api/policies` |
  * | `useAttach` · `useDetach` | `POST` · `DELETE /api/policies/{id}/attachments`, an agent's job or a connection's cap |
@@ -37,6 +38,8 @@ export type SeesNothing = components["schemas"]["SeesNothing"];
 export type Overview = components["schemas"]["Overview"];
 export type Destination = components["schemas"]["MapDestination"];
 export type Limit = components["schemas"]["Limit"];
+export type HistoryRow = components["schemas"]["HistoryRow"];
+export type AgentFit = components["schemas"]["AgentFit"];
 export type Gain = components["schemas"]["Gain"];
 export type Suggestion =
 	components["schemas"]["invana__backend__policies__suggest__Suggestion"];
@@ -50,6 +53,8 @@ export const policyKeys = {
 	seesNothing: ["policies", "sees-nothing"] as const,
 	overview: (graph = "") => ["policies", "overview", graph] as const,
 	limits: (id: string) => ["policies", "limits", id] as const,
+	history: (id: string) => ["policies", "history", id] as const,
+	fits: (id: string) => ["policies", "fits", id] as const,
 	impact: (id: string, body: PolicyIn) =>
 		["policies", "impact", id, body] as const,
 	suggest: (agent: string) => ["policies", "suggest", agent] as const,
@@ -116,6 +121,36 @@ export function useOverview(graph = "") {
 }
 
 /** Per agent this policy is the job of, at each place it sends: the cap there and what it holds back. */
+/** Every change of the policy, newest first: who, when, what, and whether it showed more. */
+export function useHistory(id: string, enabled = true) {
+	return useQuery<HistoryRow[]>({
+		queryKey: policyKeys.history(id),
+		enabled,
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET(
+				"/api/policies/{policy_id}/history",
+				{ params: { path: { policy_id: id } }, signal },
+			);
+			return data ?? fail(error);
+		},
+	});
+}
+
+/** The policy against each of the person's agents, drafted by names only: what each agent's job needs. */
+export function useAgentFits(id: string, enabled = true) {
+	return useQuery<AgentFit[]>({
+		queryKey: policyKeys.fits(id),
+		enabled,
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/policies/{policy_id}/fits", {
+				params: { path: { policy_id: id } },
+				signal,
+			});
+			return data ?? fail(error);
+		},
+	});
+}
+
 export function useLimits(id: string) {
 	return useQuery<Limit[]>({
 		queryKey: policyKeys.limits(id),
@@ -179,13 +214,22 @@ function useSettle() {
 	};
 }
 
-/** Make a policy; `draftedFor` is the agent whose instructions it was made from. */
+/** Make a policy; `draftedFor` is the agent whose instructions it was made from, and with `attach` it is made that
+ * agent's job in the same call. */
 export function useCreatePolicy(draftedFor?: string) {
 	const settle = useSettle();
 	return useMutation({
-		mutationFn: async (body: PolicyIn) => {
+		mutationFn: async ({
+			attach,
+			...body
+		}: PolicyIn & { attach?: boolean }) => {
 			const { data, error } = await api.POST("/api/policies", {
-				params: { query: { drafted_for: draftedFor || undefined } },
+				params: {
+					query: {
+						drafted_for: draftedFor || undefined,
+						attach: attach && draftedFor ? true : undefined,
+					},
+				},
 				body,
 			});
 			return data ?? fail(error);

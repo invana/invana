@@ -1,5 +1,6 @@
 /**
- * A policy: its header (what it is the job or cap of, when it changed; **Duplicate**, **Delete**, **Save**)
+ * A policy: its header (what it is the job or cap of, when it changed and by whom; **History**, **Duplicate**,
+ * **Delete**, **Save**)
  * and four tabs, named in `?tab=`. The tabs edit one draft; **Save** sends the whole policy.
  *
  * | Tab | Shows |
@@ -45,6 +46,7 @@ import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { AttachedTab } from "./AttachedTab";
 import { FilesEditor } from "./FilesEditor";
+import { HistoryDialog } from "./HistoryDialog";
 import { LadderLegend, ModelChoices, ModelsEditor } from "./ModelsEditor";
 import { ChoiceDialog, modelLabel } from "./parts";
 import { accessPaths, type PolicyTab } from "./paths";
@@ -102,6 +104,7 @@ function Loaded({ policy }: { policy: Policy }) {
 	const saved = policyIn(policy);
 	const [draft, setDraft] = useState<PolicyIn>(saved);
 	const [deleting, setDeleting] = useState(false);
+	const [history, setHistory] = useState(false);
 	const [addingModel, setAddingModel] = useState(false);
 	const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 	const edit = policy.builtin ? undefined : setDraft;
@@ -158,13 +161,16 @@ function Loaded({ policy }: { policy: Policy }) {
 							{[
 								"policy",
 								role || "attached to nothing",
-								`changed ${ago(policy.updated_at)}`,
+								`changed ${ago(policy.updated_at)}${policy.changed_by ? ` by ${policy.changed_by}` : ""}`,
 							].join(" · ")}
 						</span>
 					</>
 				}
 				actions={
 					<>
+						<Button size="sm" variant="ghost" onClick={() => setHistory(true)}>
+							History
+						</Button>
 						<Button
 							size="sm"
 							variant="ghost"
@@ -287,7 +293,7 @@ function Loaded({ policy }: { policy: Policy }) {
 							</span>
 						</div>
 					)}
-					<ModelsEditor value={draft} onChange={edit} />
+					<ModelsEditor value={draft} onChange={edit} people={policy.people} />
 				</div>
 			)}
 			{open === "files" && (
@@ -313,6 +319,9 @@ function Loaded({ policy }: { policy: Policy }) {
 				>
 					<ModelChoices value={draft} onChange={setDraft} />
 				</ChoiceDialog>
+			)}
+			{history && (
+				<HistoryDialog policy={policy} onClose={() => setHistory(false)} />
 			)}
 			{deleting && (
 				<DeletePolicy policy={policy} onClose={() => setDeleting(false)} />

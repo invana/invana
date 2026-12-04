@@ -3064,7 +3064,7 @@ export interface paths {
 		/**
 		 * Create
 		 * @description Make a policy; one that covers anything needs a fresh sign-in. ``drafted_for``: the caller's agent whose
-		 *     instructions it was made from.
+		 *     instructions it was made from; with ``attach``, it is also made that agent's job, in the same change.
 		 */
 		post: operations["create_api_policies_post"];
 		delete?: never;
@@ -3197,6 +3197,46 @@ export interface paths {
 		 * @description Delete a policy that is neither built in nor attached.
 		 */
 		delete: operations["remove_api_policies__policy_id__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/{policy_id}/history": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * History
+		 * @description Every change of one of the caller's policies, newest first: who, when, what, and whether it showed more.
+		 */
+		get: operations["history_api_policies__policy_id__history_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/{policy_id}/fits": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Fits By Agent
+		 * @description This policy against each of the caller's agents' jobs, drafted by names only, so no LLM is called.
+		 */
+		get: operations["fits_by_agent_api_policies__policy_id__fits_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -3863,6 +3903,26 @@ export interface components {
 			held: components["schemas"]["Held"] | null;
 		};
 		/**
+		 * AgentFit
+		 * @description How one policy fits one agent's job, drafted from its instructions by names only.
+		 */
+		AgentFit: {
+			/**
+			 * Agent Id
+			 * Format: uuid
+			 */
+			agent_id: string;
+			/**
+			 * Verdict
+			 * @enum {string}
+			 */
+			verdict: "fits" | "short" | "more" | "short_and_more";
+			/** Short */
+			short: string[];
+			/** Refused */
+			refused: string[];
+		};
+		/**
 		 * AgentIn
 		 * @description An agent as it is saved: its name, instructions, LLM and limits; a field left null takes the person's.
 		 */
@@ -4074,6 +4134,7 @@ export interface components {
 			connection_id?: string | null;
 			/** Name */
 			name: string;
+			destination_kind?: components["schemas"]["DestinationKind"] | null;
 			/** Private */
 			private?: boolean | null;
 		};
@@ -4831,6 +4892,8 @@ export interface components {
 			 */
 			readonly can_delete: boolean;
 		};
+		/** @enum {string} */
+		DestinationKind: "llm" | "mcp";
 		/**
 		 * DraftChangeOut
 		 * @description One edit, with who made it.
@@ -5831,6 +5894,10 @@ export interface components {
 			values: number;
 			/** Gets All */
 			gets_all: boolean;
+			/** Models */
+			models: string[];
+			/** Files */
+			files: boolean;
 		};
 		/**
 		 * HiddenOut
@@ -5895,6 +5962,27 @@ export interface components {
 			total: number;
 			/** Until */
 			until: string | null;
+		};
+		/**
+		 * HistoryRow
+		 * @description One change of a policy, from its ``policy_changed`` event.
+		 */
+		HistoryRow: {
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+			/** By */
+			by: string | null;
+			/** Change */
+			change: string;
+			/** Showed More */
+			showed_more: boolean;
+			/** Before */
+			before: unknown;
+			/** After */
+			after: unknown;
 		};
 		/**
 		 * HomeBoard
@@ -7364,6 +7452,17 @@ export interface components {
 			error: string | null;
 		};
 		/**
+		 * PeopleField
+		 * @description A field the Graph's people rules lower below Readable, and the most they let through.
+		 */
+		PeopleField: {
+			/** Graph */
+			graph: string;
+			/** Target */
+			target: string;
+			level: components["schemas"]["Level"];
+		};
+		/**
 		 * PerDay
 		 * @description Calls on one UTC day.
 		 */
@@ -7623,6 +7722,10 @@ export interface components {
 			attached: components["schemas"]["AttachmentOut"][];
 			/** Graphs */
 			graphs: string[];
+			/** People */
+			people: components["schemas"]["PeopleField"][];
+			/** Changed By */
+			changed_by: string | null;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -8550,7 +8653,7 @@ export interface components {
 			| "world";
 		/**
 		 * SeesNothing
-		 * @description One agent with no job, or one LLM provider or MCP server with no cap.
+		 * @description One agent with no job, or one LLM provider or MCP server with no cap; when it was added and its runs.
 		 */
 		SeesNothing: {
 			/**
@@ -8567,6 +8670,13 @@ export interface components {
 			name: string;
 			/** Private */
 			private?: boolean | null;
+			/**
+			 * Added At
+			 * Format: date-time
+			 */
+			added_at: string;
+			/** Runs */
+			runs: number;
 		};
 		/**
 		 * SendsTo
@@ -10676,6 +10786,11 @@ export interface components {
 			source: "llm" | "names";
 			/** To Switch On */
 			to_switch_on?: string[];
+			/**
+			 * Lines
+			 * @default 0
+			 */
+			lines: number;
 		};
 	};
 	responses: never;
@@ -16748,6 +16863,7 @@ export interface operations {
 		parameters: {
 			query?: {
 				drafted_for?: string | null;
+				attach?: boolean;
 			};
 			header?: never;
 			path?: never;
@@ -17012,6 +17128,68 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	history_api_policies__policy_id__history_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HistoryRow"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fits_by_agent_api_policies__policy_id__fits_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AgentFit"][];
+				};
 			};
 			/** @description Validation Error */
 			422: {

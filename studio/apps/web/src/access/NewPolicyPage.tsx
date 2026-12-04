@@ -42,7 +42,7 @@ import {
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { TriangleAlert } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { type Agent, type ProblemError, useAgents } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
@@ -56,7 +56,6 @@ import { accessPaths } from "./paths";
 import {
 	type PolicyIn,
 	type Suggestion,
-	useAttach,
 	useCreatePolicy,
 	useSuggestion,
 } from "./queries";
@@ -129,27 +128,28 @@ function Wizard({
 	const [attachIt, setAttachIt] = useState(!!agent);
 	const why = suggestion?.why;
 	const create = useCreatePolicy(suggestion ? agent?.id : undefined);
-	const attach = useAttach();
 	const fresh = useFreshSignIn();
-	// Made once: a fresh sign-in asked for by the attach repeats the act, never the create.
-	const made = useRef<string | null>(null);
-	const failed = [create.error, attach.error].find(
-		(e) => e && (e as ProblemError).code !== "auth.reauth_required",
-	);
+	const failed =
+		create.error &&
+		(create.error as ProblemError).code !== "auth.reauth_required"
+			? create.error
+			: undefined;
 	const name = draft.name.trim();
 	const last = step === STEPS.length - 1;
 
 	const finish = () =>
 		fresh
-			.run(async () => {
-				made.current ??= (await create.mutateAsync({ ...draft, name })).id;
-				if (attachIt && agent)
-					await attach.mutateAsync({
-						policy: made.current,
-						to: { agent_id: agent.id },
-					});
-				return made.current;
-			})
+			// One call makes it and, when asked, attaches it as the agent's job: both happen, or neither.
+			.run(
+				async () =>
+					(
+						await create.mutateAsync({
+							...draft,
+							name,
+							attach: attachIt && !!agent,
+						})
+					).id,
+			)
 			.then((id) => id && navigate(accessPaths.policy(id)))
 			.catch(() => undefined);
 
@@ -196,7 +196,8 @@ function Wizard({
 					{suggestion && agent && (
 						<Alert>
 							<AlertDescription>
-								Suggested from {agent.name}'s instructions
+								Suggested from {agent.name}'s {suggestion.lines}{" "}
+								{suggestion.lines === 1 ? "line" : "lines"}
 								{suggestion.source === "names"
 									? " by matching the names they spell out"
 									: " by your drafting LLM"}
@@ -266,10 +267,7 @@ function Wizard({
 					</Button>
 				)}
 				{last ? (
-					<Button
-						disabled={!name || create.isPending || attach.isPending}
-						onClick={finish}
-					>
+					<Button disabled={!name || create.isPending} onClick={finish}>
 						{attachIt && agent ? "Create and attach" : "Create"}
 					</Button>
 				) : (

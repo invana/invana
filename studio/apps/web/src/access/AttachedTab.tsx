@@ -7,7 +7,8 @@
  * | As a job | `PolicyOut.attached` (`kind: job`), each agent's destinations from the limits |
  * | As a cap | `PolicyOut.attached` (`kind: cap`), Private or Cloud from the overview |
  * | What limits it | `GET /api/policies/{id}/limits` |
- * | Attach | agents and destinations, those that see nothing first; attaching replaces the one it had |
+ * | Attach | agents and destinations, those that see nothing first, each agent with what its job needs that this
+ * policy leaves out (the engine's `/fits`, by names only); attaching replaces the one it had |
  *
  * Attaching a job, or a cap on a Cloud destination, needs a fresh sign-in; detaching needs none.
  */
@@ -42,16 +43,20 @@ import {
 	type Limit,
 	type Policy,
 	type Target,
+	useAgentFits,
 	useAttach,
 	useDetach,
 	useLimits,
 	useOverview,
 } from "./queries";
 
-/** What a cap holds back from an agent, in the engine's words. */
+/** What a cap holds back from an agent: "file content · Billing" when it holds back whole files or models, else
+ * the fields and paths it lowers. */
 function heldBack(l: Limit): string {
 	const h = l.held;
 	if (h.gets_all) return "nothing";
+	const whole = [...(h.files ? ["file content"] : []), ...h.models];
+	if (whole.length) return whole.join(" · ");
 	const fields = h.more_fields
 		? [...h.fields, `${h.more_fields} more fields`]
 		: h.fields;
@@ -244,6 +249,7 @@ function AttachDialog({
 }) {
 	const agents = useAgents();
 	const overview = useOverview();
+	const fits = useAgentFits(policy.id);
 	const attach = useAttach();
 	const detach = useDetach();
 	const fresh = useFreshSignIn();
@@ -270,6 +276,15 @@ function AttachDialog({
 	const capOf = (id: string) =>
 		policy.attached.some((a) => a.kind === "cap" && a.connection_id === id);
 	const busy = attach.isPending || detach.isPending;
+	/** What the agent's job needs that this policy leaves out: "its job needs post_message". */
+	const needs = (id: string) => {
+		const fit = fits.data?.find((f) => f.agent_id === id);
+		const wanted = [
+			...(fit?.refused ?? []).map((r) => r.slice(r.indexOf("/") + 1)),
+			...(fit?.short ?? []).map((f) => f.slice(f.lastIndexOf(".") + 1)),
+		];
+		return wanted.length ? ` · its job needs ${wanted.join(", ")}` : "";
+	};
 
 	return (
 		<ChoiceDialog
@@ -290,11 +305,13 @@ function AttachDialog({
 							choices={blindFirst(agents.data, (a) => !a.job).map((a) => ({
 								id: a.id,
 								label: a.name,
-								hint: a.job
-									? jobOf(a.id)
-										? "agent · its job"
-										: `agent · its job is ${a.job.name}`
-									: "agent · sees nothing",
+								hint: `${
+									a.job
+										? jobOf(a.id)
+											? "agent · its job"
+											: `agent · its job is ${a.job.name}`
+										: "agent · sees nothing"
+								}${needs(a.id)}`,
 								checked: jobOf(a.id),
 							}))}
 							onToggle={

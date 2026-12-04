@@ -11326,7 +11326,7 @@
 			"post": {
 				"tags": ["policies"],
 				"summary": "Create",
-				"description": "Make a policy; one that covers anything needs a fresh sign-in. ``drafted_for``: the caller's agent whose\ninstructions it was made from.",
+				"description": "Make a policy; one that covers anything needs a fresh sign-in. ``drafted_for``: the caller's agent whose\ninstructions it was made from; with ``attach``, it is also made that agent's job, in the same change.",
 				"operationId": "create_api_policies_post",
 				"security": [
 					{
@@ -11349,6 +11349,16 @@
 								}
 							],
 							"title": "Drafted For"
+						}
+					},
+					{
+						"name": "attach",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean",
+							"default": false,
+							"title": "Attach"
 						}
 					}
 				],
@@ -11761,6 +11771,108 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/policies/{policy_id}/history": {
+			"get": {
+				"tags": ["policies"],
+				"summary": "History",
+				"description": "Every change of one of the caller's policies, newest first: who, when, what, and whether it showed more.",
+				"operationId": "history_api_policies__policy_id__history_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "policy_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Policy Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/HistoryRow"
+									},
+									"title": "Response History Api Policies  Policy Id  History Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/policies/{policy_id}/fits": {
+			"get": {
+				"tags": ["policies"],
+				"summary": "Fits By Agent",
+				"description": "This policy against each of the caller's agents' jobs, drafted by names only, so no LLM is called.",
+				"operationId": "fits_by_agent_api_policies__policy_id__fits_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "policy_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Policy Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AgentFit"
+									},
+									"title": "Response Fits By Agent Api Policies  Policy Id  Fits Get"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -13775,6 +13887,38 @@
 				"title": "AgentDestination",
 				"description": "One place an agent sends: Private or Cloud, its cap, since when it sends there and what the agent gets."
 			},
+			"AgentFit": {
+				"properties": {
+					"agent_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Agent Id"
+					},
+					"verdict": {
+						"type": "string",
+						"enum": ["fits", "short", "more", "short_and_more"],
+						"title": "Verdict"
+					},
+					"short": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Short"
+					},
+					"refused": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Refused"
+					}
+				},
+				"type": "object",
+				"required": ["agent_id", "verdict", "short", "refused"],
+				"title": "AgentFit",
+				"description": "How one policy fits one agent's job, drafted from its instructions by names only."
+			},
 			"AgentIn": {
 				"properties": {
 					"name": {
@@ -14369,6 +14513,16 @@
 					"name": {
 						"type": "string",
 						"title": "Name"
+					},
+					"destination_kind": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/DestinationKind"
+							},
+							{
+								"type": "null"
+							}
+						]
 					},
 					"private": {
 						"anyOf": [
@@ -16091,6 +16245,10 @@
 				"required": ["can_delete"],
 				"title": "DeleteImpact",
 				"description": "What deleting a thing would take and what stops it; a delete is never undone."
+			},
+			"DestinationKind": {
+				"type": "string",
+				"enum": ["llm", "mcp"]
 			},
 			"DraftChangeOut": {
 				"properties": {
@@ -18316,10 +18474,29 @@
 					"gets_all": {
 						"type": "boolean",
 						"title": "Gets All"
+					},
+					"models": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Models"
+					},
+					"files": {
+						"type": "boolean",
+						"title": "Files"
 					}
 				},
 				"type": "object",
-				"required": ["fields", "more_fields", "paths", "values", "gets_all"],
+				"required": [
+					"fields",
+					"more_fields",
+					"paths",
+					"values",
+					"gets_all",
+					"models",
+					"files"
+				],
 				"title": "Held",
 				"description": "What a destination's cap holds back from what an agent's job gives: fields lowered, paths closed."
 			},
@@ -18450,6 +18627,44 @@
 				"required": ["events", "total", "until"],
 				"title": "HistoryOut",
 				"description": "One page of the Graph's history, newest first; pass ``until`` back to keep later pages where they were."
+			},
+			"HistoryRow": {
+				"properties": {
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					},
+					"by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By"
+					},
+					"change": {
+						"type": "string",
+						"title": "Change"
+					},
+					"showed_more": {
+						"type": "boolean",
+						"title": "Showed More"
+					},
+					"before": {
+						"title": "Before"
+					},
+					"after": {
+						"title": "After"
+					}
+				},
+				"type": "object",
+				"required": ["at", "by", "change", "showed_more", "before", "after"],
+				"title": "HistoryRow",
+				"description": "One change of a policy, from its ``policy_changed`` event."
 			},
 			"HomeBoard": {
 				"properties": {
@@ -21747,6 +21962,25 @@
 				"title": "PendingOut",
 				"description": "Where a sign-in stands while the form waits."
 			},
+			"PeopleField": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "level"],
+				"title": "PeopleField",
+				"description": "A field the Graph's people rules lower below Readable, and the most they let through."
+			},
 			"PerDay": {
 				"properties": {
 					"day": {
@@ -22348,6 +22582,24 @@
 						"type": "array",
 						"title": "Graphs"
 					},
+					"people": {
+						"items": {
+							"$ref": "#/components/schemas/PeopleField"
+						},
+						"type": "array",
+						"title": "People"
+					},
+					"changed_by": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Changed By"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -22362,6 +22614,8 @@
 					"version",
 					"attached",
 					"graphs",
+					"people",
+					"changed_by",
 					"updated_at"
 				],
 				"title": "PolicyOut",
@@ -24313,12 +24567,21 @@
 							}
 						],
 						"title": "Private"
+					},
+					"added_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Added At"
+					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
 					}
 				},
 				"type": "object",
-				"required": ["kind", "id", "name"],
+				"required": ["kind", "id", "name", "added_at", "runs"],
 				"title": "SeesNothing",
-				"description": "One agent with no job, or one LLM provider or MCP server with no cap."
+				"description": "One agent with no job, or one LLM provider or MCP server with no cap; when it was added and its runs."
 			},
 			"SendsTo": {
 				"properties": {
@@ -29312,6 +29575,11 @@
 						},
 						"type": "array",
 						"title": "To Switch On"
+					},
+					"lines": {
+						"type": "integer",
+						"title": "Lines",
+						"default": 0
 					}
 				},
 				"type": "object",

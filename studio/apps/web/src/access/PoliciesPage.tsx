@@ -1,6 +1,7 @@
 /**
  * Access › Policies: the person's policies in every Graph, the starter first, filtered by Graph and by
- * what each is used as; what sees nothing above them, each with its way out.
+ * what each is used as; what sees nothing above them, each with when it was added or the runs sent to it, and
+ * its way out. An attached destination says whether it is an LLM provider or an MCP server (`destination_kind`).
  *
  * | Part | Shows |
  * |---|---|
@@ -31,6 +32,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { agentPaths } from "@/agents/paths";
+import { ago } from "@/app/ago";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
@@ -68,9 +70,6 @@ export function PoliciesPage() {
 		else next.delete(key);
 		setParams(next, { replace: true });
 	};
-	const kindOf = (id: string | null | undefined) =>
-		overview.data?.destinations.find((d) => d.id === id)?.kind;
-
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
 			<PageTitle
@@ -151,7 +150,14 @@ export function PoliciesPage() {
 									<TableCell>
 										<Badge variant="soft" size="sm" tone="warning">
 											Sees nothing
-										</Badge>
+										</Badge>{" "}
+										<span className="text-muted-foreground text-sm">
+											{s.kind === "agent"
+												? `added ${ago(s.added_at)}`
+												: s.runs === 0
+													? "no agent runs on it yet"
+													: `${count(s.runs, "run")} sent to it`}
+										</span>
 									</TableCell>
 									<TableCell className="text-right">
 										{s.kind === "agent" ? (
@@ -206,7 +212,7 @@ export function PoliciesPage() {
 						</TableHeader>
 						<TableBody>
 							{policies.data.map((p) => (
-								<PolicyRow key={p.id} policy={p} kindOf={kindOf} />
+								<PolicyRow key={p.id} policy={p} />
 							))}
 						</TableBody>
 					</Table>
@@ -225,13 +231,7 @@ export function PoliciesPage() {
 	);
 }
 
-function PolicyRow({
-	policy: p,
-	kindOf,
-}: {
-	policy: Policy;
-	kindOf: (id: string | null | undefined) => string | undefined;
-}) {
+function PolicyRow({ policy: p }: { policy: Policy }) {
 	const used = [...new Set(p.attached.map((a) => a.kind))];
 	const stores = new Set(p.paths.map((x) => x.connection_id)).size;
 	const on = p.tools.filter((t) => t.on).length;
@@ -284,7 +284,7 @@ function PolicyRow({
 							<DestinationChip
 								key={a.connection_id}
 								name={a.name}
-								kind={kindOf(a.connection_id)}
+								kind={a.destination_kind ?? undefined}
 								isPrivate={a.private}
 							/>
 						),
