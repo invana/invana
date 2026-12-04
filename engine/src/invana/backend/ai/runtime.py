@@ -10,7 +10,8 @@ person's, no turn is running, the LLM is still usable) and saves the turn as
 
 The loop converses with the session's LLM through the guard (so each call is checked
 and recorded with its tokens), runs the tools it asks for as the person, and stops
-at the person's ``max_steps`` calls with a last converse that takes no tools. Between
+at the person's ``max_steps`` tool calls (a call past them is answered "not run") with a last converse that takes no
+tools and is told to answer with what it has. Between
 steps it reads the turn's state, so ``stop_run`` from any engine process ends it; what
 was read is kept. No database session stays open across an LLM call.
 """
@@ -453,6 +454,44 @@ async def _settle(ctx: Context, begun: Begun, state: TurnState, **values: Any) -
         await session.execute(update(Session).where(Session.id == begun.session_id).values(updated_at=func.now()))
 
 
+async def _tool_step(
+    ctx: Context,
+    begun: Begun,
+    call: ToolCall,
+    answer: Conversed,
+    round_: int,
+    started: float,
+    n: int,
+    blocks: list[dict[str, Any]],
+) -> tuple[dict[str, Any], str]:
+    """Run the ``n``-th tool call of the turn: its step as the turn keeps it, and the text the LLM is answered with.
+    A refusal or a failure is the answer, so the run carries on; the call's blocks join ``blocks``."""
+    began = time.perf_counter()
+    result: ToolResult | None = None
+    offer = begun.mcp.get(call.name) or begun.files.get(call.name)
+    try:
+        result = await _in(begun, n, _call(ctx, begun, call, offer))
+        outcome, text = "ok", result.text
+        blocks.extend(result.blocks)
+    except InvanaError as error:
+        outcome, text = error.code, f"{error.code}: {error.detail}"
+    since = begun.offset_ms + (began - started) * 1000
+    return _step(call, answer, outcome, text, began, since, round_, result, begun.database, offer), text
+
+
+NOT_RUN = "not run: this turn has used all its tool calls."
+
+
+def _out_of(limit: TurnLimit) -> Message:
+    """What the last converse is told once the turn is at its limit: answer now, with what it has."""
+    spent = "used all its tool calls" if limit is TurnLimit.STEPS else "spent its tokens"
+    return Message(
+        role="user",
+        text=f"This turn has {spent}, so no more tools can be called. Answer now with what you have, and say "
+        "plainly what you could not finish.",
+    )
+
+
 async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0915 - one loop, one place for its state
     """The turn's loop, as events; the turn is saved as answered, stopped or failed when it ends."""
     started = time.perf_counter()
@@ -500,28 +539,23 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
                 limit, limit_at = TurnLimit.TOKENS, begun.max_run_tokens
                 break
             messages.append(Message(role="assistant", text=answer.text, tool_calls=answer.tool_calls))
-            for call in answer.tool_calls:
-                began = time.perf_counter()
-                result: ToolResult | None = None
-                offer = begun.mcp.get(call.name) or begun.files.get(call.name)
-                try:
-                    result = await _in(begun, len(calls) + 1, _call(ctx, begun, call, offer))
-                    outcome, text = "ok", result.text
-                    blocks.extend(result.blocks)
-                except InvanaError as error:
-                    outcome, text = error.code, f"{error.code}: {error.detail}"
-                since = begun.offset_ms + (began - started) * 1000
-                entry = _step(call, answer, outcome, text, began, since, round_, result, begun.database, offer)
+            room = max_steps - len(calls)
+            for call in answer.tool_calls[:room]:
+                entry, text = await _tool_step(ctx, begun, call, answer, round_, started, len(calls) + 1, blocks)
                 calls.append(entry)
                 await _progress(ctx, begun, calls, rounds)
                 yield Event(event="step", data=entry)
                 messages.append(Message(role="tool", tool_call_id=call.id, text=text))
+            # past the limit: not run, but every call the LLM asked for needs its answer
+            messages += [Message(role="tool", tool_call_id=c.id, text=NOT_RUN) for c in answer.tool_calls[room:]]
             answer = None
+            if len(calls) >= max_steps:
+                break
         if state is not TurnState.STOPPED:
             if answer is None:  # the steps ran out on tool calls: answer with what was read
                 limit, limit_at = (limit, limit_at) if limit else (TurnLimit.STEPS, max_steps)
                 thinking = time.perf_counter()
-                answer = await _llm_step(begun, messages, [], max_tokens)
+                answer = await _llm_step(begun, [*messages, _out_of(limit)], [], max_tokens)
                 rounds.append(_thought(begun, started, thinking, len(rounds), answer))
                 tokens_in, tokens_out = tokens_in + answer.tokens_in, tokens_out + answer.tokens_out
             text, flagged = begun.gate.stand_ins.swap_back(answer.text)  # after the full answer, never mid-stream
