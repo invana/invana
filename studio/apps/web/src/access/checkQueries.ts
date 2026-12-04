@@ -4,7 +4,8 @@
  * | Hook | Reads or writes |
  * |---|---|
  * | `useDestinations` | `GET /api/connections`: the LLM providers and MCP servers an agent may send to |
- * | `useImpact` | `POST /api/policies/{id}/impact`: who would gain what were the cap changed; nothing is saved |
+ * | `useMove` | `GET /api/policies/move`: what sending an agent to another LLM would change; nothing is saved |
+ * | `useImpact` | `POST /api/policies/{id}/impact`: who would gain what were the cap changed, and who gains nothing and why |
  * | `useSaveCap` | `PUT /api/policies/{id}`: the raised cap; it shows more, so it needs a fresh sign-in |
  *
  * Every figure is the engine's; the page only formats it.
@@ -18,6 +19,22 @@ import { api } from "@/app/session";
 export type PolicyIn = components["schemas"]["PolicyIn"];
 export type Gain = components["schemas"]["Gain"];
 export type Destination = components["schemas"]["ConnectionOut"];
+export type Move = components["schemas"]["MoveOut"];
+
+/** Where `agent` sends now and after a move to the LLM `llm` of `to`, and each field and path that changes. */
+export function useMove(agent: string, to: string, llm: string | null) {
+	return useQuery<Move>({
+		queryKey: ["policies", "move", agent, to, llm],
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/policies/move", {
+				params: { query: { agent, to, llm: llm ?? undefined } },
+				signal,
+			});
+			if (!data) throw new ProblemError(error);
+			return data;
+		},
+	});
+}
 
 /** The connections a step may be sent to: LLM providers, then MCP servers. */
 export function useDestinations() {

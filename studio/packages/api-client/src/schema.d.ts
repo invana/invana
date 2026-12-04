@@ -3174,6 +3174,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/policies/move": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Move Agent
+		 * @description What sending the caller's agent to the LLM ``llm`` of the provider ``to`` would change; nothing is saved.
+		 */
+		get: operations["move_agent_api_policies_move_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/policies/{policy_id}": {
 		parameters: {
 			query?: never;
@@ -3273,7 +3293,8 @@ export interface paths {
 		put?: never;
 		/**
 		 * Who Gains
-		 * @description Who would get more, and of what, were the policy's tabs these; nothing is saved.
+		 * @description Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is
+		 *     saved.
 		 */
 		post: operations["who_gains_api_policies__policy_id__impact_post"];
 		delete?: never;
@@ -5380,6 +5401,8 @@ export interface components {
 		 * @description One field: the job's level, the cap's, what the agent gets, who limited it, and its use in 30 days.
 		 */
 		FieldCheck: {
+			/** Graph */
+			graph: string;
 			/** Target */
 			target: string;
 			job: components["schemas"]["Level"];
@@ -5434,6 +5457,18 @@ export interface components {
 			/** Target */
 			target: string;
 			level: components["schemas"]["Level"];
+		};
+		/**
+		 * FieldMove
+		 * @description A field whose level changes with the move.
+		 */
+		FieldMove: {
+			/** Graph */
+			graph: string;
+			/** Target */
+			target: string;
+			now: components["schemas"]["Level"];
+			after: components["schemas"]["Level"];
 		};
 		/**
 		 * FieldOut
@@ -5596,7 +5631,8 @@ export interface components {
 		};
 		/**
 		 * Gain
-		 * @description What one agent would get more of at one destination, were the policy changed.
+		 * @description What one agent would get more of at one destination, were the policy changed; nothing says why it gains
+		 *     none.
 		 */
 		Gain: {
 			/**
@@ -5613,6 +5649,7 @@ export interface components {
 			destination_id: string;
 			/** Destination */
 			destination: string;
+			kind: components["schemas"]["invana__backend__policies__overview__Kind"];
 			/** Private */
 			private: boolean;
 			/** Fields */
@@ -5620,9 +5657,11 @@ export interface components {
 			/** More Fields */
 			more_fields: number;
 			/** Paths */
-			paths: string[];
+			paths: components["schemas"]["PathGain"][];
 			/** Tools */
 			tools: string[];
+			/** Nothing */
+			nothing: ("job" | "tool_server") | null;
 		};
 		/**
 		 * GenerateIn
@@ -7090,6 +7129,20 @@ export interface components {
 			stitches: components["schemas"]["StitchUsage"][];
 		};
 		/**
+		 * MoveOut
+		 * @description What sending an agent to another LLM changes: where it sends, and each field and path that changes.
+		 */
+		MoveOut: {
+			now: components["schemas"]["Place"] | null;
+			after: components["schemas"]["Place"];
+			/** Fields */
+			fields: components["schemas"]["FieldMove"][];
+			/** Paths */
+			paths: components["schemas"]["PathMove"][];
+			/** Fresh */
+			fresh: boolean;
+		};
+		/**
 		 * NewApiKeyOut
 		 * @description A just-created API key; ``key`` is shown this once.
 		 */
@@ -7473,6 +7526,40 @@ export interface components {
 			limited_by: components["schemas"]["Side"] | null;
 		};
 		/**
+		 * PathGain
+		 * @description A path an agent would newly read, the job's glob that gives it, and the store's files it matches.
+		 */
+		PathGain: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Path */
+			path: string;
+			/** Job Path */
+			job_path: string;
+			/** Files */
+			files: number | null;
+			/** More Files */
+			more_files: boolean;
+		};
+		/**
+		 * PathMove
+		 * @description A path whose access changes with the move.
+		 */
+		PathMove: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Path */
+			path: string;
+			now: components["schemas"]["FileAccess"];
+			after: components["schemas"]["FileAccess"];
+		};
+		/**
 		 * PendingOut
 		 * @description Where a sign-in stands while the form waits.
 		 */
@@ -7522,6 +7609,25 @@ export interface components {
 			item: string;
 			/** Pinned */
 			pinned: boolean;
+		};
+		/**
+		 * Place
+		 * @description Where an agent sends: the LLM provider, Private or Cloud, the LLM and the provider's cap.
+		 */
+		Place: {
+			/**
+			 * Destination Id
+			 * Format: uuid
+			 */
+			destination_id: string;
+			/** Destination */
+			destination: string;
+			/** Private */
+			private: boolean;
+			/** Llm */
+			llm: string | null;
+			/** Cap */
+			cap: string | null;
 		};
 		/**
 		 * PlaceIn
@@ -17077,6 +17183,39 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["CheckOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	move_agent_api_policies_move_get: {
+		parameters: {
+			query: {
+				agent: string;
+				to: string;
+				llm?: string | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["MoveOut"];
 				};
 			};
 			/** @description Validation Error */

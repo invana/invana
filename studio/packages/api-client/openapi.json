@@ -11645,6 +11645,79 @@
 				}
 			}
 		},
+		"/api/policies/move": {
+			"get": {
+				"tags": ["policies"],
+				"summary": "Move Agent",
+				"description": "What sending the caller's agent to the LLM ``llm`` of the provider ``to`` would change; nothing is saved.",
+				"operationId": "move_agent_api_policies_move_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "agent",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Agent"
+						}
+					},
+					{
+						"name": "to",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "To"
+						}
+					},
+					{
+						"name": "llm",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Llm"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MoveOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/policies/{policy_id}": {
 			"get": {
 				"tags": ["policies"],
@@ -11942,7 +12015,7 @@
 			"post": {
 				"tags": ["policies"],
 				"summary": "Who Gains",
-				"description": "Who would get more, and of what, were the policy's tabs these; nothing is saved.",
+				"description": "Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is\nsaved.",
 				"operationId": "who_gains_api_policies__policy_id__impact_post",
 				"security": [
 					{
@@ -17635,6 +17708,10 @@
 			},
 			"FieldCheck": {
 				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
 					"target": {
 						"type": "string",
 						"title": "Target"
@@ -17664,7 +17741,15 @@
 					}
 				},
 				"type": "object",
-				"required": ["target", "job", "cap", "gets", "limited_by", "used"],
+				"required": [
+					"graph",
+					"target",
+					"job",
+					"cap",
+					"gets",
+					"limited_by",
+					"used"
+				],
 				"title": "FieldCheck",
 				"description": "One field: the job's level, the cap's, what the agent gets, who limited it, and its use in 30 days."
 			},
@@ -17749,6 +17834,28 @@
 				"required": ["graph", "target", "level"],
 				"title": "FieldLevel",
 				"description": "A field whose level differs from its model's: ``Model.Type.field``, ``Model.Type``, ``*.field`` or ``tag:x``."
+			},
+			"FieldMove": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"now": {
+						"$ref": "#/components/schemas/Level"
+					},
+					"after": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "now", "after"],
+				"title": "FieldMove",
+				"description": "A field whose level changes with the move."
 			},
 			"FieldOut": {
 				"properties": {
@@ -18066,6 +18173,9 @@
 						"type": "string",
 						"title": "Destination"
 					},
+					"kind": {
+						"$ref": "#/components/schemas/invana__backend__policies__overview__Kind"
+					},
 					"private": {
 						"type": "boolean",
 						"title": "Private"
@@ -18083,7 +18193,7 @@
 					},
 					"paths": {
 						"items": {
-							"type": "string"
+							"$ref": "#/components/schemas/PathGain"
 						},
 						"type": "array",
 						"title": "Paths"
@@ -18094,6 +18204,18 @@
 						},
 						"type": "array",
 						"title": "Tools"
+					},
+					"nothing": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["job", "tool_server"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Nothing"
 					}
 				},
 				"type": "object",
@@ -18102,14 +18224,16 @@
 					"agent",
 					"destination_id",
 					"destination",
+					"kind",
 					"private",
 					"fields",
 					"more_fields",
 					"paths",
-					"tools"
+					"tools",
+					"nothing"
 				],
 				"title": "Gain",
-				"description": "What one agent would get more of at one destination, were the policy changed."
+				"description": "What one agent would get more of at one destination, were the policy changed; nothing says why it gains\nnone."
 			},
 			"GenerateIn": {
 				"properties": {
@@ -21286,6 +21410,45 @@
 				"title": "ModelUsage",
 				"description": "A model's Usage over the last ``days``."
 			},
+			"MoveOut": {
+				"properties": {
+					"now": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Place"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"after": {
+						"$ref": "#/components/schemas/Place"
+					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/FieldMove"
+						},
+						"type": "array",
+						"title": "Fields"
+					},
+					"paths": {
+						"items": {
+							"$ref": "#/components/schemas/PathMove"
+						},
+						"type": "array",
+						"title": "Paths"
+					},
+					"fresh": {
+						"type": "boolean",
+						"title": "Fresh"
+					}
+				},
+				"type": "object",
+				"required": ["now", "after", "fields", "paths", "fresh"],
+				"title": "MoveOut",
+				"description": "What sending an agent to another LLM changes: where it sends, and each field and path that changes."
+			},
 			"NewApiKeyOut": {
 				"properties": {
 					"id": {
@@ -22165,6 +22328,71 @@
 				"title": "PathCheck",
 				"description": "One path the job or the cap names."
 			},
+			"PathGain": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"path": {
+						"type": "string",
+						"title": "Path"
+					},
+					"job_path": {
+						"type": "string",
+						"title": "Job Path"
+					},
+					"files": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Files"
+					},
+					"more_files": {
+						"type": "boolean",
+						"title": "More Files"
+					}
+				},
+				"type": "object",
+				"required": [
+					"connection_id",
+					"path",
+					"job_path",
+					"files",
+					"more_files"
+				],
+				"title": "PathGain",
+				"description": "A path an agent would newly read, the job's glob that gives it, and the store's files it matches."
+			},
+			"PathMove": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"path": {
+						"type": "string",
+						"title": "Path"
+					},
+					"now": {
+						"$ref": "#/components/schemas/FileAccess"
+					},
+					"after": {
+						"$ref": "#/components/schemas/FileAccess"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "path", "now", "after"],
+				"title": "PathMove",
+				"description": "A path whose access changes with the move."
+			},
 			"PendingOut": {
 				"properties": {
 					"status": {
@@ -22255,6 +22483,49 @@
 				"required": ["graph", "item", "pinned"],
 				"title": "PinIn",
 				"description": "A recent item to pin or unpin."
+			},
+			"Place": {
+				"properties": {
+					"destination_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Destination Id"
+					},
+					"destination": {
+						"type": "string",
+						"title": "Destination"
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private"
+					},
+					"llm": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Llm"
+					},
+					"cap": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Cap"
+					}
+				},
+				"type": "object",
+				"required": ["destination_id", "destination", "private", "llm", "cap"],
+				"title": "Place",
+				"description": "Where an agent sends: the LLM provider, Private or Cloud, the LLM and the provider's cap."
 			},
 			"PlaceIn": {
 				"properties": {

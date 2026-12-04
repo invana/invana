@@ -1,7 +1,8 @@
 /**
  * An agent › LLM and limits (AGP-5): each LLM with what its cap would let this agent get there, before
  * saving; the fallback (none by default, so the run fails when its LLM is down); and the limits. A limit
- * left blank is the person's own, and says what is in effect (`in_effect`).
+ * left blank is the person's own, and says what is in effect (`in_effect`). Saving a move to a Cloud LLM
+ * (or a Cloud fallback) for an agent with a job asks for a fresh sign-in first.
  *
  * | Limit | Range | Column |
  * |---|---|---|
@@ -24,6 +25,7 @@ import {
 import { Button, PanelBox } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
+import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
 import { choiceKey, LlmTable, llmLabel } from "./parts";
 import { type Agent, agentIn, useLlmChoices, useSaveAgent } from "./queries";
@@ -57,6 +59,7 @@ const keyOf = (
 export function LlmTab({ agent }: { agent: Agent }) {
 	const llms = useLlmChoices(agent.id);
 	const save = useSaveAgent(agent.id);
+	const fresh = useFreshSignIn();
 	const saved = {
 		llm: keyOf(agent.connection_id, agent.llm),
 		fallback: keyOf(agent.fallback_connection_id, agent.fallback_llm) || NONE,
@@ -88,17 +91,17 @@ export function LlmTab({ agent }: { agent: Agent }) {
 		const fallback = draft.fallback === NONE ? undefined : find(draft.fallback);
 		const limit = (k: LimitKey) =>
 			draft.limits[k] === "" ? null : Number(draft.limits[k]);
-		save.mutate(
-			agentIn(agent, {
-				connection_id: llm?.connection_id ?? null,
-				llm: llm?.llm ?? null,
-				fallback_connection_id: fallback?.connection_id ?? null,
-				fallback_llm: fallback?.llm ?? null,
-				max_steps: limit("max_steps"),
-				max_tokens: limit("max_tokens"),
-				max_run_tokens: limit("max_run_tokens"),
-			}),
-		);
+		const body = agentIn(agent, {
+			connection_id: llm?.connection_id ?? null,
+			llm: llm?.llm ?? null,
+			fallback_connection_id: fallback?.connection_id ?? null,
+			fallback_llm: fallback?.llm ?? null,
+			max_steps: limit("max_steps"),
+			max_tokens: limit("max_tokens"),
+			max_run_tokens: limit("max_run_tokens"),
+		});
+		// A failed save shows as save.error; a Cloud move asks for a fresh sign-in first.
+		void fresh.run(() => save.mutateAsync(body)).catch(() => undefined);
 	};
 
 	return (
@@ -198,6 +201,7 @@ export function LlmTab({ agent }: { agent: Agent }) {
 					Cancel
 				</Button>
 			</div>
+			{fresh.dialog}
 		</div>
 	);
 }

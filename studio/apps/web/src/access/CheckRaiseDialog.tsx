@@ -2,10 +2,10 @@
  * Raise a cap (AC-7b), in a modal. A cap is shared by every agent that sends where it is attached, so who
  * gains what comes before the save. The change raises each field, path and tool the cap held back here to
  * what the agent's job gives (a cap limits reading only, so a path goes to Read at most); the engine says
- * who would gain what (`POST /api/policies/{id}/impact`), and **Raise** saves it (`PUT /api/policies/{id}`)
- * after a fresh sign-in.
+ * who would gain what, with the files a path opens, and who gains nothing and why
+ * (`POST /api/policies/{id}/impact`); **Raise** saves it (`PUT /api/policies/{id}`) after a fresh sign-in.
  *
- *     <CheckRaiseDialog cap={policy} check={check} graph={graph} agent={id} alt={choice} onClose={…} />
+ *     <CheckRaiseDialog cap={policy} check={check} agent={id} alt={choice} onClose={…} />
  */
 
 import {
@@ -47,7 +47,7 @@ interface Change {
 }
 
 /** The cap with every row it held back here raised to what the job gives; and those changes, in words. */
-function raised(cap: Policy, check: Check, graph: string) {
+function raised(cap: Policy, check: Check) {
 	const body: PolicyIn = {
 		name: cap.name,
 		note: cap.note,
@@ -61,9 +61,9 @@ function raised(cap: Policy, check: Check, graph: string) {
 	for (const f of check.fields.filter((f) => f.limited_by === "cap")) {
 		body.fields = [
 			...body.fields.filter(
-				(x) => !(x.graph === graph && x.target === f.target),
+				(x) => !(x.graph === f.graph && x.target === f.target),
 			),
-			{ graph, target: f.target, level: f.job },
+			{ graph: f.graph, target: f.target, level: f.job },
 		];
 		changes.push({
 			tab: "Models",
@@ -99,21 +99,37 @@ function raised(cap: Policy, check: Check, graph: string) {
 	return { body, changes };
 }
 
-/** What one agent would gain at one destination, in words. */
-function gained(g: Gain): string {
+/** A path gained, in words: its files, and whether it is what the job names or a wider glob gives it. */
+function pathWords(p: Gain["paths"][number]): string {
+	const files =
+		p.files == null
+			? p.path
+			: `${p.files.toLocaleString()}${p.more_files ? "+" : ""} files in ${p.path}`;
+	return p.job_path === p.path
+		? `${files}: what it needs`
+		: `${files}: its job reads ${p.job_path}, so it gains them too`;
+}
+
+/** What one agent would gain at one destination, in words; or why it gains nothing. */
+function gained(g: Gain, filesOnly: boolean): string {
+	if (g.nothing === "tool_server")
+		return "nothing: tool calls carry fields, never files";
+	if (g.nothing === "job")
+		return filesOnly
+			? "nothing: its job reads no files"
+			: "nothing: its job doesn't reach what this opens";
 	const parts = [
 		g.fields.length &&
 			`${g.fields.join(", ")}${g.more_fields ? ` and ${g.more_fields} more` : ""}`,
-		g.paths.length && g.paths.join(", "),
+		...g.paths.map(pathWords),
 		g.tools.length && `tools ${g.tools.join(", ")}`,
 	].filter(Boolean);
-	return parts.join(" · ") || "—";
+	return parts.join(" · ");
 }
 
 export function CheckRaiseDialog({
 	cap,
 	check,
-	graph,
 	agent,
 	alt,
 	onClose,
@@ -122,7 +138,6 @@ export function CheckRaiseDialog({
 	/** The policy attached as the destination's cap. */
 	cap: Policy;
 	check: Check;
-	graph: string;
 	/** The agent being checked: another agent that gains at a Cloud destination is the warning. */
 	agent: string;
 	/** Where the agent could be sent instead, when there is such a place. */
@@ -130,10 +145,8 @@ export function CheckRaiseDialog({
 	onClose: () => void;
 	onSendInstead: () => void;
 }) {
-	const { body, changes } = useMemo(
-		() => raised(cap, check, graph),
-		[cap, check, graph],
-	);
+	const { body, changes } = useMemo(() => raised(cap, check), [cap, check]);
+	const filesOnly = changes.every((c) => c.tab === "Files");
 	const impact = useImpact(cap.id, body);
 	const save = useSaveCap(cap.id);
 	const fresh = useFreshSignIn();
@@ -144,7 +157,7 @@ export function CheckRaiseDialog({
 	const leaks = [
 		...new Set(
 			(impact.data ?? [])
-				.filter((g) => !g.private && g.agent_id !== agent)
+				.filter((g) => !g.nothing && !g.private && g.agent_id !== agent)
 				.map((g) => g.agent),
 		),
 	];
@@ -222,6 +235,9 @@ export function CheckRaiseDialog({
 												<ResourceChip
 													icon={<Server className="size-3" aria-hidden />}
 													name={g.destination}
+													kind={
+														g.kind === "mcp" ? "MCP server" : "LLM provider"
+													}
 													tag={{
 														label: g.private ? "Private" : "Cloud",
 														tone: g.private ? "success" : "info",
@@ -235,15 +251,21 @@ export function CheckRaiseDialog({
 													kind="agent"
 												/>
 											</TableCell>
-											<TableCell className="font-mono text-sm">
-												{gained(g)}
+											<TableCell
+												className={
+													g.nothing
+														? "text-muted-foreground text-sm"
+														: "text-sm"
+												}
+											>
+												{gained(g, filesOnly)}
 											</TableCell>
 										</TableRow>
 									))}
 									{impact.data.length === 0 && (
 										<TableRow>
 											<TableCell colSpan={3} className="text-muted-foreground">
-												No agent gains anything.
+												Nothing is attached to it yet.
 											</TableCell>
 										</TableRow>
 									)}

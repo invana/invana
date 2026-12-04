@@ -1,7 +1,8 @@
 /**
  * Access › Check access (AC-7): what one agent gets where it sends. Its job, the destination's cap, and per
- * field, path and tool the stricter of the two, with the side that limited it; beside it, each allowed
- * field and how often it was used in 30 days (one never used is access to take back).
+ * field, path and tool the stricter of the two, with the side that limited it (a cap limits reading only,
+ * so a path the job gives Read and write keeps it); beside it, each allowed field and the runs that used it
+ * in 30 days (one never used is access to take back). With no Graph picked, every Graph its job covers.
  *
  * When its runs there were refused since it started sending there (the engine's `since`, `refused_runs_since`
  * and `last_refusal`), the banner says so, with the two fixes, each with its consequence: **Send it to …**
@@ -93,14 +94,15 @@ export function CheckPage() {
 	const llms = useLlmChoices(agentId || undefined);
 	const own = agent ? ownLlm(agent, llms.data) : undefined;
 	const destination = params.get("destination") ?? own?.connection_id ?? "";
-	const graph = params.get("graph") ?? graphs.data?.[0]?.name ?? "";
+	const graph = params.get("graph") ?? "";
 
-	/** Change what is checked; a new agent starts at the LLM it runs on. */
+	/** Change what is checked; a new agent starts at the LLM it runs on; Graph "all" clears the Graph. */
 	const set = (key: "agent" | "destination" | "graph", value: string) =>
 		setParams(
 			(now) => {
 				const next = new URLSearchParams(now);
-				next.set(key, value);
+				if (key === "graph" && value === "all") next.delete(key);
+				else next.set(key, value);
 				if (key === "agent") next.delete("destination");
 				return next;
 			},
@@ -176,11 +178,12 @@ export function CheckPage() {
 					</Select>
 				</Slot>
 				<span className="flex-1" />
-				<Select value={graph} onValueChange={(v) => set("graph", v)}>
+				<Select value={graph || "all"} onValueChange={(v) => set("graph", v)}>
 					<SelectTrigger aria-label="Graph" className="w-56">
 						<SelectValue placeholder="Graph" />
 					</SelectTrigger>
 					<SelectContent>
+						<SelectItem value="all">Graph: All its job covers</SelectItem>
 						{graphs.data?.map((g) => (
 							<SelectItem key={g.name} value={g.name}>
 								Graph: {g.name}
@@ -383,8 +386,10 @@ function Checked({
 							</TableHeader>
 							<TableBody>
 								{c.fields.map((f) => (
-									<TableRow key={f.target}>
-										<TableCell className="font-mono">{f.target}</TableCell>
+									<TableRow key={`${f.graph}-${f.target}`}>
+										<TableCell className="font-mono">
+											{graph ? f.target : `${f.graph} › ${f.target}`}
+										</TableCell>
 										<TableCell>
 											<AccessLevelBadge level={f.job} />
 										</TableCell>
@@ -402,7 +407,9 @@ function Checked({
 								{c.fields.length === 0 && (
 									<TableRow>
 										<TableCell colSpan={5} className="text-muted-foreground">
-											No field in {graph || "this Graph"}.
+											{graph
+												? `No field in ${graph}.`
+												: "Its job covers no Graph's models."}
 										</TableCell>
 									</TableRow>
 								)}
@@ -428,13 +435,21 @@ function Checked({
 											<AccessLevelBadge level={p.job} />
 										</TableCell>
 										<TableCell>
-											<AccessLevelBadge level={p.cap} />
+											{p.job === "read_write" ? (
+												<span className="text-muted-foreground text-sm">
+													caps reading only
+												</span>
+											) : (
+												<AccessLevelBadge level={p.cap} />
+											)}
 										</TableCell>
 										<TableCell>
 											<AccessLevelBadge level={p.gets} />
 										</TableCell>
 										<TableCell className="text-muted-foreground">
-											{limitedBy(p.limited_by)}
+											{p.job === "read_write"
+												? "writing is the agent's alone"
+												: limitedBy(p.limited_by)}
 										</TableCell>
 									</TableRow>
 								))}
@@ -490,7 +505,7 @@ function Checked({
 					title="Allowed vs used"
 					aside={
 						<span className="text-muted-foreground text-sm">
-							steps that carried it, from Activity
+							runs that carried it, from Activity
 						</span>
 					}
 					flush
@@ -506,11 +521,13 @@ function Checked({
 							{c.fields
 								.filter((f) => f.gets !== "hidden")
 								.map((f) => (
-									<TableRow key={f.target}>
-										<TableCell className="font-mono">{f.target}</TableCell>
+									<TableRow key={`${f.graph}-${f.target}`}>
+										<TableCell className="font-mono">
+											{graph ? f.target : `${f.graph} › ${f.target}`}
+										</TableCell>
 										<TableCell>
 											{f.used > 0 ? (
-												`${f.used.toLocaleString()} steps`
+												`${f.used.toLocaleString()} ${f.used === 1 ? "run" : "runs"}`
 											) : (
 												<span>
 													never ·{" "}
@@ -544,9 +561,8 @@ function Checked({
 			{fix === "send" && alt && (
 				<CheckSendDialog
 					agent={agent}
-					now={c}
+					job={c.job}
 					to={alt}
-					graph={graph}
 					onClose={() => setFix(null)}
 					onSent={() => {
 						setFix(null);
@@ -558,7 +574,6 @@ function Checked({
 				<CheckRaiseDialog
 					cap={capPolicy}
 					check={c}
-					graph={graph}
 					agent={agent.id}
 					alt={alt}
 					onClose={() => setFix(null)}

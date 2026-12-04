@@ -1,10 +1,10 @@
 /**
  * Send the agent elsewhere (AC-7a), in a modal: the agent moves to another LLM, and no policy changes. Now
  * and after, side by side: where it sends, the LLM, the cap, and each field and path whose level would
- * change, from the engine's check at both places. **Send it to …** saves the agent (`PUT /api/agents/{id}`);
- * when the engine asks for a fresh sign-in, it asks for one first.
+ * change, all from the engine (`GET /api/policies/move`). **Send it to …** saves the agent
+ * (`PUT /api/agents/{id}`); a move to a Cloud LLM asks for a fresh sign-in first.
  *
- *     <CheckSendDialog agent={agent} now={check} to={choice} graph={graph} onClose={…} onSent={…} />
+ *     <CheckSendDialog agent={agent} job={check.job} to={choice} onClose={…} onSent={…} />
  */
 
 import {
@@ -30,13 +30,12 @@ import { llmLabel } from "@/agents/parts";
 import {
 	type Agent,
 	agentIn,
-	type Check,
 	type LlmChoice,
-	useCheck,
 	useSaveAgent,
 } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
+import { useMove } from "./checkQueries";
 
 function Where({ name, private: inside }: { name: string; private: boolean }) {
 	return (
@@ -54,21 +53,19 @@ function Where({ name, private: inside }: { name: string; private: boolean }) {
 
 export function CheckSendDialog({
 	agent,
-	now,
+	job,
 	to,
-	graph,
 	onClose,
 	onSent,
 }: {
 	agent: Agent;
-	/** The check where it sends now. */
-	now: Check;
+	/** The agent's job, by name; null when it has none. */
+	job: string | null;
 	to: LlmChoice;
-	graph: string;
 	onClose: () => void;
 	onSent: () => void;
 }) {
-	const after = useCheck(agent.id, to.connection_id, graph);
+	const move = useMove(agent.id, to.connection_id, to.llm);
 	const save = useSaveAgent(agent.id);
 	const fresh = useFreshSignIn();
 	const [error, setError] = useState<unknown>(null);
@@ -87,24 +84,22 @@ export function CheckSendDialog({
 		}
 	};
 
-	const a = after.data;
-	const fields = a
-		? now.fields.flatMap((f) => {
-				const next = a.fields.find((x) => x.target === f.target);
-				return next && next.gets !== f.gets
-					? [{ key: f.target, was: f.gets, will: next.gets }]
-					: [];
-			})
-		: [];
-	const paths = a
-		? now.paths.flatMap((p) => {
-				const next = a.paths.find(
-					(x) => x.connection_id === p.connection_id && x.path === p.path,
-				);
-				return next && next.gets !== p.gets
-					? [{ key: p.path, was: p.gets, will: next.gets }]
-					: [];
-			})
+	const m = move.data;
+	const rows = m
+		? [
+				...m.paths.map((p) => ({
+					key: `${p.connection_id}-${p.path}`,
+					name: p.path,
+					was: p.now,
+					will: p.after,
+				})),
+				...m.fields.map((f) => ({
+					key: `${f.graph}-${f.target}`,
+					name: f.target,
+					was: f.now,
+					will: f.after,
+				})),
+			]
 		: [];
 
 	return (
@@ -118,10 +113,10 @@ export function CheckSendDialog({
 						This changes the agent, not a policy.
 					</DialogDescription>
 				</DialogHeader>
-				{after.isPending ? (
+				{move.isError ? (
+					<ErrorAlert error={move.error} onRetry={() => move.refetch()} />
+				) : !m ? (
 					<Loading />
-				) : after.isError ? (
-					<ErrorAlert error={after.error} onRetry={() => after.refetch()} />
 				) : (
 					<div className="border">
 						<Table>
@@ -138,12 +133,16 @@ export function CheckSendDialog({
 										Sends to
 									</TableCell>
 									<TableCell>
-										<Where name={now.destination} private={now.private} />
+										{m.now ? (
+											<Where name={m.now.destination} private={m.now.private} />
+										) : (
+											"—"
+										)}
 									</TableCell>
 									<TableCell>
 										<Where
-											name={a?.destination ?? to.connection}
-											private={to.private}
+											name={m.after.destination}
+											private={m.after.private}
 										/>
 									</TableCell>
 								</TableRow>
@@ -152,16 +151,16 @@ export function CheckSendDialog({
 									<TableCell className="font-mono">
 										{llmLabel(agent.connection, agent.llm)}
 									</TableCell>
-									<TableCell className="font-mono">{to.llm}</TableCell>
+									<TableCell className="font-mono">{m.after.llm}</TableCell>
 								</TableRow>
 								<TableRow>
 									<TableCell className="text-muted-foreground">Cap</TableCell>
-									<TableCell>{now.cap ?? "Sees nothing"}</TableCell>
-									<TableCell>{a?.cap ?? "Sees nothing"}</TableCell>
+									<TableCell>{m.now?.cap ?? "Sees nothing"}</TableCell>
+									<TableCell>{m.after.cap ?? "Sees nothing"}</TableCell>
 								</TableRow>
-								{[...paths, ...fields].map((r) => (
+								{rows.map((r) => (
 									<TableRow key={r.key}>
-										<TableCell className="font-mono">{r.key}</TableCell>
+										<TableCell className="font-mono">{r.name}</TableCell>
 										<TableCell>
 											<AccessLevelBadge level={r.was} />
 										</TableCell>
@@ -176,11 +175,14 @@ export function CheckSendDialog({
 				)}
 				<ul className="list-disc pl-5 text-muted-foreground text-sm">
 					<li>
-						Its policy, {now.job ?? "none"}, doesn't change. No other agent is
+						Its policy, {job ?? "none"}, doesn't change. No other agent is
 						affected.
 					</li>
-					{to.private && (
+					{m && !m.fresh && m.after.private && (
 						<li>Data stays inside your network, so no fresh sign-in.</li>
+					)}
+					{m?.fresh && (
+						<li>Sending it to a Cloud LLM asks you to sign in again.</li>
 					)}
 					<li>
 						The same as changing its LLM in Agents › {agent.name} › LLM and
@@ -194,7 +196,7 @@ export function CheckSendDialog({
 					<Button variant="outline" onClick={onClose}>
 						Cancel
 					</Button>
-					<Button disabled={save.isPending || !a} onClick={send}>
+					<Button disabled={save.isPending || !m} onClick={send}>
 						Send it to {to.connection}
 					</Button>
 				</DialogFooter>
