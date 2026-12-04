@@ -11523,8 +11523,31 @@
 			"get": {
 				"tags": ["policies"],
 				"summary": "The Map",
-				"description": "The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations.",
+				"description": "The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations;\nwith ``graph``, the policies with a model in that Graph and the agents they are the job of.",
 				"operationId": "the_map_api_policies_overview_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Graph"
+						}
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "Successful Response",
@@ -11535,13 +11558,18 @@
 								}
 							}
 						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
 					}
-				},
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				]
+				}
 			}
 		},
 		"/api/policies/sees-nothing": {
@@ -14667,6 +14695,32 @@
 						"type": "boolean",
 						"title": "Can Run"
 					},
+					"since": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Since"
+					},
+					"last_refusal": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LastRefusal"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"refused_runs_since": {
+						"type": "integer",
+						"title": "Refused Runs Since"
+					},
 					"fields": {
 						"items": {
 							"$ref": "#/components/schemas/FieldCheck"
@@ -14697,6 +14751,9 @@
 					"job",
 					"cap",
 					"can_run",
+					"since",
+					"last_refusal",
+					"refused_runs_since",
 					"fields",
 					"paths",
 					"tools"
@@ -18558,6 +18615,45 @@
 				"type": "string",
 				"enum": ["cypher", "gremlin"]
 			},
+			"LastRefusal": {
+				"properties": {
+					"refusal": {
+						"type": "string",
+						"title": "Refusal"
+					},
+					"side": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Side"
+					},
+					"target": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target"
+					},
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					}
+				},
+				"type": "object",
+				"required": ["refusal", "side", "target", "at"],
+				"title": "LastRefusal",
+				"description": "An agent's latest refused step: why, which side and what it was refused at."
+			},
 			"LensCounts": {
 				"properties": {
 					"models": {
@@ -19425,8 +19521,7 @@
 					},
 					"sends_to": {
 						"items": {
-							"type": "string",
-							"format": "uuid"
+							"$ref": "#/components/schemas/SendsTo"
 						},
 						"type": "array",
 						"title": "Sends To"
@@ -19439,6 +19534,20 @@
 					"refused_runs": {
 						"type": "integer",
 						"title": "Refused Runs"
+					},
+					"last_refusal": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LastRefusal"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"refused_runs_since": {
+						"type": "integer",
+						"title": "Refused Runs Since"
 					},
 					"writes": {
 						"type": "boolean",
@@ -19458,11 +19567,13 @@
 					"sends_to",
 					"status",
 					"refused_runs",
+					"last_refusal",
+					"refused_runs_since",
 					"writes",
 					"to_cloud"
 				],
 				"title": "MapAgent",
-				"description": "An agent on the map: its job, where it sends, and whether it can do its job."
+				"description": "An agent on the map: its job, where it sends and since when, and whether it can do its job."
 			},
 			"MapDestination": {
 				"properties": {
@@ -19500,6 +19611,21 @@
 				"title": "MapDestination",
 				"description": "An LLM provider or MCP server, its cap and whether it is Private."
 			},
+			"MapField": {
+				"properties": {
+					"field": {
+						"type": "string",
+						"title": "Field"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["field", "level"],
+				"title": "MapField",
+				"description": "One field a policy gives above None."
+			},
 			"MapModel": {
 				"properties": {
 					"graph": {
@@ -19512,12 +19638,23 @@
 					},
 					"level": {
 						"$ref": "#/components/schemas/Level"
+					},
+					"field_count": {
+						"type": "integer",
+						"title": "Field Count"
+					},
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/MapField"
+						},
+						"type": "array",
+						"title": "Fields"
 					}
 				},
 				"type": "object",
-				"required": ["graph", "model", "level"],
+				"required": ["graph", "model", "level", "field_count", "fields"],
 				"title": "MapModel",
-				"description": "A model a policy reaches, and the level of its fields not listed."
+				"description": "A model a policy reaches, the level of its fields not listed, and the fields it gives above None."
 			},
 			"MapPath": {
 				"properties": {
@@ -23772,6 +23909,31 @@
 				"required": ["kind", "id", "name"],
 				"title": "SeesNothing",
 				"description": "One agent with no job, or one LLM provider or MCP server with no cap."
+			},
+			"SendsTo": {
+				"properties": {
+					"destination_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Destination Id"
+					},
+					"since": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Since"
+					}
+				},
+				"type": "object",
+				"required": ["destination_id", "since"],
+				"title": "SendsTo",
+				"description": "One destination of an agent, and since when it sends there."
 			},
 			"SentField": {
 				"properties": {

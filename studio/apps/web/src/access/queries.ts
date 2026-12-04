@@ -48,7 +48,7 @@ export const policyKeys = {
 	/** The same key as the agents' `usePolicy`, so one read serves both. */
 	one: (id: string) => ["policies", id] as const,
 	seesNothing: ["policies", "sees-nothing"] as const,
-	overview: ["policies", "overview"] as const,
+	overview: (graph = "") => ["policies", "overview", graph] as const,
 	limits: (id: string) => ["policies", "limits", id] as const,
 	impact: (id: string, body: PolicyIn) =>
 		["policies", "impact", id, body] as const,
@@ -100,12 +100,14 @@ export function useSeesNothing() {
 	});
 }
 
-/** The person's agents, policies and destinations: each destination Private or Cloud, with its cap. */
-export function useOverview() {
+/** The person's agents, policies and destinations: each destination Private or Cloud, with its cap; in `graph`
+ * only the policies with a model there and their agents. */
+export function useOverview(graph = "") {
 	return useQuery<Overview>({
-		queryKey: policyKeys.overview,
+		queryKey: policyKeys.overview(graph),
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.GET("/api/policies/overview", {
+				params: { query: { graph: graph || undefined } },
 				signal,
 			});
 			return data ?? fail(error);

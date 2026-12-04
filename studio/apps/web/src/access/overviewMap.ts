@@ -80,7 +80,9 @@ export function overviewMap(
 					? a.to_cloud
 					: a.status === chip,
 	);
-	const sentTo = new Set(agents.flatMap((a) => a.sends_to));
+	const sentTo = new Set(
+		agents.flatMap((a) => a.sends_to.map((s) => s.destination_id)),
+	);
 	const destinations = o.destinations.filter(
 		(d) =>
 			chip === "all" ||
@@ -130,7 +132,7 @@ export function overviewMap(
 		});
 		if (a.job_id && policy.has(a.job_id))
 			edge("job", id, nodeId("job", a.job_id));
-		for (const d of a.sends_to)
+		for (const { destination_id: d } of a.sends_to)
 			if (shown.has(d))
 				edge(
 					a.status === "blocked" ? "sends_blocked" : "sends",

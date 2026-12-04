@@ -200,3 +200,11 @@ export function ChoiceDialog({
 		</Dialog>
 	);
 }
+
+/** A time the engine stored: the time alone today, else the date and time. */
+export function when(iso: string) {
+	const at = new Date(iso);
+	return at.toDateString() === new Date().toDateString()
+		? at.toLocaleTimeString(undefined, { timeStyle: "short" })
+		: at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}

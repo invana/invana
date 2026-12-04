@@ -6,9 +6,10 @@
  * | Part | Shows |
  * |---|---|
  * | header | **New policy** |
+ * | Graph | All or one Graph (`?graph=`): the policies with a model there and their agents; every destination stays |
  * | chips | All · Writes · Cloud · Sees nothing · Blocked (`?show=`): the agents a chip names, and what they reach and send to |
  * | map | `LaneMapApp` from the overview (`overviewMap`), each edge type in its token colour, the legend under it |
- * | card | the selected agent, policy, destination, model, path or tool; **Check access**, **Open policy** |
+ * | card | the selected agent (its story: since when it sends there, the runs refused since and the last refusal), policy, destination, model (each field a policy gives, at its level), path or tool; **Check access**, **Open policy** |
  *
  * Every figure is the engine's (`GET /api/policies/overview`); the page only lays it out.
  */
@@ -39,6 +40,8 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
+import { useGraphs } from "@/model/queries";
+import { refusalWords } from "./ActivityHeader";
 import {
 	CHIPS,
 	type Chip,
@@ -54,6 +57,7 @@ import {
 	KIND,
 	modelLabel,
 	PolicyChip,
+	when,
 } from "./parts";
 import { accessPaths } from "./paths";
 import { type Overview, useOverview } from "./queries";
@@ -108,7 +112,9 @@ function useEdgeTypes(): Record<string, Partial<EdgeStyle>> | null {
 export function OverviewPage() {
 	const [params, setParams] = useSearchParams();
 	const chip = (params.get("show") ?? "all") as Chip;
-	const overview = useOverview();
+	const graph = params.get("graph") ?? "";
+	const overview = useOverview(graph);
+	const graphs = useGraphs();
 	const connections = useConnections();
 	const edgeTypes = useEdgeTypes();
 	const [selected, setSelected] = useState<string | null>(null);
@@ -128,10 +134,10 @@ export function OverviewPage() {
 	const shown =
 		selected && map?.nodes.some((n) => n.id === selected) ? selected : null;
 
-	const pick = (value: string) => {
+	const pick = (key: "show" | "graph", value: string) => {
 		const next = new URLSearchParams(params);
-		if (value && value !== "all") next.set("show", value);
-		else next.delete("show");
+		if (value && value !== "all") next.set(key, value);
+		else next.delete(key);
 		setParams(next, { replace: true });
 	};
 
@@ -139,7 +145,7 @@ export function OverviewPage() {
 		<div className="flex h-full flex-col gap-4 overflow-hidden p-6">
 			<PageTitle
 				title="Access"
-				lead="How agents, policies, your data and destinations connect · every Graph"
+				lead={`How agents, policies, your data and destinations connect · ${graph || "every Graph"}`}
 				actions={
 					<Button asChild size="sm">
 						<Link to={accessPaths.newPolicy()}>
@@ -149,14 +155,31 @@ export function OverviewPage() {
 					</Button>
 				}
 			/>
-			<SegmentedControl
-				size="xs"
-				aria-label="Show"
-				className="self-start"
-				value={chip}
-				onValueChange={pick}
-				options={CHIPS}
-			/>
+			<div className="flex flex-wrap items-center gap-4 text-sm">
+				<SegmentedControl
+					size="xs"
+					aria-label="Show"
+					value={chip}
+					onValueChange={(v) => pick("show", v)}
+					options={CHIPS}
+				/>
+				<span className="flex items-center gap-2">
+					<span className="text-muted-foreground">Graph</span>
+					<SegmentedControl
+						size="xs"
+						aria-label="Graph"
+						value={graph}
+						onValueChange={(v) => pick("graph", v)}
+						options={[
+							{ value: "", label: "All" },
+							...(graphs.data ?? []).map((g) => ({
+								value: g.name,
+								label: g.name,
+							})),
+						]}
+					/>
+				</span>
+			</div>
 			{overview.isPending || !edgeTypes ? (
 				<Loading />
 			) : overview.isError ? (
@@ -204,12 +227,15 @@ export function OverviewPage() {
 	);
 }
 
-/** What a policy reaches: each model at its level, each path at its access, each tool on or off. */
+/** What a policy reaches: each model at its level with the fields it gives, each path at its access, each tool on or off. */
 function Reaches({ policy }: { policy: Overview["policies"][number] }) {
 	const rows: ReactNode[] = [
 		...policy.models.map((m) => (
 			<li key={`m-${m.graph}-${m.model}`} className="flex items-center gap-2">
-				<span className="truncate">{modelLabel(m.graph, m.model)}</span>
+				<span className="truncate">
+					{modelLabel(m.graph, m.model)} · {m.field_count}{" "}
+					{m.field_count === 1 ? "field" : "fields"}
+				</span>
 				<AccessLevelBadge level={m.level} />
 			</li>
 		)),
@@ -256,13 +282,23 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 		const agent = overview.agents.find((a) => a.id === ref.id);
 		if (!agent) return null;
 		const job = policy(agent.job_id);
+		const llm = agent.sends_to[0];
+		const since = llm?.since ? when(llm.since) : null;
+		const llmName = llm ? destination(llm.destination_id)?.name : undefined;
+		const last = agent.last_refusal;
+		const refused = last
+			? `${refusalWords(last.refusal, last.side)}${last.target ? ` at ${last.target}` : ""}`
+			: null;
 		return (
 			<PanelBox title={<AgentChip name={agent.name} />} aside="Selected">
 				<div className="flex flex-col gap-3">
 					{agent.status === "blocked" ? (
-						<p className="font-medium text-destructive">
-							Can't do its job. {agent.refused_runs} runs refused in the last 24
-							hours.
+						<p className="text-destructive">
+							<span className="font-medium">Can't do its job.</span>{" "}
+							{since && llmName
+								? `Since ${since} it sends to ${llmName}.`
+								: `${agent.refused_runs} runs refused in the last 24 hours.`}
+							{refused && ` Last refused: ${refused}.`}
 						</p>
 					) : agent.status === "sees_nothing" ? (
 						<p className="font-medium text-warning">
@@ -282,7 +318,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						</PropertyRow>
 						<PropertyRow label="Sends to">
 							<div className="flex flex-col gap-1">
-								{agent.sends_to.map((d) => {
+								{agent.sends_to.map(({ destination_id: d }) => {
 									const dest = destination(d);
 									return dest ? (
 										<DestinationChip
@@ -297,7 +333,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						</PropertyRow>
 						<PropertyRow label="Capped by">
 							<div className="flex flex-col gap-1">
-								{agent.sends_to.map((d) => {
+								{agent.sends_to.map(({ destination_id: d }) => {
 									const cap = policy(destination(d)?.cap_id);
 									return (
 										<span key={d}>
@@ -307,10 +343,22 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 								})}
 							</div>
 						</PropertyRow>
+						{since && (
+							<PropertyRow label={`Since ${since}`}>
+								{agent.refused_runs_since === 0
+									? "No run refused"
+									: `${agent.refused_runs_since} ${agent.refused_runs_since === 1 ? "run" : "runs"} refused${refused ? `, the last: ${refused}` : ""}`}
+							</PropertyRow>
+						)}
 					</PropertyList>
 					<div className="flex gap-2">
 						<Button asChild size="sm" variant="outline">
-							<Link to={accessPaths.check(agent.id, agent.sends_to[0])}>
+							<Link
+								to={accessPaths.check(
+									agent.id,
+									agent.sends_to[0]?.destination_id,
+								)}
+							>
 								Check access
 							</Link>
 						</Button>
@@ -376,7 +424,9 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 		const d = destination(ref.id);
 		if (!d) return null;
 		const cap = policy(d.cap_id);
-		const senders = overview.agents.filter((a) => a.sends_to.includes(d.id));
+		const senders = overview.agents.filter((a) =>
+			a.sends_to.some((s) => s.destination_id === d.id),
+		);
 		return (
 			<PanelBox
 				title={
@@ -432,6 +482,10 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 		].includes(id),
 	);
 	const title = ref.id.slice(ref.id.indexOf("/") + 1);
+	const modelOf = (p: Overview["policies"][number]) =>
+		ref.kind === "model"
+			? p.models.find((m) => `${m.graph}/${m.model}` === ref.id)
+			: undefined;
 	return (
 		<PanelBox
 			title={<span className="font-mono">{title}</span>}
@@ -445,6 +499,30 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						))}
 					</div>
 				</PropertyRow>
+				{reachedBy.map((p) => {
+					const m = modelOf(p);
+					return m ? (
+						<PropertyRow key={p.id} label={`${p.name} gives`}>
+							{m.fields.length ? (
+								<ul className="flex flex-col gap-1">
+									{m.fields.map((f) => (
+										<li key={f.field} className="flex items-center gap-2">
+											<span className="truncate font-mono">{f.field}</span>
+											<AccessLevelBadge level={f.level} />
+										</li>
+									))}
+									{m.field_count > m.fields.length && (
+										<li className="text-muted-foreground">
+											and {m.field_count - m.fields.length} more
+										</li>
+									)}
+								</ul>
+							) : (
+								"No field"
+							)}
+						</PropertyRow>
+					) : null;
+				})}
 			</PropertyList>
 		</PanelBox>
 	);

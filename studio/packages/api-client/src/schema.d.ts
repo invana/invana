@@ -3141,7 +3141,8 @@ export interface paths {
 		};
 		/**
 		 * The Map
-		 * @description The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations.
+		 * @description The map: the caller's agents and their jobs, their policies and what each reaches, the caps and destinations;
+		 *     with ``graph``, the policies with a model in that Graph and the agents they are the job of.
 		 */
 		get: operations["the_map_api_policies_overview_get"];
 		put?: never;
@@ -4293,6 +4294,11 @@ export interface components {
 			cap: string | null;
 			/** Can Run */
 			can_run: boolean;
+			/** Since */
+			since: string | null;
+			last_refusal: components["schemas"]["LastRefusal"] | null;
+			/** Refused Runs Since */
+			refused_runs_since: number;
 			/** Fields */
 			fields: components["schemas"]["FieldCheck"][];
 			/** Paths */
@@ -6023,6 +6029,23 @@ export interface components {
 		/** @enum {string} */
 		Language: "cypher" | "gremlin";
 		/**
+		 * LastRefusal
+		 * @description An agent's latest refused step: why, which side and what it was refused at.
+		 */
+		LastRefusal: {
+			/** Refusal */
+			refusal: string;
+			/** Side */
+			side: string | null;
+			/** Target */
+			target: string | null;
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+		};
+		/**
 		 * LensCounts
 		 * @description What a World's Lens shows and leaves out.
 		 */
@@ -6361,7 +6384,7 @@ export interface components {
 		};
 		/**
 		 * MapAgent
-		 * @description An agent on the map: its job, where it sends, and whether it can do its job.
+		 * @description An agent on the map: its job, where it sends and since when, and whether it can do its job.
 		 */
 		MapAgent: {
 			/**
@@ -6376,7 +6399,7 @@ export interface components {
 			/** Job Id */
 			job_id: string | null;
 			/** Sends To */
-			sends_to: string[];
+			sends_to: components["schemas"]["SendsTo"][];
 			/**
 			 * Status
 			 * @enum {string}
@@ -6384,6 +6407,9 @@ export interface components {
 			status: "ok" | "sees_nothing" | "blocked";
 			/** Refused Runs */
 			refused_runs: number;
+			last_refusal: components["schemas"]["LastRefusal"] | null;
+			/** Refused Runs Since */
+			refused_runs_since: number;
 			/** Writes */
 			writes: boolean;
 			/** To Cloud */
@@ -6408,8 +6434,17 @@ export interface components {
 			cap_id: string | null;
 		};
 		/**
+		 * MapField
+		 * @description One field a policy gives above None.
+		 */
+		MapField: {
+			/** Field */
+			field: string;
+			level: components["schemas"]["Level"];
+		};
+		/**
 		 * MapModel
-		 * @description A model a policy reaches, and the level of its fields not listed.
+		 * @description A model a policy reaches, the level of its fields not listed, and the fields it gives above None.
 		 */
 		MapModel: {
 			/** Graph */
@@ -6417,6 +6452,10 @@ export interface components {
 			/** Model */
 			model: string;
 			level: components["schemas"]["Level"];
+			/** Field Count */
+			field_count: number;
+			/** Fields */
+			fields: components["schemas"]["MapField"][];
 		};
 		/**
 		 * MapPath
@@ -8364,6 +8403,19 @@ export interface components {
 			name: string;
 			/** Private */
 			private?: boolean | null;
+		};
+		/**
+		 * SendsTo
+		 * @description One destination of an agent, and since when it sends there.
+		 */
+		SendsTo: {
+			/**
+			 * Destination Id
+			 * Format: uuid
+			 */
+			destination_id: string;
+			/** Since */
+			since: string | null;
 		};
 		/**
 		 * SentField
@@ -16650,7 +16702,9 @@ export interface operations {
 	};
 	the_map_api_policies_overview_get: {
 		parameters: {
-			query?: never;
+			query?: {
+				graph?: string | null;
+			};
 			header?: never;
 			path?: never;
 			cookie?: never;
@@ -16664,6 +16718,15 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Overview"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};

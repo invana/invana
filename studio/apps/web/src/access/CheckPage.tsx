@@ -3,7 +3,8 @@
  * field, path and tool the stricter of the two, with the side that limited it; beside it, each allowed
  * field and how often it was used in 30 days (one never used is access to take back).
  *
- * When the agent can't do its job there, the two fixes, each with its consequence: **Send it to …**
+ * When its runs there were refused since it started sending there (the engine's `since`, `refused_runs_since`
+ * and `last_refusal`), the banner says so, with the two fixes, each with its consequence: **Send it to …**
  * changes this agent only (AC-7a, `CheckSendDialog`), **Raise the cap…** changes it for every agent that
  * sends where the cap is attached (AC-7b, `CheckRaiseDialog`).
  *
@@ -54,6 +55,7 @@ import { useGraphs } from "@/model/queries";
 import { CheckRaiseDialog } from "./CheckRaiseDialog";
 import { CheckSendDialog } from "./CheckSendDialog";
 import { type Destination, useDestinations } from "./checkQueries";
+import { when } from "./parts";
 import { accessPaths } from "./paths";
 import { usePolicies } from "./queries";
 
@@ -320,13 +322,19 @@ function Checked({
 					</AlertDescription>
 				</Alert>
 			) : (
-				!c.can_run && (
+				c.refused_runs_since > 0 && (
 					<Alert tone="destructive">
 						<Ban aria-hidden />
 						<AlertDescription className="flex flex-col gap-2">
 							<span>
-								<b>This agent can't do its job here.</b> {c.cap} holds back what{" "}
-								{c.job} needs at {c.destination}.
+								<b>This agent can't do its job here.</b>{" "}
+								{c.since &&
+									`Since ${when(c.since)} it sends to ${c.destination}; `}
+								{c.cap} holds back what {c.job} needs there, so{" "}
+								{c.refused_runs_since}{" "}
+								{c.refused_runs_since === 1 ? "run" : "runs"} since then{" "}
+								{c.refused_runs_since === 1 ? "was" : "were"} refused
+								{c.last_refusal?.target ? ` at ${c.last_refusal.target}` : ""}.
 							</span>
 							<span className="flex flex-wrap items-center gap-x-3 gap-y-2">
 								{alt && (
