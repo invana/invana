@@ -27,7 +27,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.ai import mcp_tools
+from invana.backend.ai import file_tools, mcp_tools
 from invana.backend.ai.agents import Agent, assistant_of
 from invana.backend.ai.errors import AssistantBoardConversation, AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.preferences import turn_limits
@@ -111,6 +111,7 @@ class Begun:
     max_run_tokens: int | None = None
     fallback: Callable[[], Awaitable[tuple[Guarded, Connection, str]]] | None = None  # the agent's, opened when needed
     mcp: dict[str, mcp_tools.McpOffer] = field(default_factory=dict)  # the MCP tools its job names, by LLM name
+    files: dict[str, file_tools.FileOffer] = field(default_factory=dict)  # the file tools its job's paths give
 
 
 async def begin(
@@ -196,6 +197,7 @@ async def begin(
         agent.max_run_tokens if agent else None,
         _fallback_of(ctx, agent),
         await mcp_tools.offered(ctx.pool, ctx.principal, ctx.record, reach),
+        await file_tools.offered(ctx.pool, ctx.principal, ctx.record, reach),
     )
 
 
@@ -365,18 +367,23 @@ def _step(
     round_: int,
     result: ToolResult | None,
     database: str | None,
-    offer: mcp_tools.McpOffer | None = None,
+    offer: mcp_tools.McpOffer | file_tools.FileOffer | None = None,
 ) -> dict[str, Any]:
     """One tool call as the turn keeps it: what went in, how it ran, what came back and what the LLM saw."""
     tool = TOOLS.get(call.name)
     writes = offer.writes if offer else bool(tool and tool.writes)
+    store = offer.stores.get(str(call.arguments.get("store"))) if isinstance(offer, file_tools.FileOffer) else None
+    server = offer.connection if isinstance(offer, mcp_tools.McpOffer) else None
     policy = (
-        f"an MCP tool on {offer.connection.name}: its job names it"
-        if offer
+        f"an MCP tool on {server.name}: its job names it"
+        if server
+        else "a file its job gives the path to; the person can undo a write"
+        if isinstance(offer, file_tools.FileOffer)
         else "proposes; nothing changes until the person accepts"
         if writes
         else "reads as the person"
     )
+    reached = server or store
     return {
         "name": call.name,
         "arguments": call.arguments,
@@ -388,7 +395,7 @@ def _step(
         "result": (result.result if result else "") or (f"{len(text):,} characters" if outcome == "ok" else ""),
         "writes": writes,
         "rows": result.rows if result else 0,
-        "connection": offer.connection.name if offer else database if result and result.connection else None,
+        "connection": reached.name if reached else database if result and result.connection else None,
         "went_in": json.dumps(call.arguments, ensure_ascii=False),
         "policy": policy,
         "came_back": text[:CAME_BACK_CHARS],
@@ -411,10 +418,17 @@ def _thought(begun: Begun, started: float, began: float, n: int, answer: Convers
     }
 
 
-async def _call(ctx: Context, begun: Begun, call: ToolCall, offer: mcp_tools.McpOffer | None) -> ToolResult:
-    """Run one tool call: an MCP tool its job names, through the gateway, else one of Invana's own."""
-    if offer is not None:
+async def _call(
+    ctx: Context, begun: Begun, call: ToolCall, offer: mcp_tools.McpOffer | file_tools.FileOffer | None
+) -> ToolResult:
+    """Run one tool call: an MCP tool its job names or a file tool, through the gateway, else one of Invana's own."""
+    if isinstance(offer, mcp_tools.McpOffer):
         return ToolResult(await mcp_tools.call(begun.gate, ctx.pool, ctx.principal, ctx.record, offer, call.arguments))
+    if isinstance(offer, file_tools.FileOffer):
+        text = await file_tools.call(
+            begun.gate, ctx.pool, ctx.principal, ctx.record, begun.reach, begun.destination, offer, call.arguments
+        )
+        return ToolResult(text)
     return await run_tool(_tools(ctx, begun), call.name, call.arguments)
 
 
@@ -442,7 +456,7 @@ async def _settle(ctx: Context, begun: Begun, state: TurnState, **values: Any) -
 async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0915 - one loop, one place for its state
     """The turn's loop, as events; the turn is saved as answered, stopped or failed when it ends."""
     started = time.perf_counter()
-    specs = [t.spec for t in TOOLS.values()] + [o.spec for o in begun.mcp.values()]
+    specs = [t.spec for t in (*TOOLS.values(), *begun.mcp.values(), *begun.files.values())]
     messages = list(begun.messages)
     blocks: list[dict[str, Any]] = []
     calls: list[dict[str, Any]] = []
@@ -484,7 +498,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
             for call in answer.tool_calls:
                 began = time.perf_counter()
                 result: ToolResult | None = None
-                offer = begun.mcp.get(call.name)
+                offer = begun.mcp.get(call.name) or begun.files.get(call.name)
                 try:
                     result = await _in(begun, len(calls) + 1, _call(ctx, begun, call, offer))
                     outcome, text = "ok", result.text

@@ -19,6 +19,13 @@ holds a real value the session has a stand-in for::
     token = gate.stand_ins.token("PERSON", "Aisha Khan")  # PERSON_1, the same every time in this session
     answer, flagged = gate.stand_ins.swap_back(text)      # real values back; unknown or altered stand-ins flagged
 
+A file step names its store as the destination; a read is checked against the LLM it goes to (``via``). Once a
+session has read a file, every later LLM or tool step in it must be allowed to read that path too, else it is refused
+``access.path`` on the side that holds it back::
+
+    step = await gate.open(StepKind.FILE_READ, store, "cases/a.md", via=provider)
+    await gate.settle(step, StepState.SENT)              # the session now holds cases/a.md
+
 ``step_fields`` is partitioned by day: ``ensure_partitions`` makes the coming days' partitions and
 ``drop_old_partitions`` drops the days past their keep, both from the daily sweep.
 """
@@ -41,9 +48,9 @@ from invana.backend.core.db import Database
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
-from invana.backend.policies.compiled import Reach, compile_reach
+from invana.backend.policies.compiled import FileAccess, Reach, compile_reach
 from invana.backend.policies.destinations import is_private, private_networks
-from invana.backend.policies.errors import Leak, LogUnavailable, NoCap, NoJob, Refused
+from invana.backend.policies.errors import Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
 from invana.backend.policies.models import (
     Level,
     RunStep,
@@ -161,11 +168,24 @@ class Gateway:
         self._reaches: dict[uuid.UUID | None, Reach] = {}
         self._private: dict[uuid.UUID, bool] = {}
         self._fields: dict[uuid.UUID, tuple[uuid.UUID | None, dict[str, Level]]] = {}  # open steps' fields
+        self._reading: dict[uuid.UUID, tuple[uuid.UUID, str]] = {}  # open file reads: the store and the path
+        self.read: set[tuple[uuid.UUID, str]] = set()  # every file this session has read: the store and the path
 
     async def begin(self) -> None:
-        """Read the session's stand-ins; call once before the first step."""
+        """Read the session's stand-ins and the files it has read; call once before the first step."""
         async with self.database.session() as session:
             await self.stand_ins.load(session)
+            if self.session_id is not None:
+                found = await session.execute(
+                    select(RunStep.connection_id, RunStep.name).where(
+                        RunStep.session_id == self.session_id,
+                        RunStep.kind == StepKind.FILE_READ,
+                        RunStep.state == StepState.SENT,
+                        RunStep.rows.is_(None),  # a list answers its files in rows; only a read holds a file
+                        RunStep.connection_id.is_not(None),
+                    )
+                )
+                self.read |= {(c, n) for c, n in found}
 
     async def reach(self, destination: Connection | None) -> Reach:
         """What this run's agent may carry to ``destination`` (None: the engine itself, for a query)."""
@@ -188,11 +208,15 @@ class Gateway:
         fields: dict[str, Level] | None = None,
         stand_ins: dict[str, int] | None = None,
         sent: str = "",
+        via: Connection | None = None,
     ) -> uuid.UUID:
-        """Check the step and write it as ``open``; refused steps are written as ``refused`` and raised."""
-        reach = await self.reach(destination)
+        """Check the step and write it as ``open``; refused steps are written as ``refused`` and raised. ``via``: the
+        LLM a file read goes to, whose cap and label the step takes."""
+        reach = await self.reach(via or destination)
         if self.agent_id is not None and reach.job is None:
-            await self._refuse(kind, destination, name, NoJob("This agent has no job, so it sees nothing."), sent)
+            await self._refuse(
+                kind, destination, name, NoJob("This agent has no job, so it sees nothing."), sent, via=via
+            )
         if (
             kind in SENDS
             and destination is not None
@@ -202,11 +226,32 @@ class Gateway:
             await self._refuse(
                 kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there."), sent
             )
+        if kind in SENDS and destination is not None:
+            await self._held_files(kind, destination, name, reach, sent)
         if (token := self.stand_ins.leaked(sent)) is not None:
             await self._refuse(
                 kind, destination, name, Leak(f"The step holds the real value behind {token}; it is not sent.")
             )
-        return await self._write(kind, destination, name, reach, fields or {}, stand_ins or {}, sent)
+        step_id = await self._write(kind, destination, name, reach, fields or {}, stand_ins or {}, sent, via=via)
+        if kind is StepKind.FILE_READ and destination is not None:
+            self._reading[step_id] = (destination.id, name)
+        return step_id
+
+    async def _held_files(self, kind: StepKind, destination: Connection, name: str, reach: Reach, sent: str) -> None:
+        """Refuse a step to a destination that may not read a file this session has read: the LLM holds its text."""
+        for store_id, path in sorted(self.read, key=str):
+            found = reach.path(store_id, path)
+            if found.access is FileAccess.NONE:
+                side = found.limited_by or "cap"
+                policy = reach.cap if side == "cap" else reach.job
+                error = PathRefused(
+                    f"This conversation has read {path}, and {destination.name} may not read it, so nothing more is "
+                    "sent there.",
+                    side=side,
+                    policy=policy.name if policy else None,
+                    target=path,
+                )
+                await self._refuse(kind, destination, name, error, sent)
 
     async def _write(
         self,
@@ -219,6 +264,7 @@ class Gateway:
         sent: str,
         *,
         refused: Refused | None = None,
+        via: Connection | None = None,
     ) -> uuid.UUID:
         step_id = uuid.uuid7()
         day = _today()
@@ -238,7 +284,7 @@ class Gateway:
                         name=name,
                         job_policy_id=reach.job.id if reach.job else None,
                         cap_policy_id=reach.cap.id if reach.cap else None,
-                        private=self._private.get(destination.id) if destination else None,
+                        private=self._private.get((via or destination).id) if destination else None,
                         state=StepState.REFUSED if refused else StepState.OPEN,
                         refusal=refused.code if refused else None,
                         refusal_detail={"detail": refused.detail, **refused.extra} if refused else None,
@@ -273,22 +319,36 @@ class Gateway:
         return step_id
 
     async def _refuse(
-        self, kind: StepKind, destination: Connection | None, name: str, error: Refused, sent: str = ""
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        error: Refused,
+        sent: str = "",
+        *,
+        via: Connection | None = None,
     ) -> None:
-        reach = await self.reach(destination)
+        reach = await self.reach(via or destination)
         if not error.extra.get("side"):
             side = {"access.no_job": "job", "access.no_cap": "cap"}.get(error.code)
             policy = reach.cap if side == "cap" else reach.job
             error.extra |= {k: v for k, v in {"side": side, "policy": policy.name if policy else None}.items() if v}
-        await self._write(kind, destination, name, reach, {}, {}, sent, refused=error)  # what it tried
+        await self._write(kind, destination, name, reach, {}, {}, sent, refused=error, via=via)  # what it tried
         error.recorded = True
         raise error
 
     async def refuse(
-        self, kind: StepKind, destination: Connection | None, name: str, error: Refused, sent: str = ""
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        error: Refused,
+        sent: str = "",
+        *,
+        via: Connection | None = None,
     ) -> None:
         """Write ``error`` as a refused step, with what it tried to send, then raise it."""
-        await self._refuse(kind, destination, name, error, sent)
+        await self._refuse(kind, destination, name, error, sent, via=via)
 
     async def settle(
         self,
@@ -300,9 +360,12 @@ class Gateway:
         took_ms: float = 0.0,
         rows: int | None = None,
     ) -> None:
-        """Close a step: sent or failed, with its tokens, time and, for a query, its rows; a sent step adds to the
-        day's roll-up."""
+        """Close a step: sent or failed, with its tokens, time and, for a query or a list, its rows; a sent step adds
+        to the day's roll-up, and a sent file read to what the session holds."""
         connection_id, fields = self._fields.pop(step_id, (None, {}))
+        reading = self._reading.pop(step_id, None)
+        if reading is not None and state is StepState.SENT and rows is None:
+            self.read.add(reading)
         async with self.database.session() as session:
             await session.execute(
                 update(RunStep)

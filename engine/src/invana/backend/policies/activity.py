@@ -14,6 +14,7 @@ import csv
 import io
 import uuid
 from datetime import date, datetime, time, timedelta
+from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy import Select, and_, exists, func, or_, select
@@ -24,6 +25,7 @@ from sqlalchemy.orm import aliased
 from invana.backend.access.auth.fresh import require_fresh
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.agents import Agent
+from invana.backend.ai.file_tools import undo_state
 from invana.backend.ai.sessions import Turn
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import utcnow
@@ -409,6 +411,7 @@ class EventDetail(EventOut):
     sent: str | None  # null when its conversation's text was cleared
     question: str | None  # the turn's question; null once its run is deleted
     asked_at: datetime | None
+    undo: Literal["can", "done", "expired"] | None = None  # an agent's sent write; null for any other step
 
 
 def _query(principal: Principal, f: EventFilter) -> Select:
@@ -543,6 +546,16 @@ async def _decorate(session: AsyncSession, found: list[EventOut]) -> None:
         e.job, e.cap = names.get(e.id, (None, None))
 
 
+async def listed(session: AsyncSession, principal: Principal, step_id: uuid.UUID) -> EventOut:
+    """One of the caller's steps as Events lists it."""
+    found = (await session.execute(_query(principal, EventFilter()).where(RunStep.id == step_id))).first()
+    if found is None:
+        raise NotFound("No such event.")
+    out = _event(*found)
+    await _decorate(session, [out])
+    return out
+
+
 async def event(session: AsyncSession, principal: Principal, box: SecretBox, step_id: uuid.UUID) -> EventDetail:
     """One of the caller's steps with exactly what it sent; reading what was sent needs a fresh sign-in."""
     found = (await session.execute(_query(principal, EventFilter()).where(RunStep.id == step_id))).first()
@@ -566,4 +579,5 @@ async def event(session: AsyncSession, principal: Principal, box: SecretBox, ste
         sent=box.decrypt(kept)["text"] if kept else None,
         question=asked[0] if asked else None,
         asked_at=asked[1] if asked else None,
+        undo=await undo_state(session, step),
     )

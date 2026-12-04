@@ -19,7 +19,7 @@ and is the job of each person's built-in Assistant agent.
 """
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -220,7 +220,7 @@ class RunStep(HasId, HasCreatedAt, Base):
     state: Mapped[StepState] = mapped_column(_enum(StepState, "run_step_state"), default=StepState.OPEN)
     refusal: Mapped[str | None]  # access.* code when refused
     refusal_detail: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the policy, side and target
-    rows: Mapped[int | None]  # rows a query step answered; null for any other kind
+    rows: Mapped[int | None]  # rows a query step answered, files a list answered; null for any other kind
     tokens_in: Mapped[int] = mapped_column(default=0)
     tokens_out: Mapped[int] = mapped_column(default=0)
     took_ms: Mapped[float] = mapped_column(default=0.0)
@@ -301,3 +301,14 @@ class InstallKey(HasId, HasCreatedAt, Base):
 
     public_key: Mapped[str]  # PEM
     private_key: Mapped[bytes] = mapped_column(LargeBinary)  # encrypted PEM
+
+
+class FileUndo(HasCreatedAt, Base):
+    """What a path held before an agent's write, so the person can put it back; kept ``UNDO_DAYS``."""
+
+    __tablename__ = "file_undo"
+
+    step_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("run_steps.id", ondelete="CASCADE"), primary_key=True)
+    before: Mapped[bytes | None] = mapped_column(LargeBinary)  # encrypted; null: the write made a new file
+    after_digest: Mapped[str]  # SHA-256 of what the agent wrote
+    undone_at: Mapped[datetime | None]

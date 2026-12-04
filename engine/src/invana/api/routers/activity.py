@@ -14,18 +14,21 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
 
 from invana.api.auth.deps import CurrentPrincipal
-from invana.api.deps import DatabaseDep
+from invana.api.deps import DatabaseDep, call_record
 from invana.backend.access.auth.fresh import require_fresh
+from invana.backend.ai.file_tools import undo
 from invana.backend.core.db import utcnow
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.policies.activity import (
     EventDetail,
     EventFilter,
+    EventOut,
     EventPage,
     Summary,
     event,
     events,
     export,
+    listed,
     summary,
 )
 from invana.backend.policies.evidence import SigningKey, evidence_pack, signing_keys
@@ -103,6 +106,27 @@ async def one_event(
     """One step with the fields it carried and exactly what it sent; needs a fresh sign-in."""
     async with database.session() as session:
         return await event(session, principal, request.app.state.secret_box, step_id)
+
+
+@router.post("/events/{step_id}/undo")
+async def undo_write(
+    step_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> EventOut:
+    """Put back what an agent's write replaced, or remove the file it made; needs a fresh sign-in. The undo is a step
+    of the person's own."""
+    require_fresh(principal)
+    state = request.app.state
+    done = await undo(
+        database,
+        state.secret_box,
+        state.settings.encryption_key,
+        state.connector_pool,
+        principal,
+        call_record(request),
+        step_id,
+    )
+    async with database.session() as session:
+        return await listed(session, principal, done)
 
 
 class EvidenceIn(BaseModel):

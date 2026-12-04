@@ -107,3 +107,21 @@ class PolicyInUse(Conflict):
     """A policy that is attached cannot be deleted, and the built-in one cannot be changed."""
 
     code = "policy.in_use"
+
+
+class FileNotText(ValidationFailed):
+    """A file whose bytes are not UTF-8 text, so an LLM is not given it."""
+
+    code = "files.not_text"
+
+
+class FileTooLarge(ValidationFailed):
+    """A file over what one read or write takes."""
+
+    code = "files.too_large"
+
+
+class FileChangedSince(Conflict):
+    """The path no longer holds what the agent wrote, so its write is not undone."""
+
+    code = "files.changed_since"

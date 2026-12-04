@@ -155,7 +155,7 @@ class FileConnector(DatasetConnector):
 
     @abstractmethod
     async def _list(self, limit: int) -> list[StoredFile]:
-        """Up to ``limit`` readable files under the prefix, in the store's order."""
+        """Up to ``limit`` files of any kind under the prefix, in the store's order."""
 
     @abstractmethod
     async def _read(self, file: StoredFile, limit: int) -> bytes:
@@ -266,7 +266,7 @@ class FileConnector(DatasetConnector):
             return []
 
     async def datasets(self) -> list[Dataset]:
-        files, _ = await self._listing()
+        files = [f for f in (await self._listing())[0] if readable(f.name)]
         reads = asyncio.Semaphore(READS_AT_ONCE)
 
         async def one(file: StoredFile) -> Dataset:
@@ -278,7 +278,7 @@ class FileConnector(DatasetConnector):
 
     async def rows(self, dataset: str, limit: int) -> list[dict[str, Any]]:
         files, _ = await self._listing()
-        file = next((f for f in files if f.name == dataset), None)
+        file = next((f for f in files if f.name == dataset and readable(f.name)), None)
         if file is None:
             raise NotFound(f"{self.manifest.title} holds no file {dataset!r}.")
         data = b"" if file.name.lower().endswith(".json") and file.size > MAX_READ else await self._read(file, MAX_READ)
@@ -288,8 +288,9 @@ class FileConnector(DatasetConnector):
             raise SourceRefused(f"{self.manifest.title} cannot read {dataset!r} as rows: {error}") from error
 
     async def stats(self) -> Stats:
-        """How many files, and their size added up; listed, never read."""
-        files, more = await self._listing()
+        """How many files read as datasets, and their size added up; listed, never read."""
+        listed, more = await self._listing()
+        files = [f for f in listed if readable(f.name)]
         return Stats(
             figures=[
                 Figure(

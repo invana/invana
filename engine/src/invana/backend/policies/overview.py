@@ -543,7 +543,7 @@ class Gain(BaseModel):
     more_fields: int
     paths: list[PathGain]
     tools: list[str]
-    nothing: Literal["job", "tool_server"] | None  # job: its job gives none of it; tool_server: only files, never sent
+    nothing: Literal["job"] | None  # its job gives none of what the change opens
 
 
 def _job_glob(job: Policy, connection_id: uuid.UUID, path: str) -> str | None:
@@ -652,8 +652,8 @@ async def impact(
     session: AsyncSession, pool: ConnectorPool, principal: Principal, policy_id: uuid.UUID, tabs: PolicyIn
 ) -> list[Gain]:
     """Who would get more, and of what, were the policy's tabs these: every agent it is the job of, at every place
-    it sends, and every agent that sends to a place it caps; one that gains nothing says why. An MCP server is sent
-    fields, never files, so a path gains it nothing; each path counts the files it matches in its store."""
+    it sends, and every agent that sends to a place it caps; one that gains nothing says why. A path an MCP server's cap
+    newly reads lets its tool calls follow a read of it; each path counts the files it matches in its store."""
     await own_policy(session, principal, policy_id)
     before = await load_policy(session, policy_id)
     if before is None:
@@ -673,9 +673,6 @@ async def impact(
             if destination is None or kind is None:
                 continue
             fields, paths = _gained(scope, (job, cap), (after if job_is else job, after if cap_is else cap))
-            files_only = bool(paths) and kind == "mcp"
-            if kind == "mcp":
-                paths = []
             tools = []
             if job_is and job is not None:
                 tools = [t for c, ts in after.tools.items() for t, on in ts.items() if on and not job.tool(c, t)]
@@ -692,7 +689,7 @@ async def impact(
                     more_fields=max(0, len(fields) - SHOWN),
                     paths=await _file_counts(session, pool, principal, paths),
                     tools=tools,
-                    nothing=None if gains else ("tool_server" if files_only else "job"),
+                    nothing=None if gains else "job",
                 )
             )
     return out

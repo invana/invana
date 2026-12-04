@@ -42,6 +42,7 @@ from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.access.record.recorder import AccessRecorder, delete_expired_events
+from invana.backend.ai.file_tools import drop_old_undo
 from invana.backend.ai.preferences import delete_expired
 from invana.backend.ai.sessions import fail_stale_turns
 from invana.backend.boards.boards import prune_versions
@@ -86,6 +87,7 @@ async def _sweep_sessions(database: Database, settings: Settings) -> None:
                 old = await delete_expired_events(session, settings.access_events_keep_days)
                 await ensure_partitions(session)  # the step log's coming days
                 await drop_old_partitions(session, settings.access_events_keep_days)
+                await drop_old_undo(session)  # what agents' writes replaced, past its keep
             if failed:
                 log.warning("turns_interrupted", turns=failed)
             if gone:

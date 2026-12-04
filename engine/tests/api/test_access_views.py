@@ -361,7 +361,10 @@ def test_raising_a_cap_names_who_gains_a_path_and_who_gains_nothing_and_why(
         ("cases/**/sheet.pdf", "cases/**", None)
     ]
     assert rows["Pager", "lab"]["nothing"] is None
-    assert (rows["Pager", "alerts"]["kind"], rows["Pager", "alerts"]["nothing"]) == ("mcp", "tool_server")
+    assert (rows["Pager", "alerts"]["nothing"], [p["path"] for p in rows["Pager", "alerts"]["paths"]]) == (
+        None,
+        ["cases/**/sheet.pdf"],
+    )
     assert rows["Idle", "lab"]["nothing"] == "job"
 
 

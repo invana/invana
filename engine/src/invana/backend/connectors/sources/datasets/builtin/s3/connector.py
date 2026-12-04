@@ -29,7 +29,7 @@ from botocore.exceptions import BotoCoreError, ClientError, HTTPClientError
 from botocore.exceptions import ConnectionError as StoreConnectionError
 from pydantic import BaseModel, Field, SecretStr
 
-from invana.backend.connectors.sources.datasets.files import FileConnector, StoredFile, readable
+from invana.backend.connectors.sources.datasets.files import FileConnector, StoredFile
 from invana.backend.core.errors import Conflict, SourceRefused, SourceUnavailable
 
 CONNECT_TIMEOUT = 5  # seconds
@@ -120,11 +120,9 @@ class S3Connector(FileConnector):
             )
             for page in pages:
                 for item in page.get("Contents", []):
-                    name = item["Key"][len(self._prefix) :]
-                    if readable(name):
-                        files.append(StoredFile(name=name, size=item["Size"]))
-                        if len(files) == limit:
-                            return files
+                    files.append(StoredFile(name=item["Key"][len(self._prefix) :], size=item["Size"]))
+                    if len(files) == limit:
+                        return files
             return files
 
         return await self._call(walk)
