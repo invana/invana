@@ -12,12 +12,16 @@ job and its destination a cap, else it is refused and the refusal is a step too:
     ...                                                   # send it
     await gate.settle(step, StepState.SENT, tokens_in=812, tokens_out=64, took_ms=930.0)
 
-A Masked value is sent as a stand-in (``PERSON_1``), one per value per session, kept encrypted in ``stand_ins``
-and swapped back in the answer for the person, after the full answer. The leak check refuses a step whose text
-holds a real value the session has a stand-in for::
+A Masked value is sent as a stand-in (``PERSON_NAME_1``), one per value per session, kept encrypted in
+``stand_ins`` with its field and swapped back in the answer for the person, after the full answer. The leak check
+refuses a step whose text holds a real value the session has a stand-in for::
 
-    token = gate.stand_ins.token("PERSON", "Aisha Khan")  # PERSON_1, the same every time in this session
+    token = gate.stand_ins.token("Care.Person.name", "Aisha Khan")  # PERSON_NAME_1, the same all session
     answer, flagged = gate.stand_ins.swap_back(text)      # real values back; unknown or altered stand-ins flagged
+    args = gate.stand_ins.swap_in(text, readable)          # real values in, for the fields ``readable`` lets through
+
+Once a query has sent the LLM a Readable value of a field (``settle(..., values=)``), every later LLM or tool step
+of the session must be allowed that field Readable too, else it is refused ``access.field``.
 
 A file step names its store as the destination; a read is checked against the LLM it goes to (``via``). Once a
 session has read a file, every later LLM or tool step in it must be allowed to read that path too, else it is refused
@@ -37,6 +41,7 @@ import hmac
 import json
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -50,9 +55,10 @@ from invana.backend.core.db import Database
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.scope.scope import MASK
 from invana.backend.policies.compiled import FileAccess, Reach, compile_reach, load_policy
 from invana.backend.policies.destinations import is_private, private_networks
-from invana.backend.policies.errors import Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
+from invana.backend.policies.errors import FieldRefused, Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
 from invana.backend.policies.models import (
     AttachedAs,
     Level,
@@ -68,7 +74,7 @@ from invana.backend.policies.models import (
 
 log = get_logger(__name__)
 
-STAND_IN = re.compile(r"\b([A-Z][A-Z0-9]*)_(\d+)\b")
+STAND_IN = re.compile(r"\b([A-Z][A-Z0-9_]*)_(\d+)\b")
 SENDS = frozenset({StepKind.LLM, StepKind.TOOL})  # steps that leave the engine for a destination
 
 
@@ -76,15 +82,38 @@ def _today() -> date:
     return datetime.now(UTC).date()
 
 
+def _held(value: str) -> bool:
+    """Whether ``value`` is one a stand-in hides: a real value of two characters or more."""
+    return len(value) > 1 and value != MASK
+
+
+def _word(value: str) -> re.Pattern[str]:
+    """``value`` as a whole word, so ``42`` is not found inside ``1427``."""
+    return re.compile(rf"(?<!\w){re.escape(value)}(?!\w)")
+
+
+def stand_in_kind(target: str) -> str:
+    """A field's stand-in name, its type and field upper-snake: ``Air.Passenger.fullName`` → ``PASSENGER_FULL_NAME``."""
+    type_name, prop = target.split(".")[-2:]
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", f"{type_name}_{prop}")
+    return re.sub(r"[^A-Za-z0-9]+", "_", words).strip("_").upper()
+
+
 @dataclass
 class StandIns:
-    """One session's stand-ins: a token per value, the same for the whole session; the values stay here."""
+    """One session's stand-ins: a token per value, the same for the whole session; the values stay here.
+
+    A value people see as ``•••`` (a guardrail masks it) has no real value to hold: it gets a stand-in per record,
+    swapped back to ``•••``.
+    """
 
     box: SecretBox
     key: bytes
     session_id: uuid.UUID | None
-    values: dict[str, str] = field(default_factory=dict)  # token → value
-    tokens: dict[str, str] = field(default_factory=dict)  # value → token
+    values: dict[str, str] = field(default_factory=dict)  # token → what it swaps back to
+    targets: dict[str, str] = field(default_factory=dict)  # token → Model.Type.field
+    tokens: dict[str, str] = field(default_factory=dict)  # digest → token
+    digests: dict[str, str] = field(default_factory=dict)  # token → digest
     new: list[str] = field(default_factory=list)  # tokens made in this run, not yet saved
 
     def _digest(self, value: str) -> str:
@@ -95,16 +124,20 @@ class StandIns:
         if self.session_id is None:
             return
         for row in await session.scalars(select(StandIn).where(StandIn.session_id == self.session_id)):
-            value = self.box.decrypt(row.value)["value"]
-            self.values[row.token], self.tokens[value] = value, row.token
+            self.values[row.token] = self.box.decrypt(row.value)["value"]
+            self.targets[row.token], self.digests[row.token] = row.target, row.digest
+            self.tokens[row.digest] = row.token
 
-    def token(self, kind: str, value: str) -> str:
-        """The stand-in for ``value``: its own if it has one, else the next ``KIND_n``."""
-        if (found := self.tokens.get(value)) is not None:
+    def token(self, target: str, value: str, *, record: str | None = None) -> str:
+        """The stand-in for ``value`` of ``target``: its own if it has one, else the next ``TYPE_FIELD_n``. With
+        ``record``, ``value`` is what people see (``•••``) and the stand-in is that record's."""
+        digest = self._digest(f"{target}#{record}" if record is not None else value)
+        if (found := self.tokens.get(digest)) is not None:
             return found
-        n = 1 + sum(1 for t in self.values if t.startswith(f"{kind}_"))
+        kind = stand_in_kind(target)
+        n = 1 + sum(1 for t in self.targets if t.rsplit("_", 1)[0] == kind)
         made = f"{kind}_{n}"
-        self.values[made], self.tokens[value] = value, made
+        self.values[made], self.targets[made], self.tokens[digest], self.digests[made] = value, target, made, digest
         self.new.append(made)
         return made
 
@@ -117,7 +150,8 @@ class StandIns:
             {
                 "session_id": self.session_id,
                 "token": t,
-                "digest": self._digest(self.values[t]),
+                "target": self.targets[t],
+                "digest": self.digests[t],
                 "value": self.box.encrypt({"value": self.values[t]}),
             }
             for t in self.new
@@ -127,7 +161,7 @@ class StandIns:
 
     def leaked(self, sent: str) -> str | None:
         """A stand-in whose real value is in ``sent``; None when none is."""
-        return next((t for t, v in self.values.items() if len(v) > 1 and v in sent), None)
+        return next((t for t, v in self.values.items() if _held(v) and _word(v).search(sent)), None)
 
     def swap_back(self, answer: str) -> tuple[str, list[str]]:
         """``answer`` with each stand-in swapped for its value, and the stand-ins the map does not hold, flagged."""
@@ -142,6 +176,25 @@ class StandIns:
             return token
 
         return STAND_IN.sub(back, answer), flagged
+
+    def swap_out(self, text: str) -> str:
+        """``text`` with each value the session holds a stand-in for swapped for it, longest first: an earlier
+        answer, swapped back for the person, goes to the LLM again as it was sent."""
+        for token, value in sorted(self.values.items(), key=lambda tv: -len(tv[1])):
+            if _held(value):
+                text = _word(value).sub(token, text)
+        return text
+
+    def swap_in(self, text: str, allowed: Callable[[str], bool]) -> str:
+        """``text`` with each stand-in whose field ``allowed`` lets through swapped for its real value; the rest, and
+        every stand-in for a value people see as ``•••``, stay."""
+
+        def into(match: re.Match[str]) -> str:
+            token = match.group(0)
+            value = self.values.get(token)
+            return value if value is not None and value != MASK and allowed(self.targets[token]) else token
+
+        return STAND_IN.sub(into, text)
 
 
 class Gateway:
@@ -174,6 +227,8 @@ class Gateway:
         self._fields: dict[uuid.UUID, tuple[uuid.UUID | None, dict[str, Level]]] = {}  # open steps' fields
         self._reading: dict[uuid.UUID, tuple[uuid.UUID, str]] = {}  # open file reads: the store and the path
         self.read: set[tuple[uuid.UUID, str]] = set()  # every file this session has read: the store and the path
+        self.held: set[str] = set()  # every field this session was sent a Readable value of: Model.Type.field
+        self.sent_stand_ins: dict[str, int] = {}  # Model.Type.field → the stand-ins this run's queries answered
 
     async def begin(self) -> None:
         """Read the session's stand-ins and the files it has read; call once before the first step."""
@@ -190,6 +245,17 @@ class Gateway:
                     )
                 )
                 self.read |= {(c, n) for c, n in found}
+                held = await session.scalars(
+                    select(StepField.target)
+                    .join(RunStep, RunStep.id == StepField.step_id)
+                    .where(
+                        RunStep.session_id == self.session_id,
+                        RunStep.kind == StepKind.QUERY,
+                        RunStep.state == StepState.SENT,
+                        StepField.level == Level.READABLE,
+                    )
+                )
+                self.held |= set(held)
 
     async def reach(self, destination: Connection | None) -> Reach:
         """What this run's agent may carry to ``destination`` (None: the engine itself, for a query)."""
@@ -232,6 +298,7 @@ class Gateway:
             )
         if kind in SENDS and destination is not None:
             await self._held_files(kind, destination, name, reach, sent)
+            await self._held_fields(kind, destination, name, reach, sent)
         if kind is StepKind.FILE_WRITE and destination is not None and self.read:
             await self._spread_files(destination, name)
         if (token := self.stand_ins.leaked(sent)) is not None:
@@ -256,6 +323,24 @@ class Gateway:
                     side=side,
                     policy=policy.name if policy else None,
                     target=path,
+                )
+                await self._refuse(kind, destination, name, error, sent)
+
+    async def _held_fields(self, kind: StepKind, destination: Connection, name: str, reach: Reach, sent: str) -> None:
+        """Refuse a step to a destination that may not read a field this session was sent the value of: the LLM holds
+        it."""
+        for target in sorted(self.held):
+            type_name, prop = target.rsplit(".", 1)
+            found = reach.field(type_name, prop)
+            if found.level is not Level.READABLE:
+                side = found.limited_by or "cap"
+                policy = reach.cap if side == "cap" else reach.job
+                error = FieldRefused(
+                    f"This conversation was sent {target}, and {destination.name} may not read it, so nothing more is "
+                    "sent there.",
+                    side=side,
+                    policy=policy.name if policy else None,
+                    target=target,
                 )
                 await self._refuse(kind, destination, name, error, sent)
 
@@ -405,19 +490,49 @@ class Gateway:
         tokens_out: int = 0,
         took_ms: float = 0.0,
         rows: int | None = None,
+        values: dict[str, Level] | None = None,
+        stand_ins: dict[str, int] | None = None,
     ) -> None:
         """Close a step: sent or failed, with its tokens, time and, for a query or a list, its rows; a sent step adds
-        to the day's roll-up, and a sent file read to what the session holds."""
+        to the day's roll-up, and a sent file read to what the session holds. ``values``: the fields a query sent the
+        LLM values of, at their level, with ``stand_ins`` the values sent as stand-ins; a Readable one the session
+        holds from then on."""
         connection_id, fields = self._fields.pop(step_id, (None, {}))
+        fields = fields | (values or {})
         reading = self._reading.pop(step_id, None)
         if reading is not None and state is StepState.SENT and rows is None:
             self.read.add(reading)
+        if state is StepState.SENT:
+            self.held |= {t for t, lv in (values or {}).items() if lv is Level.READABLE}
+            for t, n in (stand_ins or {}).items():
+                self.sent_stand_ins[t] = self.sent_stand_ins.get(t, 0) + n
         async with self.database.session() as session:
             await session.execute(
                 update(RunStep)
                 .where(RunStep.id == step_id)
                 .values(state=state, tokens_in=tokens_in, tokens_out=tokens_out, took_ms=took_ms, rows=rows)
             )
+            if values:
+                sent = insert(StepField).values(
+                    [
+                        {
+                            "step_id": step_id,
+                            "day": _today(),
+                            "target": t,
+                            "graph_id": self.graph.id if self.graph else None,
+                            "level": lv,
+                            "stand_ins": (stand_ins or {}).get(t, 0),
+                        }
+                        for t, lv in values.items()
+                    ]
+                )
+                await session.execute(
+                    sent.on_conflict_do_update(
+                        index_elements=["step_id", "day", "target"],
+                        set_={"level": sent.excluded.level, "stand_ins": sent.excluded.stand_ins},
+                    )
+                )
+                await self.stand_ins.save(session)
             if state is StepState.SENT and fields:
                 rows = [
                     {

@@ -33,7 +33,7 @@ from invana.backend.core.logging import get_logger
 from invana.backend.policies.compiled import Reach
 from invana.backend.policies.errors import NoCap, ToolOff
 from invana.backend.policies.gateway import Gateway
-from invana.backend.policies.models import StepKind, StepState
+from invana.backend.policies.models import Level, StepKind, StepState
 
 log = get_logger(__name__)
 
@@ -103,6 +103,23 @@ def _answer(content: list[Any]) -> str:
     return text
 
 
+def _values_in(gate: Gateway, reach: Reach, value: Any) -> Any:
+    """``value`` with each stand-in whose field is Readable at the server (the job and its cap both) swapped for its
+    real value; every other stand-in goes as it is. The step's text keeps the stand-ins."""
+    if isinstance(value, str):
+
+        def readable(target: str) -> bool:
+            type_name, prop = target.rsplit(".", 1)
+            return reach.field(type_name, prop).level is Level.READABLE
+
+        return gate.stand_ins.swap_in(value, readable)
+    if isinstance(value, list):
+        return [_values_in(gate, reach, v) for v in value]
+    if isinstance(value, dict):
+        return {k: _values_in(gate, reach, v) for k, v in value.items()}
+    return value
+
+
 async def call(
     gate: Gateway,
     pool: ConnectorPool,
@@ -129,7 +146,7 @@ async def call(
     began = time.perf_counter()
     try:
         guarded = await pool.guarded(server, principal, record)
-        result = await asyncio.wait_for(guarded.call(offer.tool, arguments), CALL_SECONDS)
+        result = await asyncio.wait_for(guarded.call(offer.tool, _values_in(gate, reach, arguments)), CALL_SECONDS)
     except TimeoutError:
         await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
         raise SourceUnavailable(f"{target} gave no answer in {CALL_SECONDS} seconds.") from None

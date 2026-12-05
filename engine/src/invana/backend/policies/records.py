@@ -7,7 +7,7 @@ Both read the Graph through the person's own connection, in its default World, a
     out.matched, out.total          # 1902, 1940
 
     shown = await preview(acting, PreviewIn(tabs=tabs, graph="case-files", type="CaseFiles.Person"))
-    shown.fields[0].value           # "PERSON_1": Masked, shown as the stand-in it would be sent as, never minted
+    shown.fields[0].value           # "PERSON_NAME_1": Masked, shown as the stand-in it would be sent as, never minted
 """
 
 import uuid
@@ -24,6 +24,7 @@ from invana.backend.ontology.queryplan.ir import Filter
 from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Policy, graph_view, people_level
 from invana.backend.policies.errors import PolicyInvalid
+from invana.backend.policies.gateway import stand_in_kind
 from invana.backend.policies.models import LEVELS, Level
 from invana.backend.policies.overview import policy_from
 from invana.backend.policies.store import PolicyIn, node_type, where_problem
@@ -112,14 +113,13 @@ async def preview(acting: Acting, body: PreviewIn) -> Preview:
     model, _, name = body.type.partition(".")
     page = await list_records(acting, graph, model=model, type=name, limit=1, within=within)
     row = page.records[0] if page.records else None
-    fields, masked = [], 0
+    fields = []
     for p in shape.properties:
         level = min(view.level(body.type, p.name), people_level(people, body.type, p.name), key=LEVELS.index)
         value = None
         if row is not None and level is Level.READABLE:
             value = row.values.get(p.name)
         elif row is not None and level is Level.MASKED:
-            masked += 1
-            value = f"{name.upper()}_{masked}"
+            value = f"{stand_in_kind(f'{body.type}.{p.name}')}_1"
         fields.append(PreviewField(field=p.name, range=str(p.range), level=level, value=value))
     return Preview(key=row.key if row else None, fields=fields)

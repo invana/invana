@@ -290,7 +290,8 @@ class StandIn(HasCreatedAt, Base):
     session_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("assistant_sessions.id", ondelete="CASCADE"), primary_key=True
     )
-    token: Mapped[str] = mapped_column(primary_key=True)  # PERSON_1
+    token: Mapped[str] = mapped_column(primary_key=True)  # PERSON_NAME_1
+    target: Mapped[str]  # the Model.Type.field it stands for
     digest: Mapped[str]  # keyed hash of the value, to find its stand-in again
     value: Mapped[bytes] = mapped_column(LargeBinary)
 

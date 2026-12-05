@@ -176,8 +176,8 @@ async def begin(
             role="system",
             text=_with_instructions(system_prompt(ctx.graph.name, json.loads(overview.text), page), agent),
         ),
-        *history(before),
-        Message(role="user", text=asked),
+        *(m.model_copy(update={"text": gate.stand_ins.swap_out(m.text)}) for m in history(before)),
+        Message(role="user", text=gate.stand_ins.swap_out(asked)),  # a value the session holds goes as its stand-in
     ]
     offset_ms = float(since_first or 0) * 1000
     return Begun(
@@ -342,7 +342,14 @@ async def _llm_step(begun: Begun, messages: list[Message], tools: list[ToolSpec]
 
 async def _one_llm_step(begun: Begun, messages: list[Message], tools: list[ToolSpec], max_tokens: int) -> Conversed:
     sent = as_text([m.model_dump() for m in messages])
-    step = await begun.gate.open(StepKind.LLM, begun.destination, begun.llm, fields=dict(begun.carried), sent=sent)
+    step = await begun.gate.open(
+        StepKind.LLM,
+        begun.destination,
+        begun.llm,
+        fields=dict(begun.carried),
+        stand_ins=dict(begun.gate.sent_stand_ins),
+        sent=sent,
+    )
     began = time.perf_counter()
     try:
         answer = await _in(begun, None, _converse(begun.provider, begun.llm, messages, tools, max_tokens))

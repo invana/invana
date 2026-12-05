@@ -50,13 +50,16 @@ from invana.backend.ontology.models.diff import diff
 from invana.backend.ontology.models.hierarchy import Inherited, effective, geo_of
 from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
 from invana.backend.ontology.queryplan.ir import Filter
+from invana.backend.ontology.scope.scope import MASK
 from invana.backend.ontology.stitches import StitchState, list_stitches
 from invana.backend.policies.compiled import Reach
 from invana.backend.policies.errors import FieldRefused
-from invana.backend.policies.gateway import Gateway
+from invana.backend.policies.gateway import STAND_IN, Gateway
 from invana.backend.policies.models import Level, StepKind, StepState
 
 TYPES_SHOWN = 50  # a model's types listed in one answer; the rest are counted
+ROWS = 20  # records find_records answers the LLM
+CELL_CHARS = 500  # characters of one value find_records answers
 
 
 @dataclass
@@ -352,8 +355,35 @@ async def read_type(run: ToolRun, args: dict[str, Any]) -> ToolResult:
     )
 
 
+def _filter_values(run: ToolRun, where: dict[str, str] | None) -> dict[str, str] | None:
+    """``where`` with each stand-in of this conversation swapped for its value; a stand-in it never made fails."""
+    if not where or run.gate is None:
+        return where
+    held = run.gate.stand_ins
+    kinds = {t.rsplit("_", 1)[0] for t in held.values}
+    for value in where.values():
+        found = STAND_IN.fullmatch(value)
+        if found and found.group(1) in kinds and value not in held.values:
+            raise ValidationFailed(f"{value} is not a stand-in of this conversation.")
+    return {k: held.swap_in(v, lambda _: True) for k, v in where.items()}
+
+
+def _cell(run: ToolRun, target: str, level: Level, value: Any, key: Any) -> Any:
+    """One value as the LLM gets it at ``level``: the value, its stand-in, or ``None`` when it gets none."""
+    if value is None or level not in (Level.READABLE, Level.MASKED):
+        return None
+    if level is Level.READABLE and value != MASK:
+        return value[:CELL_CHARS] + "…" if isinstance(value, str) and len(value) > CELL_CHARS else value
+    if run.gate is None:
+        return MASK
+    if value == MASK:  # people see •••: no real value to hold, so one stand-in per record
+        return run.gate.stand_ins.token(target, MASK, record=str(key))
+    return run.gate.stand_ins.token(target, str(value))
+
+
 async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
-    """How many records match, and their columns; the rows go to the person as filters, never to the LLM."""
+    """How many records match, their columns, and the first ``ROWS`` at the levels the LLM gets each field; every
+    match goes to the person as filters."""
     where = {str(k): str(v) for k, v in (args.get("where") or {}).items()} or None
     q = str(args["q"]) if args.get("q") else None
     async with run.database.session() as session:
@@ -373,6 +403,7 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
                 ),
                 json.dumps({"model": model.name, "type": found.name, "where": where, "q": q}, ensure_ascii=False),
             )
+        real = _filter_values(run, where)
         step = await _query_step(run, model.name, found.name, list(where or {}))
         acting = Acting(session, run.pool, run.principal, run.settings, run.record)
         started = time.perf_counter()
@@ -382,29 +413,49 @@ async def find_records(run: ToolRun, args: dict[str, Any]) -> ToolResult:
                 await _graph(session, run),
                 model=model.name,
                 type=found.name,
-                where=where,
+                where=real,
                 q=q,
-                limit=1,
+                limit=ROWS,
                 within=run.within(model.name, found.name),
             )
         except BaseException:
             if step is not None and run.gate is not None:
                 await run.gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - started) * 1000)
             raise
+        columns = [p.name for p in found.properties if run.sees(model.name, found.name, p.name)]
+        levels = {
+            c: run.reach.field(f"{model.name}.{found.name}", c).level if run.reach else Level.READABLE for c in columns
+        }
+        rows: list[dict[str, Any]] = []
+        values: dict[str, Level] = {}
+        stand_ins: dict[str, int] = {}
+        for record in page.records:
+            row: dict[str, Any] = {}
+            for c in columns:
+                target = f"{model.name}.{found.name}.{c}"
+                cell = _cell(run, target, levels[c], record.values.get(c), record.key)
+                if cell is None:
+                    continue
+                row[c] = cell
+                values[target] = levels[c] if record.values.get(c) != MASK else Level.MASKED
+                if values[target] is Level.MASKED:
+                    stand_ins[target] = stand_ins.get(target, 0) + 1
+            rows.append(row)
         if step is not None and run.gate is not None:
             took = (time.perf_counter() - started) * 1000
-            await run.gate.settle(step, StepState.SENT, took_ms=took, rows=page.total)
-    columns = [p.name for p in found.properties if run.sees(model.name, found.name, p.name)]
+            await run.gate.settle(
+                step, StepState.SENT, took_ms=took, rows=len(rows), values=values, stand_ins=stand_ins
+            )
     block = {
         "kind": "filters",
         "model": model.name,
         "type": found.name,
-        "where": where or {},
+        "where": real or {},
         "q": q,
         "total": page.total,
     }
     return ToolResult(
-        _text({"total": page.total, "columns": columns, "shown_to_the_person": True}),
+        _text({"total": page.total, "columns": columns, "rows": rows, "more": page.total > len(rows)}),
         [block],
         result=f"{page.total:,} match",
         rows=page.total,
@@ -580,8 +631,9 @@ TOOLS: dict[str, AssistantTool] = {
             ToolSpec(
                 name="find_records",
                 description=(
-                    "Find records of a node type by equal property values (where) or text (q). Answers the count and "
-                    "the columns; the matching rows are shown to the person as filters, never to you."
+                    "Find records of a node type by equal property values (where) or text (q). Answers the count, the "
+                    "columns and the first 20 rows: a value you may not read comes as a stand-in (PASSENGER_NAME_1) or "
+                    "not at all; filter on a stand-in as on a value. Every match is shown to the person as filters."
                 ),
                 input_schema={
                     "type": "object",

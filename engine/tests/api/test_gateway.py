@@ -20,7 +20,7 @@ from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
-from invana.backend.policies.errors import Leak, NoCap, NoJob
+from invana.backend.policies.errors import FieldRefused, Leak, NoCap, NoJob
 from invana.backend.policies.gateway import Gateway, drop_old_partitions, ensure_partitions
 from invana.backend.policies.models import (
     AccessPolicy,
@@ -164,9 +164,9 @@ def test_a_stand_in_holds_for_the_session_is_swapped_back_never_leaks_and_goes_w
 
             first = gate()
             await first.begin()
-            aisha = first.stand_ins.token("PERSON", "Aisha Khan")
-            same = first.stand_ins.token("PERSON", "Aisha Khan")
-            sam = first.stand_ins.token("PERSON", "Sam Okafor")
+            aisha = first.stand_ins.token("Care.Person.name", "Aisha Khan")
+            same = first.stand_ins.token("Care.Person.name", "Aisha Khan")
+            sam = first.stand_ins.token("Care.Person.name", "Sam Okafor")
             fields = {"Care.Patient.name": Level.MASKED}
             step = await first.open(StepKind.LLM, provider, LLM, fields=fields, sent=f"{aisha} and {sam}")
             await first.settle(step, StepState.SENT, tokens_in=3)
@@ -175,7 +175,7 @@ def test_a_stand_in_holds_for_the_session_is_swapped_back_never_leaks_and_goes_w
 
             later = gate()
             await later.begin()
-            answer, flagged = later.stand_ins.swap_back(f"{aisha} saw PERSON_9")
+            answer, flagged = later.stand_ins.swap_back(f"{aisha} saw PERSON_NAME_9")
             leaked = None
             try:
                 await later.open(StepKind.LLM, provider, LLM, sent="Aisha Khan is due next week")
@@ -201,13 +201,47 @@ def test_a_stand_in_holds_for_the_session_is_swapped_back_never_leaks_and_goes_w
             await database.dispose()
 
     out = asyncio.run(run())
-    assert out["tokens"] == ("PERSON_1", "PERSON_1", "PERSON_2")
-    assert out["answer"] == "Aisha Khan saw PERSON_9"
-    assert out["flagged"] == ["PERSON_9"]
+    assert out["tokens"] == ("PERSON_NAME_1", "PERSON_NAME_1", "PERSON_NAME_2")
+    assert out["answer"] == "Aisha Khan saw PERSON_NAME_9"
+    assert out["flagged"] == ["PERSON_NAME_9"]
     assert out["leaked"] == "access.leak"
     assert out["daily"] == 2  # two sent steps carried the field: one roll-up row
     assert out["stand_ins"] == (2, 0)
     assert out["texts"] == 0
+
+
+def test_once_a_query_sends_a_readable_value_a_later_step_to_a_cap_that_hides_it_is_refused(
+    settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    add_user("sam")
+
+    async def run() -> tuple[str, str, set[str]]:
+        database, user, provider, graph, talk = await _setup(settings, "sam")
+        box = SecretBox(settings.encryption_key)
+        async with database.session() as session:  # a cap that reads nothing
+            cap = AccessPolicy(owner_id=user.id, name="Lab cap")
+            session.add(cap)
+            await session.flush()
+            session.add(PolicyAttachment(policy_id=cap.id, connection_id=provider.id, kind=AttachedAs.CAP))
+        try:
+
+            def gate() -> Gateway:
+                key = settings.encryption_key
+                return Gateway(database, box, key, user_id=user.id, agent_id=None, graph=graph, session_id=talk.id)
+
+            first = gate()
+            await first.begin()
+            query = await first.open(StepKind.QUERY, None, "find_records", sent="Care.Patient")
+            await first.settle(query, StepState.SENT, rows=1, values={"Care.Patient.name": Level.READABLE})
+            later = gate()  # the next turn: it holds what earlier turns were sent
+            await later.begin()
+            with pytest.raises(FieldRefused) as refused:
+                await later.open(StepKind.LLM, provider, LLM, sent="And the next one?")
+            return refused.value.code, refused.value.extra["target"], later.held
+        finally:
+            await database.dispose()
+
+    assert asyncio.run(run()) == ("access.field", "Care.Patient.name", {"Care.Patient.name"})
 
 
 def test_the_sweep_makes_the_coming_days_and_drops_the_old_ones(settings: Settings) -> None:

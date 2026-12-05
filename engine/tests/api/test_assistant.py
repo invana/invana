@@ -25,9 +25,11 @@ from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.runtime import Context, begin
 from invana.backend.ai.sessions import Session, Turn, TurnState, fail_stale_turns
 from invana.backend.ai.tools import ToolRun, run_tool
+from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.store import actives
 from invana.backend.policies.compiled import Reach, graph_view, load_policy
+from invana.backend.policies.gateway import Gateway
 from tests.conftest import Account
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
@@ -156,9 +158,14 @@ def test_the_tools_answer_the_llm_schema_and_counts_and_never_a_record_value(
 
     assert json.loads(overview)["models"][0]["node_types"] == ["airport(code, name)"]
     assert json.loads(typed)["records"] == 2
-    assert json.loads(found) == {"total": 1, "columns": ["code", "name"], "shown_to_the_person": True}
+    assert json.loads(found) == {
+        "total": 1,
+        "columns": ["code", "name"],
+        "rows": [{"code": "DUB", "name": "Dublin"}],  # no turn, no policy: read as the person
+        "more": False,
+    }
     assert blocks == [{"kind": "filters", "model": "Air", "type": "airport", "where": {}, "q": "Dub", "total": 1}]
-    for text in (overview, typed, found, missing):
+    for text in (overview, typed, missing):
         assert "Dublin" not in text and "DUB" not in text and "SNN" not in text
 
 
@@ -714,6 +721,7 @@ def test_which_records_keep_what_a_run_counts_and_the_count_and_preview_show_it(
     ).json()
     job = client.post("/api/policies", json=tabs, headers=admin).json()["id"]
     state = client.app.state  # type: ignore[attr-defined]
+    gates: list[Gateway] = []  # one conversation's gateway, so a stand-in holds from one call to the next
 
     async def as_job(name: str, args: dict) -> str:
         async with state.database.session() as session:
@@ -722,19 +730,29 @@ def test_which_records_keep_what_a_run_counts_and_the_count_and_preview_show_it(
             policy = await load_policy(session, uuid.UUID(job))
             models = await actives(session, g)
             view = graph_view(policy, g.id, models)
+        if not gates:
+            key = state.settings.encryption_key
+            gates.append(Gateway(state.database, SecretBox(key), key, user_id=user.id, agent_id=None, graph=g))
+            await gates[0].begin()
         reach = Reach(job=policy, cap=policy, job_view=view, cap_view=view)
         principal = Principal(user.id, user.username, "access_token")
-        run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, g.id, reach=reach)
+        run = ToolRun(
+            state.database, state.connector_pool, principal, state.settings, None, g.id, reach=reach, gate=gates[0]
+        )
         return (await run_tool(run, name, args)).text
 
     found = json.loads(client.portal.call(as_job, "find_records", {"model": "Air", "type": "airport"}))
+    named = {"model": "Air", "type": "airport", "where": {"name": "AIRPORT_NAME_1"}}
+    by_stand_in = json.loads(client.portal.call(as_job, "find_records", named))
     typed = json.loads(client.portal.call(as_job, "read_type", {"model": "Air", "type": "airport"}))
 
     assert count == {"matched": 1, "total": 2}
     assert shown["key"] == "DUB"
     assert {f["field"]: (f["level"], f["value"]) for f in shown["fields"]} == {
         "code": ("readable", "DUB"),
-        "name": ("masked", "AIRPORT_1"),
+        "name": ("masked", "AIRPORT_NAME_1"),
     }
     assert found["total"] == 1
+    assert found["rows"] == [{"code": "DUB", "name": "AIRPORT_NAME_1"}]  # Readable is the value, Masked a stand-in
+    assert (by_stand_in["total"], by_stand_in["rows"]) == (1, found["rows"])  # the stand-in filters as its value
     assert typed["records"] == 1
