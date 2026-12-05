@@ -16,7 +16,6 @@
 import {
 	Badge,
 	Button,
-	PanelBox,
 	Table,
 	TableBody,
 	TableCell,
@@ -37,6 +36,7 @@ import {
 	ChoiceList,
 	DestinationChip,
 	KIND,
+	StepPanel,
 } from "./parts";
 import { accessPaths } from "./paths";
 import {
@@ -74,78 +74,65 @@ export function AttachedTab({ policy }: { policy: Policy }) {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<PanelBox
-				title="As a job"
-				aside={
-					<span className="text-muted-foreground text-sm">
-						agents that work under this policy
-					</span>
-				}
-				flush
-			>
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Agent</TableHead>
-							<TableHead>Sends to</TableHead>
-							<TableHead className="w-32" />
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{jobs.map((a) => {
-							const sends =
-								limits.data?.filter((l) => l.agent_id === a.agent_id) ?? [];
-							return (
-								<TableRow key={a.agent_id}>
-									<TableCell>
-										<AgentChip name={a.name} />
-									</TableCell>
-									<TableCell>
-										<span className="flex flex-wrap gap-1">
-											{sends.map((l) => (
-												<DestinationChip
-													key={l.destination_id}
-													name={l.destination}
-													kind={kindOf(l.destination_id)}
-													isPrivate={l.private}
-												/>
-											))}
-										</span>
-									</TableCell>
-									<TableCell className="text-right">
-										<Button asChild size="sm" variant="outline">
-											<Link
-												to={accessPaths.check(
-													a.agent_id ?? undefined,
-													sends[0]?.destination_id,
-												)}
-											>
-												Check access
-											</Link>
-										</Button>
+			<StepPanel title="As a job" hint="agents that work under this policy">
+				<div className="overflow-x-auto border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Agent</TableHead>
+								<TableHead>Sends to</TableHead>
+								<TableHead className="w-32" />
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{jobs.map((a) => {
+								const sends =
+									limits.data?.filter((l) => l.agent_id === a.agent_id) ?? [];
+								return (
+									<TableRow key={a.agent_id}>
+										<TableCell>
+											<AgentChip name={a.name} />
+										</TableCell>
+										<TableCell>
+											<span className="flex flex-wrap gap-1">
+												{sends.map((l) => (
+													<DestinationChip
+														key={l.destination_id}
+														name={l.destination}
+														kind={kindOf(l.destination_id)}
+														isPrivate={l.private}
+													/>
+												))}
+											</span>
+										</TableCell>
+										<TableCell className="text-right">
+											<Button asChild size="sm" variant="outline">
+												<Link
+													to={accessPaths.check(
+														a.agent_id ?? undefined,
+														sends[0]?.destination_id,
+													)}
+												>
+													Check access
+												</Link>
+											</Button>
+										</TableCell>
+									</TableRow>
+								);
+							})}
+							{jobs.length === 0 && (
+								<TableRow>
+									<TableCell colSpan={3} className="text-muted-foreground">
+										No agent works under {policy.name}.
 									</TableCell>
 								</TableRow>
-							);
-						})}
-						{jobs.length === 0 && (
-							<TableRow>
-								<TableCell colSpan={3} className="text-muted-foreground">
-									No agent works under {policy.name}.
-								</TableCell>
-							</TableRow>
-						)}
-					</TableBody>
-				</Table>
-			</PanelBox>
+							)}
+						</TableBody>
+					</Table>
+				</div>
+			</StepPanel>
 
-			<PanelBox
-				title="As a cap"
-				aside={
-					<span className="text-muted-foreground text-sm">
-						LLM providers and MCP servers it holds
-					</span>
-				}
-			>
+			<StepPanel title="As a cap" hint="LLM providers and MCP servers it holds">
 				{caps.length === 0 ? (
 					<p className="text-muted-foreground text-sm">
 						{policy.name} caps nothing.
@@ -162,65 +149,62 @@ export function AttachedTab({ policy }: { policy: Policy }) {
 						))}
 					</span>
 				)}
-			</PanelBox>
+			</StepPanel>
 
-			<PanelBox
+			<StepPanel
 				title="What limits it"
-				aside={
-					<span className="text-muted-foreground text-sm">
-						the caps of where its agents send
-					</span>
-				}
-				flush
+				hint="the caps of where its agents send"
 			>
-				{limits.isPending ? (
-					<Loading />
-				) : limits.isError ? (
-					<ErrorAlert error={limits.error} />
-				) : (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Agent</TableHead>
-								<TableHead>Destination</TableHead>
-								<TableHead>Its cap</TableHead>
-								<TableHead>Holds back</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{limits.data.map((l) => (
-								<TableRow key={`${l.agent_id}-${l.destination_id}`}>
-									<TableCell>{l.agent}</TableCell>
-									<TableCell>
-										<DestinationChip
-											name={l.destination}
-											kind={kindOf(l.destination_id)}
-											isPrivate={l.private}
-										/>
-									</TableCell>
-									<TableCell>
-										{l.cap ?? (
-											<Badge variant="soft" size="sm" tone="warning">
-												sees nothing
-											</Badge>
-										)}
-									</TableCell>
-									<TableCell className="font-mono text-sm">
-										{heldBack(l)}
-									</TableCell>
-								</TableRow>
-							))}
-							{limits.data.length === 0 && (
+				<div className="overflow-x-auto border">
+					{limits.isPending ? (
+						<Loading />
+					) : limits.isError ? (
+						<ErrorAlert error={limits.error} />
+					) : (
+						<Table>
+							<TableHeader>
 								<TableRow>
-									<TableCell colSpan={4} className="text-muted-foreground">
-										No agent of this policy sends anywhere yet.
-									</TableCell>
+									<TableHead>Agent</TableHead>
+									<TableHead>Destination</TableHead>
+									<TableHead>Its cap</TableHead>
+									<TableHead>Holds back</TableHead>
 								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				)}
-			</PanelBox>
+							</TableHeader>
+							<TableBody>
+								{limits.data.map((l) => (
+									<TableRow key={`${l.agent_id}-${l.destination_id}`}>
+										<TableCell>{l.agent}</TableCell>
+										<TableCell>
+											<DestinationChip
+												name={l.destination}
+												kind={kindOf(l.destination_id)}
+												isPrivate={l.private}
+											/>
+										</TableCell>
+										<TableCell>
+											{l.cap ?? (
+												<Badge variant="soft" size="sm" tone="warning">
+													sees nothing
+												</Badge>
+											)}
+										</TableCell>
+										<TableCell className="font-mono text-sm">
+											{heldBack(l)}
+										</TableCell>
+									</TableRow>
+								))}
+								{limits.data.length === 0 && (
+									<TableRow>
+										<TableCell colSpan={4} className="text-muted-foreground">
+											No agent of this policy sends anywhere yet.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
+					)}
+				</div>
+			</StepPanel>
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Button size="sm" onClick={() => setAttaching(true)}>

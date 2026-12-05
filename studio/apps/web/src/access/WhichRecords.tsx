@@ -20,11 +20,12 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
-import { AccessLevelBadge, Badge, Button, PanelBox } from "@invana/ui";
+import { AccessLevelBadge, Badge, Button } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Loading } from "@/app/states";
+import { StepPanel } from "./parts";
 import {
 	type Filter,
 	type PolicyIn,
@@ -247,7 +248,7 @@ export function RecordPreview({
 	if (!at) return null;
 	const name = at.type.split(".").pop();
 	return (
-		<PanelBox
+		<StepPanel
 			title={`A ${name} record, as a tool call carries it`}
 			aside={
 				types.length > 1 && (
@@ -255,7 +256,7 @@ export function RecordPreview({
 						value={String(picked)}
 						onValueChange={(v) => setPicked(Number(v))}
 					>
-						<SelectTrigger aria-label="Preview a type" className="w-56">
+						<SelectTrigger aria-label="Preview a type" className="w-44">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -280,11 +281,16 @@ export function RecordPreview({
 					No {name} record is inside its Which records.
 				</p>
 			) : (
-				<dl className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 text-sm">
+				<dl className="flex flex-col">
 					{preview.data.fields.map((f) => (
-						<div key={f.field} className="contents">
-							<dt className="font-mono text-muted-foreground">{f.field}</dt>
-							<dd className="font-mono">{carried(f)}</dd>
+						<div
+							key={f.field}
+							className="grid grid-cols-[110px_minmax(0,1fr)_auto] items-center gap-2 border-b py-1.5 last:border-b-0"
+						>
+							<dt className="truncate text-muted-foreground text-sm">
+								{f.field}
+							</dt>
+							<dd className="truncate font-mono">{carried(f)}</dd>
 							<dd>
 								<AccessLevelBadge level={f.level} />
 							</dd>
@@ -292,6 +298,6 @@ export function RecordPreview({
 					))}
 				</dl>
 			)}
-		</PanelBox>
+		</StepPanel>
 	);
 }

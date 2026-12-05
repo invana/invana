@@ -9,7 +9,11 @@
  * | `PolicyChip` | a policy, by name; opens it when `onOpen` is given |
  * | `Suggested` | the **suggested** mark on a drafted row, with the words it came from |
  * | `ChoiceList` | a checkbox card per thing a policy may cover: a model, a file store, an MCP server |
- * | `StepPanel` | one bordered part of a New policy step: its eyebrow (`1 · Which models`), a hint, its body |
+ * | `StepPanel` | one bordered part of an Access page: its eyebrow (`1 · Which models`), a hint, its body |
+ * | `AccessHeader` | a page's header strip: its icon, name, one muted line, its actions |
+ * | `StripTabs` | a page's tabs, underlined, each with a muted count (`Models 1 model`) |
+ * | `Note` | one bordered line of help or warning, with its icon |
+ * | `RemovableChip` | a thing a policy covers, with × to drop it: `Sees case-files › CaseFiles ×` |
  * | `ChoiceDialog` | a `ChoiceList` in a modal, for a policy tab's **+ Add** |
  * | `modelLabel` | `Graph › Model` |
  */
@@ -27,11 +31,14 @@ import {
 	DialogTitle,
 	Eyebrow,
 	ResourceChip,
+	Tabs,
+	TabsList,
+	TabsTrigger,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@invana/ui";
-import { Bot, Server, Shield } from "lucide-react";
+import { Bot, Server, Shield, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 export const KIND: Record<string, string> = {
@@ -247,4 +254,117 @@ export function when(iso: string) {
 	return at.toDateString() === new Date().toDateString()
 		? at.toLocaleTimeString(undefined, { timeStyle: "short" })
 		: at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** A page's header strip: its icon, name, one muted line, and its actions at the right. */
+export function AccessHeader({
+	icon,
+	title,
+	lead,
+	actions,
+}: {
+	icon?: ReactNode;
+	title: ReactNode;
+	lead?: ReactNode;
+	actions?: ReactNode;
+}) {
+	return (
+		<header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b bg-card px-6 py-2.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
+			{icon ?? <Shield aria-hidden />}
+			<h1 className="font-semibold text-[22px]">{title}</h1>
+			{lead && <span className="text-muted-foreground text-sm">{lead}</span>}
+			<span className="flex-1" />
+			{actions && <span className="flex items-center gap-2">{actions}</span>}
+		</header>
+	);
+}
+
+export interface StripTab {
+	key: string;
+	label: ReactNode;
+	/** Muted after the label: `1 model`, `3 tools`. */
+	count?: ReactNode;
+}
+
+/**
+ * A page's tabs, underlined, as the boards draw them. The kit's `Tabs` has no underline variant yet, so the
+ * strip is styled here; it moves to the kit as `variant="underline"` once kit releases resume.
+ */
+export function StripTabs({
+	tabs,
+	value,
+	onValueChange,
+}: {
+	tabs: StripTab[];
+	value: string;
+	onValueChange: (key: string) => void;
+}) {
+	return (
+		<Tabs value={value} onValueChange={onValueChange}>
+			<TabsList className="h-control-lg w-full shrink-0 justify-start rounded-none border-b bg-card p-0 px-4">
+				{tabs.map((t) => (
+					<TabsTrigger
+						key={t.key}
+						value={t.key}
+						className="h-control-lg gap-2 rounded-none px-3.5 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_-2px_0_var(--color-primary)] data-[state=active]:ring-0"
+					>
+						<span>{t.label}</span>
+						{t.count !== undefined && (
+							<span className="font-normal text-muted-foreground text-sm">
+								{t.count}
+							</span>
+						)}
+					</TabsTrigger>
+				))}
+			</TabsList>
+		</Tabs>
+	);
+}
+
+/** One bordered line of help or warning, with its icon. */
+export function Note({
+	icon,
+	children,
+}: {
+	icon: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<div className="flex items-start gap-2 border px-3 py-2 text-muted-foreground text-sm [&>svg]:size-3.5 [&>svg]:shrink-0">
+			{icon}
+			<span>{children}</span>
+		</div>
+	);
+}
+
+/** A thing a policy covers, with × to drop it: `case-files › CaseFiles ×`. */
+export function RemovableChip({
+	icon,
+	label,
+	hint,
+	onRemove,
+}: {
+	icon?: ReactNode;
+	label: ReactNode;
+	hint?: ReactNode;
+	/** Left out: read-only, no ×. */
+	onRemove?: () => void;
+}) {
+	return (
+		<span className="inline-flex h-7 items-center gap-1.5 rounded-control border border-primary bg-secondary px-2.5 [&>svg]:size-3.5 [&>svg]:text-muted-foreground">
+			{icon}
+			<b>{label}</b>
+			{hint && <span className="text-muted-foreground text-sm">{hint}</span>}
+			{onRemove && (
+				<button
+					type="button"
+					aria-label={`Drop ${typeof label === "string" ? label : "it"}`}
+					className="text-muted-foreground hover:text-foreground"
+					onClick={onRemove}
+				>
+					<X className="size-3.5" />
+				</button>
+			)}
+		</span>
+	);
 }

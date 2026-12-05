@@ -13,7 +13,6 @@ import { Switch } from "@invana/forms";
 import {
 	Badge,
 	Button,
-	PanelBox,
 	Table,
 	TableBody,
 	TableCell,
@@ -21,7 +20,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Plus, X } from "lucide-react";
+import { Plus, Server } from "lucide-react";
 import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
@@ -33,6 +32,7 @@ import {
 	ChoiceDialog,
 	ChoiceList,
 	DestinationChip,
+	RemovableChip,
 	StepPanel,
 	Suggested,
 } from "./parts";
@@ -135,75 +135,68 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 		);
 
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center gap-2 text-sm">
-				<span className="text-muted-foreground">May call tools on</span>
-				{shown.map((s) => (
-					<span key={s.id} className="flex items-center gap-1">
-						<span className="font-medium">{s.name}</span>
-						{onChange && (
-							<Button
-								size="icon-xs"
-								variant="ghost"
-								aria-label={`Drop ${s.name}`}
-								onClick={() => toggle(s.id, false)}
-							>
-								<X />
-							</Button>
-						)}
+		<div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-5">
+			<div className="flex min-w-0 flex-col gap-4">
+				<div className="flex flex-wrap items-center gap-2">
+					<span>May call tools on</span>
+					{shown.map((s) => (
+						<RemovableChip
+							key={s.id}
+							icon={<Server aria-hidden />}
+							label={s.name}
+							onRemove={onChange && (() => toggle(s.id, false))}
+						/>
+					))}
+					{onChange && (
+						<Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
+							<Plus />
+							Add an MCP server
+						</Button>
+					)}
+					<span className="text-muted-foreground">
+						· a tool not switched on is Hidden
 					</span>
+				</div>
+				{shown.map((s) => (
+					<ServerSection
+						key={s.id}
+						server={s}
+						value={value}
+						onChange={onChange}
+						why={why}
+						steps={false}
+					/>
 				))}
-				{onChange && (
-					<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-						<Plus />
-						Add an MCP server
-					</Button>
-				)}
-				<span className="text-muted-foreground">
-					a tool not switched on is Hidden
-				</span>
 			</div>
-			{shown.map((s) => (
-				<ServerSection
-					key={s.id}
-					server={s}
-					value={value}
-					onChange={onChange}
-					why={why}
-					steps={false}
-				/>
-			))}
-			{
-				<PanelBox title="Three switches, one call">
-					<ul className="flex flex-col gap-1 text-sm">
-						<li>
-							<span className="font-medium">Settings</span>
-							<span className="text-muted-foreground">
-								{" "}
-								· is the tool on in this install?
-							</span>
-						</li>
-						<li>
-							<span className="font-medium">This policy</span>
-							<span className="text-muted-foreground">
-								{" "}
-								· may these agents call it?
-							</span>
-						</li>
-						<li>
-							<span className="font-medium">The server's cap</span>
-							<span className="text-muted-foreground">
-								{" "}
-								· what may a call to it carry?
-							</span>
-						</li>
-					</ul>
-					<p className="mt-2 text-muted-foreground text-sm">
-						A call goes through only when all three allow it, and carries no
-						more than the Models tab and the server's cap allow.
-					</p>
-				</PanelBox>
-			}
+			<div className="flex flex-col gap-4">
+				<StepPanel title="What a call may carry">
+					<span className="text-sm">
+						No more than the Models tab allows, and no more than the server's
+						cap. A stand-in such as PERSON_1 is swapped back only for a field
+						Readable on both; a Masked name stays a stand-in in the call.
+					</span>
+				</StepPanel>
+				<StepPanel title="Three switches, one call">
+					<dl className="flex flex-col text-sm">
+						{[
+							["Settings", "is the tool on in this install?"],
+							["This policy", "may these agents call it?"],
+							["The server's cap", "what may a call to it carry?"],
+						].map(([what, asks]) => (
+							<div
+								key={what}
+								className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0"
+							>
+								<dt className="font-semibold">{what}</dt>
+								<dd className="text-muted-foreground">{asks}</dd>
+							</div>
+						))}
+					</dl>
+					<span className="text-muted-foreground text-sm">
+						A call goes through only when all three allow it.
+					</span>
+				</StepPanel>
+			</div>
 			{adding && (
 				<ChoiceDialog
 					title="Add an MCP server"
@@ -327,8 +320,9 @@ function ServerSection({
 			</StepPanel>
 		);
 	return (
-		<PanelBox
-			title={
+		<StepPanel
+			title={server.name}
+			aside={
 				<span className="flex items-center gap-2">
 					<DestinationChip
 						name={server.name}
@@ -347,9 +341,8 @@ function ServerSection({
 						))}
 				</span>
 			}
-			flush
 		>
-			{table}
-		</PanelBox>
+			<div className="overflow-x-auto border">{table}</div>
+		</StepPanel>
 	);
 }

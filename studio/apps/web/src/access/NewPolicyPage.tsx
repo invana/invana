@@ -34,13 +34,10 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
-	Tabs,
-	TabsList,
-	TabsTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { Check, Info, Shield, Sparkles, TriangleAlert } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Check, Info, Sparkles, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { type Agent, type ProblemError, useAgents } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
@@ -48,7 +45,14 @@ import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
 import { FilesEditor } from "./FilesEditor";
 import { ModelChoices, ModelFieldsPanel } from "./ModelsEditor";
-import { ChoiceList, modelLabel, StepPanel } from "./parts";
+import {
+	AccessHeader,
+	ChoiceList,
+	modelLabel,
+	Note,
+	StepPanel,
+	StripTabs,
+} from "./parts";
 import { accessPaths } from "./paths";
 import {
 	type PolicyIn,
@@ -166,48 +170,43 @@ function Wizard({
 
 	return (
 		<div className="flex h-full flex-col bg-card">
-			<header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b px-6 py-2.5">
-				<Shield className="size-4 text-muted-foreground" aria-hidden />
-				<h1 className="font-semibold text-[22px]">New policy</h1>
-				<span className="text-muted-foreground text-sm">
-					{agent ? `from ${agent.name}'s instructions · ` : ""}nothing is saved
-					until the last step
-				</span>
-				<span className="flex-1" />
-				<Select
-					value={agent?.id ?? "blank"}
-					onValueChange={(v) =>
-						navigate(accessPaths.newPolicy(v === "blank" ? undefined : v))
-					}
-				>
-					<SelectTrigger aria-label="Start from" className="w-80">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value="blank">Start from: nothing</SelectItem>
-						{agents.map((a) => (
-							<SelectItem key={a.id} value={a.id}>
-								Start from: {a.name}'s instructions
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			</header>
-			<Tabs value={String(step)} onValueChange={(v) => setStep(Number(v))}>
-				{/* The board's underline strip: the kit's Tabs has no such variant yet, so it is styled here. */}
-				<TabsList className="h-control-lg w-full justify-start rounded-none border-b bg-card p-0 px-4">
-					{STEPS.map((label, i) => (
-						<TabsTrigger
-							key={label}
-							value={String(i)}
-							className="h-control-lg gap-2 rounded-none px-3.5 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_-2px_0_var(--color-primary)] data-[state=active]:ring-0"
-						>
+			<AccessHeader
+				title="New policy"
+				lead={`${agent ? `from ${agent.name}'s instructions · ` : ""}nothing is saved until the last step`}
+				actions={
+					<Select
+						value={agent?.id ?? "blank"}
+						onValueChange={(v) =>
+							navigate(accessPaths.newPolicy(v === "blank" ? undefined : v))
+						}
+					>
+						<SelectTrigger aria-label="Start from" className="w-80">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="blank">Start from: nothing</SelectItem>
+							{agents.map((a) => (
+								<SelectItem key={a.id} value={a.id}>
+									Start from: {a.name}'s instructions
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				}
+			/>
+			<StripTabs
+				value={String(step)}
+				onValueChange={(v) => setStep(Number(v))}
+				tabs={STEPS.map((label, i) => ({
+					key: String(i),
+					label: (
+						<span className="flex items-center gap-2">
 							<StepMark n={i + 1} done={i < step} current={i === step} />
 							<span>{label}</span>
-						</TabsTrigger>
-					))}
-				</TabsList>
-			</Tabs>
+						</span>
+					),
+				}))}
+			/>
 
 			<div className="min-h-0 flex-1 overflow-auto">
 				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
@@ -352,16 +351,6 @@ function StepMark({
 		>
 			{done ? <Check className="size-3 text-success" /> : n}
 		</span>
-	);
-}
-
-/** One bordered line of help or warning above a step's panels. */
-function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-	return (
-		<div className="flex items-start gap-2 border px-3 py-2 text-muted-foreground text-sm [&>svg]:size-3.5 [&>svg]:shrink-0">
-			{icon}
-			<span>{children}</span>
-		</div>
 	);
 }
 

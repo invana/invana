@@ -13,12 +13,19 @@
  * **Give it a cap** opens a modal of the person's policies; picking one attaches it as the destination's cap.
  */
 
-import { RadioGroup, RadioGroupItem } from "@invana/forms";
+import {
+	RadioGroup,
+	RadioGroupItem,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@invana/forms";
 import {
 	Badge,
 	Button,
 	EmptyState,
-	PanelBox,
 	SegmentedControl,
 	Table,
 	TableBody,
@@ -28,21 +35,23 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { Plus } from "lucide-react";
+import { EyeOff, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { agentPaths } from "@/agents/paths";
 import { ago } from "@/app/ago";
 import { useFreshSignIn } from "@/app/FreshSignIn";
-import { count, PageTitle } from "@/app/PageTitle";
+import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import {
+	AccessHeader,
 	AgentChip,
 	ChoiceDialog,
 	DestinationChip,
 	KIND,
 	modelLabel,
+	StepPanel,
 } from "./parts";
 import { accessPaths } from "./paths";
 import {
@@ -71,8 +80,8 @@ export function PoliciesPage() {
 		setParams(next, { replace: true });
 	};
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<PageTitle
+		<div className="flex h-full flex-col bg-card">
+			<AccessHeader
 				title="Policies"
 				lead={
 					overview.data
@@ -85,7 +94,7 @@ export function PoliciesPage() {
 				}
 				actions={
 					<>
-						<Button asChild size="sm" variant="outline">
+						<Button asChild size="sm" variant="ghost">
 							<Link to={accessPaths.check()}>Check access</Link>
 						</Button>
 						<Button asChild size="sm">
@@ -97,133 +106,137 @@ export function PoliciesPage() {
 					</>
 				}
 			/>
-			<div className="flex flex-wrap items-center gap-4 text-sm">
-				<span className="flex items-center gap-2">
-					<span className="text-muted-foreground">Graph</span>
-					<SegmentedControl
-						size="xs"
-						aria-label="Graph"
-						value={graph}
-						onValueChange={(v) => pick("graph", v)}
-						options={[
-							{ value: "", label: "All" },
-							...(graphs.data ?? []).map((g) => ({
-								value: g.name,
-								label: g.name,
-							})),
-						]}
-					/>
-				</span>
-				<span className="flex items-center gap-2">
-					<span className="text-muted-foreground">Used as</span>
-					<SegmentedControl
-						size="xs"
-						aria-label="Used as"
-						value={as}
-						onValueChange={(v) => pick("as", v)}
-						options={[
-							{ value: "", label: "Either" },
-							{ value: "job", label: "Job" },
-							{ value: "cap", label: "Cap" },
-						]}
-					/>
-				</span>
-			</div>
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					<div className="flex flex-wrap items-center gap-2 text-sm">
+						<span className="text-muted-foreground">Graph</span>
+						<SegmentedControl
+							size="xs"
+							aria-label="Graph"
+							value={graph}
+							onValueChange={(v) => pick("graph", v)}
+							options={[
+								{ value: "", label: "All" },
+								...(graphs.data ?? []).map((g) => ({
+									value: g.name,
+									label: g.name,
+								})),
+							]}
+						/>
+						<span className="text-muted-foreground">Used as</span>
+						<Select
+							value={as || "either"}
+							onValueChange={(v) => pick("as", v === "either" ? "" : v)}
+						>
+							<SelectTrigger aria-label="Used as" className="w-36">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="either">Job and cap</SelectItem>
+								<SelectItem value="job">Job</SelectItem>
+								<SelectItem value="cap">Cap</SelectItem>
+							</SelectContent>
+						</Select>
+						<span className="flex-1" />
+						<span className="text-muted-foreground">
+							a policy shows under every Graph its Models tab names
+						</span>
+					</div>
 
-			{blind.data && blind.data.length > 0 && (
-				<PanelBox title="Sees nothing" flush>
-					<Table>
-						<TableBody>
+					{blind.data && blind.data.length > 0 && (
+						<StepPanel title="Sees nothing">
 							{blind.data.map((s) => (
-								<TableRow key={`${s.kind}-${s.id}`}>
-									<TableCell>
-										{s.kind === "agent" ? (
-											<AgentChip name={s.name} />
-										) : (
-											<DestinationChip
-												name={s.name}
-												kind={s.kind}
-												isPrivate={s.private}
-											/>
-										)}
-									</TableCell>
-									<TableCell>
-										<Badge variant="soft" size="sm" tone="warning">
-											Sees nothing
-										</Badge>{" "}
-										<span className="text-muted-foreground text-sm">
-											{s.kind === "agent"
-												? `added ${ago(s.added_at)}`
-												: s.runs === 0
-													? "no agent runs on it yet"
-													: `${count(s.runs, "run")} sent to it`}
-										</span>
-									</TableCell>
-									<TableCell className="text-right">
-										{s.kind === "agent" ? (
-											<Button asChild size="sm" variant="outline">
-												<Link to={agentPaths.agent(s.id, "access")}>
-													Set up its access
-												</Link>
-											</Button>
-										) : (
-											<Button
-												size="sm"
-												variant="outline"
-												onClick={() => setCapping(s)}
-											>
-												Give it a cap
-											</Button>
-										)}
-									</TableCell>
-								</TableRow>
+								<div
+									key={`${s.kind}-${s.id}`}
+									className="flex items-center gap-2.5"
+								>
+									{s.kind === "agent" ? (
+										<AgentChip name={s.name} />
+									) : (
+										<DestinationChip
+											name={s.name}
+											kind={s.kind}
+											isPrivate={s.private}
+										/>
+									)}
+									<span className="inline-flex h-6 items-center gap-1 rounded-control border border-warning border-dashed px-2 text-sm text-warning">
+										<EyeOff className="size-3.5" aria-hidden />
+										Sees nothing
+									</span>
+									<span className="text-muted-foreground text-sm">
+										{s.kind === "agent"
+											? `added ${ago(s.added_at)}`
+											: s.runs === 0
+												? "no agent runs on it yet"
+												: `${count(s.runs, "run")} sent to it`}
+									</span>
+									<span className="flex-1" />
+									{s.kind === "agent" ? (
+										<Button asChild size="sm" variant="ghost">
+											<Link to={agentPaths.agent(s.id, "access")}>
+												Set up its access
+											</Link>
+										</Button>
+									) : (
+										<Button
+											size="sm"
+											variant="ghost"
+											onClick={() => setCapping(s)}
+										>
+											Give it a cap
+										</Button>
+									)}
+								</div>
 							))}
-						</TableBody>
-					</Table>
-				</PanelBox>
-			)}
+						</StepPanel>
+					)}
 
-			{policies.isPending ? (
-				<Loading />
-			) : policies.isError ? (
-				<ErrorAlert error={policies.error} onRetry={() => policies.refetch()} />
-			) : policies.data.length === 0 ? (
-				<EmptyState
-					title="No policy here"
-					description={
-						graph || as
-							? "No policy matches these filters."
-							: "A policy says what an agent, an LLM or a tool may see. Make one to give an agent its job."
-					}
-				/>
-			) : (
-				<div className="border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Policy</TableHead>
-								<TableHead>Used as</TableHead>
-								<TableHead>Graphs</TableHead>
-								<TableHead>Models</TableHead>
-								<TableHead>Files</TableHead>
-								<TableHead>Tools</TableHead>
-								<TableHead>Attached to</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{policies.data.map((p) => (
-								<PolicyRow key={p.id} policy={p} />
-							))}
-						</TableBody>
-					</Table>
+					{policies.isPending ? (
+						<Loading />
+					) : policies.isError ? (
+						<ErrorAlert
+							error={policies.error}
+							onRetry={() => policies.refetch()}
+						/>
+					) : policies.data.length === 0 ? (
+						<EmptyState
+							title="No policy here"
+							description={
+								graph || as
+									? "No policy matches these filters."
+									: "A policy says what an agent, an LLM or a tool may see. Make one to give an agent its job."
+							}
+						/>
+					) : (
+						<div className="border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Policy</TableHead>
+										<TableHead>Used as</TableHead>
+										<TableHead>Graphs</TableHead>
+										<TableHead>Models</TableHead>
+										<TableHead>Files</TableHead>
+										<TableHead>Tools</TableHead>
+										<TableHead>Attached to</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{policies.data.map((p) => (
+										<PolicyRow key={p.id} policy={p} />
+									))}
+								</TableBody>
+							</Table>
+						</div>
+					)}
+					<p className="text-muted-foreground text-sm">
+						A job is attached to an agent. A cap is attached to an LLM provider
+						or MCP server and holds what may be sent there. An agent gets the
+						stricter of its job and the cap of where it sends. A policy that is
+						attached can't be deleted.
+					</p>
 				</div>
-			)}
-			<p className="text-muted-foreground text-sm">
-				A job is attached to an agent. A cap is attached to an LLM provider or
-				MCP server and holds what may be sent there. An agent gets the stricter
-				of its job and the cap of where it sends. A policy that is attached
-				can't be deleted.
-			</p>
+			</div>
 			{capping && (
 				<CapDialog destination={capping} onClose={() => setCapping(null)} />
 			)}

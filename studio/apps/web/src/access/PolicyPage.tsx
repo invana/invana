@@ -16,8 +16,7 @@
  */
 
 import {
-	Alert,
-	AlertDescription,
+	AccessLevelBadge,
 	AlertDialog,
 	AlertDialogAction,
 	AlertDialogCancel,
@@ -28,28 +27,37 @@ import {
 	AlertDialogTitle,
 	Badge,
 	Button,
-	RecordHeader,
-	Tabs,
-	TabsList,
-	TabsTrigger,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { TriangleAlert } from "lucide-react";
+import { Box, Info, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { type ProblemError, usePolicy } from "@/agents/queries";
 import { ago } from "@/app/ago";
 import { useCrumbName } from "@/app/crumbNames";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { AttachedTab } from "./AttachedTab";
 import { FilesEditor } from "./FilesEditor";
 import { HistoryDialog } from "./HistoryDialog";
-import { LadderLegend, ModelChoices, ModelsEditor } from "./ModelsEditor";
-import { ChoiceDialog, modelLabel } from "./parts";
+import {
+	LadderLegend,
+	ModelChoices,
+	ModelsEditor,
+	RecordPreviews,
+} from "./ModelsEditor";
+import {
+	AccessHeader,
+	ChoiceDialog,
+	modelLabel,
+	Note,
+	RemovableChip,
+	StripTabs,
+} from "./parts";
 import { accessPaths, type PolicyTab } from "./paths";
 import {
 	type Gain,
@@ -129,11 +137,23 @@ function Loaded({ policy }: { policy: Policy }) {
 	const stores = new Set(draft.paths.map((p) => p.connection_id)).size;
 	const toolsOn = draft.tools.filter((t) => t.on).length;
 	const counts: Record<PolicyTab, string> = {
-		models: policy.builtin ? "every model" : `${draft.models.length}`,
-		files: `${stores}`,
-		tools: `${toolsOn}`,
+		models: policy.builtin
+			? "every model"
+			: count(draft.models.length, "model"),
+		files: count(stores, "store"),
+		tools: count(toolsOn, "tool"),
 		attached: `${policy.attached.length}`,
 	};
+	const dropModel = (graph: string, model: string) =>
+		setDraft({
+			...draft,
+			models: draft.models.filter(
+				(m) => !(m.graph === graph && m.model === model),
+			),
+			fields: draft.fields.filter(
+				(f) => !(f.graph === graph && f.target.startsWith(`${model}.`)),
+			),
+		});
 
 	const duplicate = () =>
 		fresh
@@ -142,32 +162,22 @@ function Loaded({ policy }: { policy: Policy }) {
 			.catch(() => undefined);
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<RecordHeader
-				variant="page"
-				className="px-0"
-				crumbs={[
-					{
-						label: "Policies",
-						onClick: () => navigate(accessPaths.policies()),
-					},
-					policy.name,
-				]}
-				chips={
-					<>
+		<div className="flex h-full flex-col bg-card">
+			<AccessHeader
+				title={policy.name}
+				lead={
+					<span className="flex flex-wrap items-center gap-2">
 						{policy.builtin && (
 							<Badge variant="soft" size="sm" tone="info">
 								starter · built in
 							</Badge>
 						)}
-						<span className="text-muted-foreground text-sm">
-							{[
-								"policy",
-								role || "attached to nothing",
-								`changed ${ago(policy.updated_at)}${policy.changed_by ? ` by ${policy.changed_by}` : ""}`,
-							].join(" · ")}
-						</span>
-					</>
+						{[
+							"policy",
+							role || "attached to nothing",
+							`changed ${ago(policy.updated_at)}${policy.changed_by ? ` by ${policy.changed_by}` : ""}`,
+						].join(" · ")}
+					</span>
 				}
 				actions={
 					<>
@@ -208,7 +218,7 @@ function Loaded({ policy }: { policy: Policy }) {
 								{dirty && (
 									<Button
 										size="sm"
-										variant="outline"
+										variant="ghost"
 										onClick={() => setDraft(saved)}
 									>
 										Discard
@@ -231,88 +241,98 @@ function Loaded({ policy }: { policy: Policy }) {
 					</>
 				}
 			/>
-			{policy.note && <p className="text-muted-foreground">{policy.note}</p>}
-			{policy.builtin && (
-				<Alert>
-					<AlertDescription>
-						The starter is the install's: every person reads and attaches it, no
-						one changes it. Duplicate it to make one of your own.
-					</AlertDescription>
-				</Alert>
-			)}
-			{dirty && gains.length > 0 && (
-				<Alert tone="warning">
-					<TriangleAlert aria-hidden />
-					<AlertDescription>
-						Saving lets more through. {gains.map(gained).join(" · ")}. Saving
-						asks you to sign in again.
-					</AlertDescription>
-				</Alert>
-			)}
-			{failed && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(failed)}
-				</p>
-			)}
-			<Tabs
+			<StripTabs
 				value={open}
 				onValueChange={(next) =>
 					setParams(next === "models" ? {} : { tab: next }, { replace: true })
 				}
-			>
-				<TabsList className="w-full justify-start">
-					{TABS.map((t) => (
-						<TabsTrigger key={t.key} value={t.key} count={counts[t.key]}>
-							{t.label}
-						</TabsTrigger>
-					))}
-				</TabsList>
-			</Tabs>
-			{open === "models" && (
-				<div className="flex flex-col gap-4">
-					<LadderLegend ladder="fields" />
-					{policy.builtin ? (
-						<p className="text-muted-foreground text-sm">
-							Every model of every Graph, every field at Metadata only: the
-							shape of your data, no values.
-						</p>
-					) : (
-						<div className="flex flex-wrap items-center gap-2 text-sm">
-							<span className="text-muted-foreground">Sees</span>
-							{draft.models.map((m) => (
-								<Badge key={`${m.graph}-${m.model}`} variant="outline">
-									{modelLabel(m.graph, m.model)}
-								</Badge>
-							))}
-							<Button
-								size="sm"
-								variant="outline"
-								onClick={() => setAddingModel(true)}
-							>
-								Add or drop a model
-							</Button>
-							<span className="text-muted-foreground">
-								every other model is Hidden
-							</span>
-						</div>
+				tabs={TABS.map((t) => ({
+					key: t.key,
+					label: t.label,
+					count: counts[t.key],
+				}))}
+			/>
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					{policy.note && (
+						<p className="text-muted-foreground">{policy.note}</p>
 					)}
-					<ModelsEditor value={draft} onChange={edit} people={policy.people} />
+					{policy.builtin && (
+						<Note icon={<Info />}>
+							The starter is the install's: every person reads and attaches it,
+							no one changes it. Duplicate it to make one of your own.
+						</Note>
+					)}
+					{dirty && gains.length > 0 && (
+						<Note icon={<TriangleAlert className="text-warning" />}>
+							Saving lets more through. {gains.map(gained).join(" · ")}. Saving
+							asks you to sign in again.
+						</Note>
+					)}
+					{failed && (
+						<p role="alert" className="text-destructive text-sm">
+							{problemMessage(failed)}
+						</p>
+					)}
+					{open === "models" && (
+						<>
+							<LadderLegend ladder="fields" />
+							<div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-5">
+								<div className="flex min-w-0 flex-col gap-4">
+									{policy.builtin ? (
+										<p className="text-muted-foreground text-sm">
+											Every model of every Graph, every field at Metadata only:
+											the shape of your data, no values.
+										</p>
+									) : (
+										<div className="flex flex-wrap items-center gap-2">
+											<span>Sees</span>
+											{draft.models.map((m) => (
+												<RemovableChip
+													key={`${m.graph}-${m.model}`}
+													icon={<Box aria-hidden />}
+													label={modelLabel(m.graph, m.model)}
+													onRemove={() => dropModel(m.graph, m.model)}
+												/>
+											))}
+											<Button
+												size="sm"
+												variant="ghost"
+												onClick={() => setAddingModel(true)}
+											>
+												<Plus />
+												Add a model
+											</Button>
+											<span className="text-muted-foreground">
+												· every other model is
+											</span>
+											<AccessLevelBadge level="hidden" />
+										</div>
+									)}
+									<ModelsEditor
+										value={draft}
+										onChange={edit}
+										people={policy.people}
+									/>
+								</div>
+								<div className="flex flex-col gap-4">
+									<RecordPreviews value={draft} />
+								</div>
+							</div>
+						</>
+					)}
+					{open === "files" && (
+						<>
+							<LadderLegend ladder="files" />
+							<FilesEditor value={draft} onChange={edit} layout="tab" />
+						</>
+					)}
+					{open === "tools" && (
+						<ToolsEditor value={draft} onChange={edit} layout="tab" />
+					)}
+					{open === "attached" && <AttachedTab policy={policy} />}
 				</div>
-			)}
-			{open === "files" && (
-				<div className="flex flex-col gap-4">
-					<LadderLegend ladder="files" />
-					<FilesEditor value={draft} onChange={edit} layout="tab" />
-					<p className="text-muted-foreground text-sm">
-						Read sends a file as it is: every name inside goes too. To mask
-						names in files, model them and set their fields on Models.
-					</p>
-				</div>
-			)}
-			{open === "tools" && (
-				<ToolsEditor value={draft} onChange={edit} layout="tab" />
-			)}
-			{open === "attached" && <AttachedTab policy={policy} />}
+			</div>
 
 			{addingModel && (
 				<ChoiceDialog

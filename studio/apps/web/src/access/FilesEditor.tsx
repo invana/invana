@@ -15,8 +15,6 @@ import {
 	AccessLevelBadge,
 	AccessLevelPicker,
 	Button,
-	PanelBox,
-	ResourceChip,
 	Table,
 	TableBody,
 	TableCell,
@@ -24,11 +22,17 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { FolderOpen, Plus, X } from "lucide-react";
+import { FolderOpen, Info, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Connection, useConnections } from "@/connections/queries";
-import { ChoiceDialog, ChoiceList, StepPanel } from "./parts";
+import {
+	ChoiceDialog,
+	ChoiceList,
+	Note,
+	RemovableChip,
+	StepPanel,
+} from "./parts";
 import type { FileAccess, PolicyIn } from "./queries";
 
 interface Props {
@@ -122,39 +126,41 @@ export function FilesEditor({ value, onChange, layout }: Props) {
 		);
 
 	return (
-		<div className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center gap-2 text-sm">
-				<span className="text-muted-foreground">Reaches</span>
-				{shown.map((s) => (
-					<span key={s.id} className="flex items-center gap-1">
-						<ResourceChip
-							icon={<FolderOpen className="size-3" aria-hidden />}
-							name={s.name}
-							kind={s.kind}
+		<div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-5">
+			<div className="flex min-w-0 flex-col gap-4">
+				<div className="flex flex-wrap items-center gap-2">
+					<span>Reaches</span>
+					{shown.map((s) => (
+						<RemovableChip
+							key={s.id}
+							icon={<FolderOpen aria-hidden />}
+							label={s.name}
+							hint={s.kind.toUpperCase()}
+							onRemove={onChange && (() => toggle(s.id, false))}
 						/>
-						{onChange && (
-							<Button
-								size="icon-xs"
-								variant="ghost"
-								aria-label={`Drop ${s.name}`}
-								onClick={() => toggle(s.id, false)}
-							>
-								<X />
-							</Button>
-						)}
-					</span>
+					))}
+					{onChange && (
+						<Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
+							<Plus />
+							Add a file store
+						</Button>
+					)}
+					<span className="text-muted-foreground">· every other store is</span>
+					<AccessLevelBadge level="none" />
+				</div>
+				{shown.map((s) => (
+					<StoreSection
+						key={s.id}
+						store={s}
+						value={value}
+						onChange={onChange}
+					/>
 				))}
-				{onChange && (
-					<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-						<Plus />
-						Add a file store
-					</Button>
-				)}
-				<span className="text-muted-foreground">every other store is None</span>
 			</div>
-			{shown.map((s) => (
-				<StoreSection key={s.id} store={s} value={value} onChange={onChange} />
-			))}
+			<Note icon={<Info />}>
+				Read sends a file as it is: every name inside goes too. To mask names in
+				files, model them (a Document type) and set fields on Models.
+			</Note>
 			{adding && (
 				<ChoiceDialog
 					title="Add a file store"
@@ -296,16 +302,15 @@ function StoreSection({
 			</div>
 		);
 	return (
-		<PanelBox
+		<StepPanel
 			title={`${store.name} · ${store.kind}`}
 			aside={
 				<span className="text-muted-foreground text-sm">
 					Paths not listed are None
 				</span>
 			}
-			flush
 		>
-			{body}
-		</PanelBox>
+			<div className="border">{body}</div>
+		</StepPanel>
 	);
 }

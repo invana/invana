@@ -30,6 +30,7 @@ import {
 	AccessLevelBadge,
 	AccessLevelPicker,
 	Button,
+	Eyebrow,
 	PanelBox,
 	Table,
 	TableBody,
@@ -66,6 +67,7 @@ const RUNG_SAYS: Record<string, string> = {
 export function LadderLegend({ ladder }: { ladder: AccessLadder }) {
 	return (
 		<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+			<Eyebrow>The ladder</Eyebrow>
 			{ACCESS_LADDERS[ladder].map((rung) => (
 				<span key={rung.level} className="flex items-center gap-1.5">
 					<AccessLevelBadge level={rung.level} />
@@ -339,17 +341,18 @@ function ModelSection({
 		...nodeTypes.map((t) => t.name),
 		...[...byType.keys()].filter((t) => !nodeTypes.some((n) => n.name === t)),
 	];
+	const fallback = own?.default_level ?? "metadata_only";
 
 	return (
-		<PanelBox
+		<StepPanel
 			title={modelLabel(graph, model)}
 			aside={
-				<span className="flex items-center gap-2 text-sm">
+				<span className="flex flex-wrap items-center gap-2 text-sm">
 					<span className="text-muted-foreground">Fields not listed are</span>
 					<AccessLevelPicker
 						ladder="fields"
 						size="xs"
-						value={own?.default_level ?? "metadata_only"}
+						value={fallback}
 						readOnly={!onChange}
 						aria-label={`Level of ${model}'s fields not listed`}
 						onValueChange={(next) =>
@@ -361,136 +364,149 @@ function ModelSection({
 							})
 						}
 					/>
+					{onChange && addable.length > 0 && (
+						<Select
+							value=""
+							onValueChange={(k) =>
+								onChange(setLevel(value, graph, prefix + k, fallback))
+							}
+						>
+							<SelectTrigger
+								aria-label={`Add a field of ${model}`}
+								className="w-48"
+							>
+								<SelectValue placeholder="+ Add a field" />
+							</SelectTrigger>
+							<SelectContent>
+								{addable.map((k) => (
+									<SelectItem key={k} value={k}>
+										{k}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					)}
 				</span>
 			}
-			flush
 		>
-			<PeopleNote graph={graph} prefix={`${model}.`} people={people} />
+			<PeopleNote graph={graph} prefix={prefix} people={people} />
 			{info.isPending ? (
 				<Loading />
 			) : info.isError ? (
 				<ErrorAlert error={info.error} />
-			) : (
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Type</TableHead>
-							<TableHead>Field</TableHead>
-							<TableHead>Kind</TableHead>
-							<TableHead>Level</TableHead>
-							<TableHead className="w-24" />
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{shown.map((type) => {
-							const fields = byType.get(type) ?? [];
-							const node = nodeTypes.find((t) => t.name === type);
-							return (
-								<Fragment key={type}>
-									<TableRow>
-										<TableCell className="align-top font-semibold">
-											{type}
-										</TableCell>
-										<TableCell colSpan={4}>
-											{node ? (
-												<WhichRecords
-													graph={graph}
-													type={prefix + type}
-													properties={node.properties}
-													value={value}
-													onChange={onChange}
-												/>
-											) : (
-												<span className="text-muted-foreground text-sm">
-													an edge type: Which records is set on node types
-												</span>
-											)}
-										</TableCell>
-									</TableRow>
-									{fields.map((f) => {
-										const field = f.target.slice(
-											prefix.length + type.length + 1,
-										);
-										return (
-											<FieldRow
-												key={f.target}
-												graph={graph}
-												target={f.target}
-												lead=""
-												label={
-													field ? (
-														<span className="font-mono">{field}</span>
-													) : (
-														<span className="text-muted-foreground">
-															every field
-														</span>
-													)
-												}
-												kind={kinds.get(`${type}.${field}`) ?? ""}
-												value={value}
-												onChange={onChange}
-												why={why}
-											/>
-										);
-									})}
-								</Fragment>
-							);
-						})}
-						{rows.length === 0 && (
-							<TableRow>
-								<TableCell colSpan={5} className="text-muted-foreground">
-									No field listed: every field is at the level above.
-								</TableCell>
-							</TableRow>
-						)}
-					</TableBody>
-				</Table>
-			)}
-			{nodeTypes.length > 0 && (
-				<div className="p-3">
-					<RecordPreview
-						value={value}
-						types={nodeTypes.map((t) => ({ graph, type: prefix + t.name }))}
-					/>
-				</div>
-			)}
-			{!content && info.data && (
-				<p className="p-3 text-muted-foreground text-sm">
+			) : !content ? (
+				<p className="text-muted-foreground text-sm">
 					{model} has no published version, so it has no fields to list.
 				</p>
-			)}
-			{onChange && addable.length > 0 && (
-				<div className="p-3">
-					<Select
-						value=""
-						onValueChange={(k) =>
-							onChange(
-								setLevel(
-									value,
-									graph,
-									prefix + k,
-									own?.default_level ?? "metadata_only",
-								),
-							)
-						}
-					>
-						<SelectTrigger
-							aria-label={`Add a field of ${model}`}
-							className="w-64"
-						>
-							<SelectValue placeholder="+ Add a field" />
-						</SelectTrigger>
-						<SelectContent>
-							{addable.map((k) => (
-								<SelectItem key={k} value={k}>
-									{k}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+			) : (
+				<div className="overflow-x-auto border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Type</TableHead>
+								<TableHead>Field</TableHead>
+								<TableHead>Kind</TableHead>
+								<TableHead>Level</TableHead>
+								<TableHead>Which records</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{shown.map((type) => {
+								const fields = byType.get(type) ?? [];
+								const node = nodeTypes.find((t) => t.name === type);
+								return (
+									<Fragment key={type}>
+										<TableRow>
+											<TableCell className="align-top font-mono font-semibold">
+												{type}
+											</TableCell>
+											<TableCell colSpan={3} />
+											<TableCell>
+												{node ? (
+													<WhichRecords
+														graph={graph}
+														type={prefix + type}
+														properties={node.properties}
+														value={value}
+														onChange={onChange}
+													/>
+												) : (
+													<span className="text-muted-foreground text-sm">
+														an edge type: Which records is set on node types
+													</span>
+												)}
+											</TableCell>
+										</TableRow>
+										{fields.map((f) => {
+											const field = f.target.slice(
+												prefix.length + type.length + 1,
+											);
+											return (
+												<FieldRow
+													key={f.target}
+													graph={graph}
+													target={f.target}
+													lead=""
+													label={
+														field ? (
+															<span className="font-mono">{field}</span>
+														) : (
+															<span className="text-muted-foreground">
+																every field
+															</span>
+														)
+													}
+													kind={kinds.get(`${type}.${field}`) ?? ""}
+													value={value}
+													onChange={onChange}
+													why={why}
+												/>
+											);
+										})}
+									</Fragment>
+								);
+							})}
+						</TableBody>
+					</Table>
 				</div>
 			)}
-		</PanelBox>
+		</StepPanel>
+	);
+}
+
+/** One record of each covered model, as a tool call would carry it: the policy page's right column. */
+export function RecordPreviews({ value }: { value: PolicyIn }) {
+	return (
+		<>
+			{value.models.map((m) => (
+				<ModelPreview
+					key={`${m.graph}-${m.model}`}
+					graph={m.graph}
+					model={m.model}
+					value={value}
+				/>
+			))}
+		</>
+	);
+}
+
+function ModelPreview({
+	graph,
+	model,
+	value,
+}: {
+	graph: string;
+	model: string;
+	value: PolicyIn;
+}) {
+	const info = useModel(graph, model);
+	const nodeTypes = info.data?.active_version?.node_types ?? [];
+	if (nodeTypes.length === 0) return null;
+	return (
+		<RecordPreview
+			value={value}
+			types={nodeTypes.map((t) => ({ graph, type: `${model}.${t.name}` }))}
+		/>
 	);
 }
 
