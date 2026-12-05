@@ -29,7 +29,13 @@ import {
 	useConnections,
 	useTools,
 } from "@/connections/queries";
-import { ChoiceDialog, ChoiceList, DestinationChip, Suggested } from "./parts";
+import {
+	ChoiceDialog,
+	ChoiceList,
+	DestinationChip,
+	StepPanel,
+	Suggested,
+} from "./parts";
 import { type PolicyIn, useOverview, usePolicies } from "./queries";
 
 const VERB: Record<string, string> = {
@@ -50,6 +56,8 @@ interface Props {
 
 export function ToolsEditor({ value, onChange, layout, why }: Props) {
 	const connections = useConnections();
+	const overview = useOverview();
+	const policies = usePolicies();
 	const [added, setAdded] = useState<string[]>([]);
 	const [adding, setAdding] = useState(false);
 	if (connections.isPending) return <Loading />;
@@ -74,13 +82,21 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 			: undefined;
 		return hit ? why?.[hit] : undefined;
 	};
+	// "Cloud · cap Cloud safe": where a call goes, and the most it may carry.
+	const reach = (s: Connection) => {
+		const dest = overview.data?.destinations.find((d) => d.id === s.id);
+		const cap = dest?.cap_id
+			? policies.data?.find((p) => p.id === dest.cap_id)?.name
+			: undefined;
+		return `${dest?.private ? "Private" : "Cloud"} · ${cap ? `cap ${cap}` : "sees nothing"}`;
+	};
 	const choices = (
 		<ChoiceList
 			empty="You have no MCP server connected."
 			choices={servers.map((s) => ({
 				id: s.id,
 				label: s.name,
-				hint: s.kind,
+				hint: reach(s),
 				why: suggested(s),
 				checked: shown.includes(s),
 			}))}
@@ -88,42 +104,65 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 		/>
 	);
 
+	if (layout === "steps")
+		return (
+			<div className="grid grid-cols-[400px_minmax(0,1fr)] items-start gap-5">
+				<StepPanel title="1 · Which MCP servers">{choices}</StepPanel>
+				<div className="flex min-w-0 flex-col gap-4">
+					{shown.map((s) => (
+						<ServerSection
+							key={s.id}
+							server={s}
+							value={value}
+							onChange={onChange}
+							why={why}
+							steps
+						/>
+					))}
+					{shown.length === 0 && (
+						<StepPanel title="2 · Tools">
+							<span className="text-muted-foreground text-sm">
+								pick a server first
+							</span>
+						</StepPanel>
+					)}
+					<p className="text-muted-foreground text-sm">
+						A suggestion is never switched on for you: a tool can send data out,
+						so you switch it on.
+					</p>
+				</div>
+			</div>
+		);
+
 	return (
 		<div className="flex flex-col gap-4">
-			{layout === "steps" ? (
-				<section className="flex flex-col gap-2">
-					<h2 className="font-semibold">1 · Which MCP servers</h2>
-					{choices}
-				</section>
-			) : (
-				<div className="flex flex-wrap items-center gap-2 text-sm">
-					<span className="text-muted-foreground">May call tools on</span>
-					{shown.map((s) => (
-						<span key={s.id} className="flex items-center gap-1">
-							<span className="font-medium">{s.name}</span>
-							{onChange && (
-								<Button
-									size="icon-xs"
-									variant="ghost"
-									aria-label={`Drop ${s.name}`}
-									onClick={() => toggle(s.id, false)}
-								>
-									<X />
-								</Button>
-							)}
-						</span>
-					))}
-					{onChange && (
-						<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-							<Plus />
-							Add an MCP server
-						</Button>
-					)}
-					<span className="text-muted-foreground">
-						a tool not switched on is Hidden
+			<div className="flex flex-wrap items-center gap-2 text-sm">
+				<span className="text-muted-foreground">May call tools on</span>
+				{shown.map((s) => (
+					<span key={s.id} className="flex items-center gap-1">
+						<span className="font-medium">{s.name}</span>
+						{onChange && (
+							<Button
+								size="icon-xs"
+								variant="ghost"
+								aria-label={`Drop ${s.name}`}
+								onClick={() => toggle(s.id, false)}
+							>
+								<X />
+							</Button>
+						)}
 					</span>
-				</div>
-			)}
+				))}
+				{onChange && (
+					<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+						<Plus />
+						Add an MCP server
+					</Button>
+				)}
+				<span className="text-muted-foreground">
+					a tool not switched on is Hidden
+				</span>
+			</div>
 			{shown.map((s) => (
 				<ServerSection
 					key={s.id}
@@ -131,10 +170,10 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 					value={value}
 					onChange={onChange}
 					why={why}
-					steps={layout === "steps"}
+					steps={false}
 				/>
 			))}
-			{layout === "tab" && (
+			{
 				<PanelBox title="Three switches, one call">
 					<ul className="flex flex-col gap-1 text-sm">
 						<li>
@@ -164,7 +203,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 						more than the Models tab and the server's cap allow.
 					</p>
 				</PanelBox>
-			)}
+			}
 			{adding && (
 				<ChoiceDialog
 					title="Add an MCP server"
@@ -218,11 +257,79 @@ function ServerSection({
 		});
 	};
 
+	const table = tools.isPending ? (
+		<Loading />
+	) : tools.isError ? (
+		<ErrorAlert error={tools.error} />
+	) : (
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead>Tool</TableHead>
+					<TableHead>Verb</TableHead>
+					{!steps && <TableHead>Does</TableHead>}
+					<TableHead>May call</TableHead>
+					<TableHead />
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{tools.data.tools.map((t) => (
+					<TableRow key={t.name}>
+						<TableCell className="font-mono">{t.name}</TableCell>
+						<TableCell>
+							<Badge
+								variant="soft"
+								size="sm"
+								tone={t.kind === "read" ? "muted" : "warning"}
+							>
+								{VERB[t.kind] ?? t.kind}
+							</Badge>
+						</TableCell>
+						{!steps && (
+							<TableCell className="text-muted-foreground text-sm">
+								{t.title || t.description}
+							</TableCell>
+						)}
+						<TableCell>
+							<Switch
+								aria-label={`May call ${t.name}`}
+								checked={t.on && on(t.name)}
+								disabled={!onChange || !t.on}
+								onCheckedChange={(next) => set(t.name, next)}
+							/>
+						</TableCell>
+						<TableCell className="text-sm">
+							{t.on ? (
+								<Suggested why={why?.[`${server.name}/${t.name}`]} />
+							) : (
+								<span className="text-muted-foreground">
+									off for everyone in Settings
+								</span>
+							)}
+						</TableCell>
+					</TableRow>
+				))}
+				{tools.data.tools.length === 0 && (
+					<TableRow>
+						<TableCell colSpan={5} className="text-muted-foreground">
+							{server.name} offers no tools.
+						</TableCell>
+					</TableRow>
+				)}
+			</TableBody>
+		</Table>
+	);
+
+	if (steps)
+		return (
+			<StepPanel title={`2 · Tools in ${server.name}`}>
+				<div className="overflow-x-auto border">{table}</div>
+			</StepPanel>
+		);
 	return (
 		<PanelBox
 			title={
 				<span className="flex items-center gap-2">
-					{steps && <span>2 · Tools in</span>}
 					<DestinationChip
 						name={server.name}
 						kind="mcp"
@@ -242,72 +349,7 @@ function ServerSection({
 			}
 			flush
 		>
-			{tools.isPending ? (
-				<Loading />
-			) : tools.isError ? (
-				<ErrorAlert error={tools.error} />
-			) : (
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Tool</TableHead>
-							<TableHead>Verb</TableHead>
-							<TableHead>Does</TableHead>
-							<TableHead>May call</TableHead>
-							<TableHead />
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{tools.data.tools.map((t) => (
-							<TableRow key={t.name}>
-								<TableCell className="font-mono">{t.name}</TableCell>
-								<TableCell>
-									<Badge
-										variant="soft"
-										size="sm"
-										tone={t.kind === "read" ? "muted" : "warning"}
-									>
-										{VERB[t.kind] ?? t.kind}
-									</Badge>
-								</TableCell>
-								<TableCell className="text-muted-foreground text-sm">
-									{t.title || t.description}
-								</TableCell>
-								<TableCell>
-									<Switch
-										aria-label={`May call ${t.name}`}
-										checked={t.on && on(t.name)}
-										disabled={!onChange || !t.on}
-										onCheckedChange={(next) => set(t.name, next)}
-									/>
-								</TableCell>
-								<TableCell className="text-sm">
-									{t.on ? (
-										<Suggested why={why?.[`${server.name}/${t.name}`]} />
-									) : (
-										<span className="text-muted-foreground">
-											off for everyone in Settings › {server.name} › Tools
-										</span>
-									)}
-								</TableCell>
-							</TableRow>
-						))}
-						{tools.data.tools.length === 0 && (
-							<TableRow>
-								<TableCell colSpan={5} className="text-muted-foreground">
-									{server.name} offers no tools.
-								</TableCell>
-							</TableRow>
-						)}
-					</TableBody>
-				</Table>
-			)}
-			{steps && (
-				<p className="p-3 text-muted-foreground text-sm">
-					A suggestion is never switched on for you: a tool can send data out,
-					so you switch it on.
-				</p>
-			)}
+			{table}
 		</PanelBox>
 	);
 }

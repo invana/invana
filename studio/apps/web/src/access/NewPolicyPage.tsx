@@ -16,9 +16,7 @@
  */
 
 import {
-	Checkbox,
 	Field,
-	FieldGroup,
 	FieldLabel,
 	Input,
 	Select,
@@ -26,32 +24,31 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-	Textarea,
 } from "@invana/forms";
 import {
-	Alert,
-	AlertDescription,
 	Button,
-	StepList,
+	cn,
 	Table,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
 	TableRow,
+	Tabs,
+	TabsList,
+	TabsTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { Check, Info, Shield, Sparkles, TriangleAlert } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { type Agent, type ProblemError, useAgents } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
-import { PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
 import { FilesEditor } from "./FilesEditor";
-import { ModelChoices, ModelsEditor } from "./ModelsEditor";
-import { modelLabel } from "./parts";
+import { ModelChoices, ModelFieldsPanel } from "./ModelsEditor";
+import { ChoiceList, modelLabel, StepPanel } from "./parts";
 import { accessPaths } from "./paths";
 import {
 	type PolicyIn,
@@ -153,128 +150,217 @@ function Wizard({
 			.then((id) => id && navigate(accessPaths.policy(id)))
 			.catch(() => undefined);
 
-	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<PageTitle
-				title={
-					agent ? `New policy from ${agent.name}'s instructions` : "New policy"
-				}
-				lead="nothing is saved until the last step"
-				actions={
-					<Select
-						value={agent?.id ?? "blank"}
-						onValueChange={(v) =>
-							navigate(accessPaths.newPolicy(v === "blank" ? undefined : v))
-						}
-					>
-						<SelectTrigger aria-label="Start from" className="w-72">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="blank">Start from: nothing</SelectItem>
-							{agents.map((a) => (
-								<SelectItem key={a.id} value={a.id}>
-									Start from: {a.name}'s instructions
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				}
-			/>
-			<StepList
-				orientation="horizontal"
-				steps={STEPS.map((label, i) => ({
-					id: String(i),
-					label,
-					state: i < step ? "done" : i === step ? "current" : "todo",
-				}))}
-				onPick={(id) => setStep(Number(id))}
-			/>
+	const levels = draft.fields.map((f) => f.level);
+	const summary = [
+		`${draft.models.length} ${draft.models.length === 1 ? "model" : "models"}`,
+		`${levels.filter((l) => l === "readable").length} readable`,
+		`${levels.filter((l) => l === "hidden").length} hidden`,
+	].join(" · ");
+	const paths = draft.paths.length;
+	const toolsOn = draft.tools.filter((t) => t.on).length;
+	const footer = [
+		summary,
+		paths ? `${paths} ${paths === 1 ? "path" : "paths"}` : "no files",
+		`${toolsOn} ${toolsOn === 1 ? "tool" : "tools"} on`,
+	][Math.min(step, 2)];
 
-			{step === 0 && (
-				<div className="flex flex-col gap-4">
-					{suggestion && agent && (
-						<Alert>
-							<AlertDescription>
-								Suggested from {agent.name}'s {suggestion.lines}{" "}
-								{suggestion.lines === 1 ? "line" : "lines"}
-								{suggestion.source === "names"
-									? " by matching the names they spell out"
-									: " by your drafting LLM"}
-								. Change any.
-							</AlertDescription>
-						</Alert>
+	return (
+		<div className="flex h-full flex-col bg-card">
+			<header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b px-6 py-2.5">
+				<Shield className="size-4 text-muted-foreground" aria-hidden />
+				<h1 className="font-semibold text-[22px]">New policy</h1>
+				<span className="text-muted-foreground text-sm">
+					{agent ? `from ${agent.name}'s instructions · ` : ""}nothing is saved
+					until the last step
+				</span>
+				<span className="flex-1" />
+				<Select
+					value={agent?.id ?? "blank"}
+					onValueChange={(v) =>
+						navigate(accessPaths.newPolicy(v === "blank" ? undefined : v))
+					}
+				>
+					<SelectTrigger aria-label="Start from" className="w-80">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value="blank">Start from: nothing</SelectItem>
+						{agents.map((a) => (
+							<SelectItem key={a.id} value={a.id}>
+								Start from: {a.name}'s instructions
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</header>
+			<Tabs value={String(step)} onValueChange={(v) => setStep(Number(v))}>
+				{/* The board's underline strip: the kit's Tabs has no such variant yet, so it is styled here. */}
+				<TabsList className="h-control-lg w-full justify-start rounded-none border-b bg-card p-0 px-4">
+					{STEPS.map((label, i) => (
+						<TabsTrigger
+							key={label}
+							value={String(i)}
+							className="h-control-lg gap-2 rounded-none px-3.5 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_-2px_0_var(--color-primary)] data-[state=active]:ring-0"
+						>
+							<StepMark n={i + 1} done={i < step} current={i === step} />
+							<span>{label}</span>
+						</TabsTrigger>
+					))}
+				</TabsList>
+			</Tabs>
+
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					{step === 0 && (
+						<>
+							{suggestion && agent && (
+								<Note icon={<Sparkles className="text-info" />}>
+									Suggested from {agent.name}'s {suggestion.lines}{" "}
+									{suggestion.lines === 1 ? "line" : "lines"}
+									{suggestion.source === "names"
+										? " by matching the names they spell out"
+										: " by your drafting LLM"}
+									. Change any.
+								</Note>
+							)}
+							<div className="grid grid-cols-[400px_minmax(0,1fr)] items-start gap-5">
+								<StepPanel
+									title="1 · Which models · every Graph"
+									hint="A model not picked is Hidden: not even its name is sent."
+								>
+									<ModelChoices value={draft} onChange={setDraft} why={why} />
+								</StepPanel>
+								<div className="flex min-w-0 flex-col gap-4">
+									{draft.models.map((m) => (
+										<ModelFieldsPanel
+											key={`${m.graph}-${m.model}`}
+											graph={m.graph}
+											model={m.model}
+											value={draft}
+											onChange={setDraft}
+											why={why}
+										/>
+									))}
+									{draft.models.length === 0 && (
+										<StepPanel title="2 · What it sees">
+											<span className="text-muted-foreground text-sm">
+												pick a model first
+											</span>
+										</StepPanel>
+									)}
+									<span className="text-muted-foreground text-sm">
+										May change and Which records are on the policy's Models tab
+										once it exists.
+									</span>
+								</div>
+							</div>
+						</>
 					)}
-					<section className="flex flex-col gap-2">
-						<h2 className="font-semibold">
-							1 · Which models · every Graph{" "}
-							<span className="font-normal text-muted-foreground text-sm">
-								A model not picked is Hidden: not even its name is sent.
-							</span>
-						</h2>
-						<ModelChoices value={draft} onChange={setDraft} why={why} />
-					</section>
-					{draft.models.length > 0 && (
-						<section className="flex flex-col gap-2">
-							<h2 className="font-semibold">2 · What it sees</h2>
-							<ModelsEditor value={draft} onChange={setDraft} why={why} />
-							<p className="text-muted-foreground text-sm">
-								Which records are on the policy's Models tab once it exists.
-							</p>
-						</section>
+					{step === 1 && (
+						<>
+							<FilesEditor value={draft} onChange={setDraft} layout="steps" />
+							{agent && suggestion && draft.paths.length === 0 && (
+								<Note icon={<Info />}>
+									Nothing suggested: {agent.name}'s instructions read no files.
+									Skip this step.
+								</Note>
+							)}
+						</>
+					)}
+					{step === 2 && (
+						<ToolsEditor
+							value={draft}
+							onChange={setDraft}
+							layout="steps"
+							why={why}
+						/>
+					)}
+					{step === 3 && (
+						<NameAndAttach
+							draft={draft}
+							onChange={setDraft}
+							onEdit={setStep}
+							agent={agent}
+							attachIt={attachIt}
+							onAttachIt={setAttachIt}
+							toSwitchOn={suggestion?.to_switch_on ?? []}
+						/>
+					)}
+					{failed && (
+						<p role="alert" className="text-destructive text-sm">
+							{problemMessage(failed)}
+						</p>
 					)}
 				</div>
-			)}
-			{step === 1 && (
-				<FilesEditor value={draft} onChange={setDraft} layout="steps" />
-			)}
-			{step === 2 && (
-				<ToolsEditor
-					value={draft}
-					onChange={setDraft}
-					layout="steps"
-					why={why}
-				/>
-			)}
-			{step === 3 && (
-				<NameAndAttach
-					draft={draft}
-					onChange={setDraft}
-					onEdit={setStep}
-					agent={agent}
-					attachIt={attachIt}
-					onAttachIt={setAttachIt}
-					toSwitchOn={suggestion?.to_switch_on ?? []}
-				/>
-			)}
+			</div>
 
-			{failed && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(failed)}
-				</p>
-			)}
-			<div className="flex justify-end gap-2 border-t pt-4">
+			<footer className="sticky bottom-0 flex shrink-0 items-center gap-2 border-t bg-card px-6 py-3">
+				<span className="text-muted-foreground text-sm">
+					{last ? "" : footer}
+				</span>
+				<span className="flex-1" />
 				{step === 0 ? (
 					<Button
-						variant="outline"
+						variant="ghost"
+						size="sm"
 						onClick={() => navigate(accessPaths.policies())}
 					>
 						Cancel
 					</Button>
 				) : (
-					<Button variant="outline" onClick={() => setStep(step - 1)}>
+					<Button variant="ghost" size="sm" onClick={() => setStep(step - 1)}>
 						Back
 					</Button>
 				)}
 				{last ? (
-					<Button disabled={!name || create.isPending} onClick={finish}>
+					<Button
+						size="sm"
+						disabled={!name || create.isPending}
+						onClick={finish}
+					>
 						{attachIt && agent ? "Create and attach" : "Create"}
 					</Button>
 				) : (
-					<Button onClick={() => setStep(step + 1)}>Next</Button>
+					<Button size="sm" onClick={() => setStep(step + 1)}>
+						Next
+					</Button>
 				)}
-			</div>
+			</footer>
 			{fresh.dialog}
+		</div>
+	);
+}
+
+/** A step's mark in the strip: its number, a tick once passed. */
+function StepMark({
+	n,
+	done,
+	current,
+}: {
+	n: number;
+	done: boolean;
+	current: boolean;
+}) {
+	return (
+		<span
+			aria-hidden
+			className={cn(
+				"inline-flex size-5 items-center justify-center rounded-full border text-xs",
+				done && "border-success",
+				current && "border-primary",
+			)}
+		>
+			{done ? <Check className="size-3 text-success" /> : n}
+		</span>
+	);
+}
+
+/** One bordered line of help or warning above a step's panels. */
+function Note({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+	return (
+		<div className="flex items-start gap-2 border px-3 py-2 text-muted-foreground text-sm [&>svg]:size-3.5 [&>svg]:shrink-0">
+			{icon}
+			<span>{children}</span>
 		</div>
 	);
 }
@@ -344,7 +430,7 @@ function NameAndAttach({
 	];
 	return (
 		<div className="flex flex-col gap-4">
-			<FieldGroup>
+			<div className="grid grid-cols-2 gap-3">
 				<Field>
 					<FieldLabel htmlFor="policy-name">Name</FieldLabel>
 					<Input
@@ -357,69 +443,70 @@ function NameAndAttach({
 				</Field>
 				<Field>
 					<FieldLabel htmlFor="policy-note">Note</FieldLabel>
-					<Textarea
+					<Input
 						id="policy-note"
-						rows={2}
 						value={draft.note}
 						onChange={(e) => onChange({ ...draft, note: e.target.value })}
 					/>
 				</Field>
-			</FieldGroup>
-			<div className="border">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead className="w-24" />
-							<TableHead>What it covers</TableHead>
-							<TableHead className="w-20" />
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{summary.map((s) => (
-							<TableRow key={s.tab}>
-								<TableCell className="font-semibold">{s.tab}</TableCell>
-								<TableCell>{s.covers}</TableCell>
-								<TableCell className="text-right">
-									<Button
-										size="sm"
-										variant="ghost"
-										onClick={() => onEdit(s.step)}
-									>
-										Edit
-									</Button>
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
 			</div>
+			<section className="flex flex-col gap-2">
+				<h2 className="font-semibold">Summary</h2>
+				<div className="overflow-x-auto border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead className="w-24" />
+								<TableHead>What it covers</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{summary.map((s) => (
+								<TableRow key={s.tab}>
+									<TableCell className="font-semibold">{s.tab}</TableCell>
+									<TableCell>
+										{s.covers}{" "}
+										<button
+											type="button"
+											className="text-info hover:text-foreground"
+											onClick={() => onEdit(s.step)}
+										>
+											Edit
+										</button>
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</div>
+			</section>
 			{agent && stillOff.length > 0 && (
-				<Alert tone="warning">
-					<TriangleAlert aria-hidden />
-					<AlertDescription>
-						{agent.name}'s instructions ask for {stillOff.join(", ")}, which is
-						off: that step will be refused until you switch it on.
-					</AlertDescription>
-				</Alert>
+				<Note icon={<TriangleAlert className="text-warning" />}>
+					{agent.name}'s instructions ask for {stillOff.join(", ")}, which is
+					off: that step will be refused until you switch it on.
+				</Note>
 			)}
 			{agent && (
-				<section className="flex flex-col gap-2">
-					<h2 className="font-semibold">Attach to</h2>
-					<span className="flex items-center gap-2">
-						<Checkbox
-							id="attach-agent"
-							checked={attachIt}
-							onCheckedChange={(on) => onAttachIt(on === true)}
-						/>
-						<label htmlFor="attach-agent" className="font-medium">
-							{agent.name}
-						</label>
-						<span className="text-muted-foreground text-sm">
-							agent · as its job
-							{agent.job ? `, replacing ${agent.job.name}` : ""}
-						</span>
-					</span>
-				</section>
+				<StepPanel title="Attach to">
+					<ChoiceList
+						empty=""
+						choices={[
+							{
+								id: agent.id,
+								label: agent.name,
+								hint: [
+									"agent · as its job",
+									agent.connection && `sends to ${agent.connection}`,
+									agent.job && `replacing ${agent.job.name}`,
+								]
+									.filter(Boolean)
+									.join(" · "),
+								checked: attachIt,
+							},
+						]}
+						onToggle={(_, on) => onAttachIt(on)}
+					/>
+				</StepPanel>
 			)}
 		</div>
 	);

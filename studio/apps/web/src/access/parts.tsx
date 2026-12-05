@@ -8,7 +8,8 @@
  * | `AgentChip` | an agent, by name |
  * | `PolicyChip` | a policy, by name; opens it when `onOpen` is given |
  * | `Suggested` | the **suggested** mark on a drafted row, with the words it came from |
- * | `ChoiceList` | a checkbox per thing a policy may cover: a model, a file store, an MCP server |
+ * | `ChoiceList` | a checkbox card per thing a policy may cover: a model, a file store, an MCP server |
+ * | `StepPanel` | one bordered part of a New policy step: its eyebrow (`1 · Which models`), a hint, its body |
  * | `ChoiceDialog` | a `ChoiceList` in a modal, for a policy tab's **+ Add** |
  * | `modelLabel` | `Graph › Model` |
  */
@@ -17,12 +18,14 @@ import { Checkbox } from "@invana/forms";
 import {
 	Badge,
 	Button,
+	cn,
 	Dialog,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	Eyebrow,
 	ResourceChip,
 	Tooltip,
 	TooltipContent,
@@ -136,24 +139,61 @@ export function ChoiceList({
 			{choices.map((c) => {
 				const id = `choice-${c.id}`;
 				return (
-					<li key={c.id} className="flex items-center gap-2">
-						<Checkbox
-							id={id}
-							checked={c.checked}
-							disabled={!onToggle}
-							onCheckedChange={(on) => onToggle?.(c.id, on === true)}
-						/>
-						<label htmlFor={id} className="font-medium">
-							{c.label}
+					<li key={c.id}>
+						<label
+							htmlFor={id}
+							className={cn(
+								"grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-control border px-2.5 py-2",
+								c.checked && "border-primary bg-secondary",
+								onToggle && "cursor-pointer",
+							)}
+						>
+							<Checkbox
+								id={id}
+								checked={c.checked}
+								disabled={!onToggle}
+								onCheckedChange={(on) => onToggle?.(c.id, on === true)}
+							/>
+							<span className="flex min-w-0 flex-col gap-0.5">
+								<span className="truncate font-semibold">{c.label}</span>
+								{c.hint && (
+									<span className="truncate text-muted-foreground text-sm">
+										{c.hint}
+									</span>
+								)}
+							</span>
+							<Suggested why={c.why} />
 						</label>
-						{c.hint && (
-							<span className="text-muted-foreground text-sm">{c.hint}</span>
-						)}
-						<Suggested why={c.why} />
 					</li>
 				);
 			})}
 		</ul>
+	);
+}
+
+/** One bordered part of a New policy step, under its eyebrow: `1 · Which models · every Graph`. */
+export function StepPanel({
+	title,
+	hint,
+	aside,
+	children,
+}: {
+	title: ReactNode;
+	/** One muted line under the title: what is left out. */
+	hint?: ReactNode;
+	/** At the eyebrow's right: a control that applies to the whole panel. */
+	aside?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<section className="flex min-w-0 flex-col gap-2 border bg-card px-4 py-3.5">
+			<div className="flex flex-wrap items-center gap-2">
+				<Eyebrow>{title}</Eyebrow>
+				{aside && <span className="ml-auto">{aside}</span>}
+			</div>
+			{hint && <span className="text-muted-foreground text-sm">{hint}</span>}
+			{children}
+		</section>
 	);
 }
 

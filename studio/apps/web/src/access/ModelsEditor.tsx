@@ -7,6 +7,7 @@
  * | `LadderLegend` | nothing: the ladder's rungs and what each lets through |
  * | `ModelChoices` | which models the policy covers, from every Graph; a model not picked is Hidden |
  * | `ModelsEditor` | per covered model, the level of fields not listed, and each listed field's level |
+ * | `ModelFieldsPanel` | the same for one model, as New policy's first step shows it: no Which records, no preview |
  *
  *     <ModelChoices value={draft} onChange={setDraft} />
  *     <ModelsEditor value={draft} onChange={setDraft} why={suggestion.why} />
@@ -41,7 +42,7 @@ import { X } from "lucide-react";
 import { Fragment } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useModel } from "@/model/queries";
-import { ChoiceList, modelLabel, Suggested } from "./parts";
+import { ChoiceList, modelLabel, StepPanel, Suggested } from "./parts";
 import {
 	type CatalogModel,
 	type Level,
@@ -128,7 +129,7 @@ export function ModelChoices({ value, onChange, why }: EditorProps) {
 			choices={catalog.models.map((c) => ({
 				id: key(c),
 				label: modelLabel(c.graph, c.model.name),
-				hint: `${c.model.node_types} node types · ${c.model.edge_types} edge types`,
+				hint: `${c.model.node_types + c.model.edge_types} ${c.model.node_types + c.model.edge_types === 1 ? "type" : "types"}`,
 				why: suggested(c),
 				checked: covers(value, c),
 			}))}
@@ -490,5 +491,140 @@ function ModelSection({
 				</div>
 			)}
 		</PanelBox>
+	);
+}
+
+/** One covered model as New policy's first step edits it: the level of fields not listed, + Add a field, and a
+ * flat table of the fields listed. Which records and the record preview are on the policy's Models tab. */
+export function ModelFieldsPanel({
+	graph,
+	model,
+	value,
+	onChange,
+	why,
+}: EditorProps & { graph: string; model: string }) {
+	const info = useModel(graph, model);
+	const content = info.data?.active_version ?? null;
+	const types = content ? [...content.node_types, ...content.edge_types] : [];
+	const kinds = new Map(
+		types.flatMap((t) =>
+			t.properties.map((p) => [`${t.name}.${p.name}`, p.range] as const),
+		),
+	);
+	const prefix = `${model}.`;
+	const own = value.models.find((m) => m.graph === graph && m.model === model);
+	const rows = value.fields.filter(
+		(f) => f.graph === graph && f.target.startsWith(prefix),
+	);
+	const listed = new Set(rows.map((f) => f.target));
+	const addable = [...kinds.keys()].filter((k) => !listed.has(prefix + k));
+	const fallback = own?.default_level ?? "metadata_only";
+	return (
+		<StepPanel
+			title={`2 · What it sees in ${model}`}
+			aside={
+				<span className="flex items-center gap-2 text-sm">
+					<span className="text-muted-foreground">Fields not listed are</span>
+					<AccessLevelPicker
+						ladder="fields"
+						size="xs"
+						value={fallback}
+						readOnly={!onChange}
+						aria-label={`Level of ${model}'s fields not listed`}
+						onValueChange={(next) =>
+							onChange?.({
+								...value,
+								models: value.models.map((m) =>
+									m === own ? { ...m, default_level: next as Level } : m,
+								),
+							})
+						}
+					/>
+				</span>
+			}
+		>
+			{onChange && addable.length > 0 && (
+				<Select
+					value=""
+					onValueChange={(k) =>
+						onChange(setLevel(value, graph, prefix + k, fallback))
+					}
+				>
+					<SelectTrigger
+						aria-label={`Add a field of ${model}`}
+						className="w-56"
+					>
+						<SelectValue placeholder="+ Add a field" />
+					</SelectTrigger>
+					<SelectContent>
+						{addable.map((k) => (
+							<SelectItem key={k} value={k}>
+								{k}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			)}
+			{info.isPending ? (
+				<Loading />
+			) : info.isError ? (
+				<ErrorAlert error={info.error} />
+			) : !content ? (
+				<p className="text-muted-foreground text-sm">
+					{model} has no published version, so it has no fields to list.
+				</p>
+			) : (
+				<div className="overflow-x-auto border">
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Type</TableHead>
+								<TableHead>Field</TableHead>
+								<TableHead>Kind</TableHead>
+								<TableHead>Level</TableHead>
+								<TableHead className="w-24" />
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{rows.map((f) => {
+								const [type = "", field = ""] = f.target
+									.slice(prefix.length)
+									.split(".");
+								return (
+									<FieldRow
+										key={f.target}
+										graph={graph}
+										target={f.target}
+										lead={
+											<span className="font-mono text-foreground">{type}</span>
+										}
+										label={
+											field ? (
+												<span className="font-mono">{field}</span>
+											) : (
+												<span className="text-muted-foreground">
+													every field
+												</span>
+											)
+										}
+										kind={kinds.get(`${type}.${field}`) ?? ""}
+										value={value}
+										onChange={onChange}
+										why={why}
+									/>
+								);
+							})}
+							{rows.length === 0 && (
+								<TableRow>
+									<TableCell colSpan={5} className="text-muted-foreground">
+										No field listed: every field is at the level above.
+									</TableCell>
+								</TableRow>
+							)}
+						</TableBody>
+					</Table>
+				</div>
+			)}
+		</StepPanel>
 	);
 }

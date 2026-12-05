@@ -11,6 +11,8 @@
 
 import { Input } from "@invana/forms";
 import {
+	ACCESS_LADDERS,
+	AccessLevelBadge,
 	AccessLevelPicker,
 	Button,
 	PanelBox,
@@ -26,7 +28,7 @@ import { FolderOpen, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Connection, useConnections } from "@/connections/queries";
-import { ChoiceDialog, ChoiceList } from "./parts";
+import { ChoiceDialog, ChoiceList, StepPanel } from "./parts";
 import type { FileAccess, PolicyIn } from "./queries";
 
 interface Props {
@@ -62,65 +64,97 @@ export function FilesEditor({ value, onChange, layout }: Props) {
 			choices={stores.map((s) => ({
 				id: s.id,
 				label: s.name,
-				hint: s.kind,
+				hint: s.kind.toUpperCase(),
 				checked: shown.includes(s),
 			}))}
 			onToggle={onChange && toggle}
 		/>
 	);
 
+	if (layout === "steps")
+		return (
+			<div className="grid grid-cols-[400px_minmax(0,1fr)] items-start gap-5">
+				<StepPanel
+					title="1 · Which file stores"
+					hint="A store not picked is None."
+				>
+					{choices}
+				</StepPanel>
+				<StepPanel title="2 · Paths">
+					{shown.map((s) => (
+						<StoreSection
+							key={s.id}
+							store={s}
+							value={value}
+							onChange={onChange}
+							bare
+						/>
+					))}
+					{shown.length === 0 && (
+						<div className="border">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Path</TableHead>
+										<TableHead>Access</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									<TableRow>
+										<TableCell
+											colSpan={2}
+											className="text-muted-foreground text-sm"
+										>
+											pick a store first
+										</TableCell>
+									</TableRow>
+								</TableBody>
+							</Table>
+						</div>
+					)}
+					<div className="flex flex-wrap gap-3">
+						{ACCESS_LADDERS.files.map((rung) => (
+							<AccessLevelBadge key={rung.level} level={rung.level} />
+						))}
+					</div>
+				</StepPanel>
+			</div>
+		);
+
 	return (
 		<div className="flex flex-col gap-4">
-			{layout === "steps" ? (
-				<section className="flex flex-col gap-2">
-					<h2 className="font-semibold">
-						1 · Which file stores{" "}
-						<span className="font-normal text-muted-foreground text-sm">
-							A store not picked is None.
-						</span>
-					</h2>
-					{choices}
-					<h2 className="mt-2 font-semibold">2 · Paths</h2>
-				</section>
-			) : (
-				<div className="flex flex-wrap items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Reaches</span>
-					{shown.map((s) => (
-						<span key={s.id} className="flex items-center gap-1">
-							<ResourceChip
-								icon={<FolderOpen className="size-3" aria-hidden />}
-								name={s.name}
-								kind={s.kind}
-							/>
-							{onChange && (
-								<Button
-									size="icon-xs"
-									variant="ghost"
-									aria-label={`Drop ${s.name}`}
-									onClick={() => toggle(s.id, false)}
-								>
-									<X />
-								</Button>
-							)}
-						</span>
-					))}
-					{onChange && (
-						<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-							<Plus />
-							Add a file store
-						</Button>
-					)}
-					<span className="text-muted-foreground">
-						every other store is None
+			<div className="flex flex-wrap items-center gap-2 text-sm">
+				<span className="text-muted-foreground">Reaches</span>
+				{shown.map((s) => (
+					<span key={s.id} className="flex items-center gap-1">
+						<ResourceChip
+							icon={<FolderOpen className="size-3" aria-hidden />}
+							name={s.name}
+							kind={s.kind}
+						/>
+						{onChange && (
+							<Button
+								size="icon-xs"
+								variant="ghost"
+								aria-label={`Drop ${s.name}`}
+								onClick={() => toggle(s.id, false)}
+							>
+								<X />
+							</Button>
+						)}
 					</span>
-				</div>
-			)}
+				))}
+				{onChange && (
+					<Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+						<Plus />
+						Add a file store
+					</Button>
+				)}
+				<span className="text-muted-foreground">every other store is None</span>
+			</div>
 			{shown.map((s) => (
 				<StoreSection key={s.id} store={s} value={value} onChange={onChange} />
 			))}
-			{shown.length === 0 && layout === "steps" && (
-				<p className="text-muted-foreground text-sm">Pick a store first.</p>
-			)}
 			{adding && (
 				<ChoiceDialog
 					title="Add a file store"
@@ -138,10 +172,13 @@ function StoreSection({
 	store,
 	value,
 	onChange,
+	bare,
 }: {
 	store: Connection;
 	value: PolicyIn;
 	onChange?: (next: PolicyIn) => void;
+	/** New policy's step: the store's name over a bordered table, not a panel. */
+	bare?: boolean;
 }) {
 	const [path, setPath] = useState("");
 	const rows = value.paths.filter((p) => p.connection_id === store.id);
@@ -166,16 +203,8 @@ function StoreSection({
 		});
 	};
 	const next = path.trim();
-	return (
-		<PanelBox
-			title={`${store.name} · ${store.kind}`}
-			aside={
-				<span className="text-muted-foreground text-sm">
-					Paths not listed are None
-				</span>
-			}
-			flush
-		>
+	const body = (
+		<>
 			<Table>
 				<TableHeader>
 					<TableRow>
@@ -251,6 +280,32 @@ function StoreSection({
 					</Button>
 				</form>
 			)}
+		</>
+	);
+	if (bare)
+		return (
+			<div className="flex flex-col gap-1.5">
+				<span className="text-sm">
+					<b>{store.name}</b>
+					<span className="text-muted-foreground">
+						{" "}
+						· paths not listed are None
+					</span>
+				</span>
+				<div className="border">{body}</div>
+			</div>
+		);
+	return (
+		<PanelBox
+			title={`${store.name} · ${store.kind}`}
+			aside={
+				<span className="text-muted-foreground text-sm">
+					Paths not listed are None
+				</span>
+			}
+			flush
+		>
+			{body}
 		</PanelBox>
 	);
 }
