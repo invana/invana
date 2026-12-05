@@ -1,6 +1,6 @@
 /**
  * A policy › Attached to: the agents it is the job of and where each sends, the LLM providers and MCP
- * servers it caps, what the caps where its agents send hold back, and **Attach** (a modal).
+ * servers it caps, what the caps where its agents send hold back, and **Attach to…** open in the right column.
  *
  * | Section | From |
  * |---|---|
@@ -15,6 +15,7 @@
 
 import {
 	Button,
+	Eyebrow,
 	Table,
 	TableBody,
 	TableCell,
@@ -23,20 +24,20 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
+import { agentPaths } from "@/agents/paths";
 import { useAgents } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
-import { PolicyName, TableSection } from "@/app/pageParts";
+import { Note, PolicyName, TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	AgentChip,
-	ChoiceDialog,
 	ChoiceList,
 	DestinationChip,
 	KIND,
 	SeesNothingTag,
+	StepPanel,
 } from "./parts";
 import { accessPaths } from "./paths";
 import {
@@ -66,169 +67,170 @@ function heldBack(l: Limit): string {
 export function AttachedTab({ policy }: { policy: Policy }) {
 	const limits = useLimits(policy.id);
 	const overview = useOverview();
-	const [attaching, setAttaching] = useState(false);
 	const jobs = policy.attached.filter((a) => a.kind === "job");
 	const caps = policy.attached.filter((a) => a.kind === "cap");
 	const kindOf = (id: string | null | undefined) =>
 		overview.data?.destinations.find((d) => d.id === id)?.kind;
 
+	const limited = [...new Set(limits.data?.map((l) => l.agent) ?? [])];
 	return (
-		<div className="flex flex-col gap-4">
-			<TableSection title="As a job" aside="agents that work under this policy">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Agent</TableHead>
-							<TableHead>Sends to</TableHead>
-							<TableHead className="w-32" />
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{jobs.map((a) => {
-							const sends =
-								limits.data?.filter((l) => l.agent_id === a.agent_id) ?? [];
-							return (
-								<TableRow key={a.agent_id}>
-									<TableCell>
-										<AgentChip name={a.name} />
-									</TableCell>
-									<TableCell>
-										<span className="flex flex-wrap gap-1">
-											{sends.map((l) => (
-												<DestinationChip
-													key={l.destination_id}
-													name={l.destination}
-													kind={kindOf(l.destination_id)}
-													isPrivate={l.private}
-												/>
-											))}
-										</span>
-									</TableCell>
-									<TableCell className="text-right">
-										<Button asChild size="sm" variant="ghost">
-											<Link
-												to={accessPaths.check(
-													a.agent_id ?? undefined,
-													sends[0]?.destination_id,
-												)}
-											>
-												Check access
-											</Link>
-										</Button>
-									</TableCell>
-								</TableRow>
-							);
-						})}
-						{jobs.length === 0 && (
-							<TableRow>
-								<TableCell colSpan={3} className="text-muted-foreground">
-									No agent works under {policy.name}.
-								</TableCell>
-							</TableRow>
-						)}
-					</TableBody>
-				</Table>
-			</TableSection>
-
-			<TableSection
-				title="As a cap"
-				aside={`LLM providers and MCP servers it holds${caps.length === 0 ? ": none" : ""}`}
-				body="plain"
-			>
-				{caps.length === 0 ? (
-					<p className="text-muted-foreground text-sm">
-						{policy.name} caps nothing.
-					</p>
-				) : (
-					<span className="flex flex-wrap gap-2">
-						{caps.map((a) => (
-							<DestinationChip
-								key={a.connection_id}
-								name={a.name}
-								kind={kindOf(a.connection_id)}
-								isPrivate={a.private}
-							/>
-						))}
-					</span>
-				)}
-			</TableSection>
-
-			<TableSection
-				title="What limits it"
-				aside="the caps of where its agents send"
-			>
-				{limits.isPending ? (
-					<Loading />
-				) : limits.isError ? (
-					<ErrorAlert error={limits.error} />
-				) : (
+		<div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-5">
+			<div className="flex min-w-0 flex-col gap-4">
+				<TableSection
+					title="As a job"
+					aside="agents that work under this policy"
+				>
 					<Table>
 						<TableHeader>
 							<TableRow>
 								<TableHead>Agent</TableHead>
-								<TableHead>Destination</TableHead>
-								<TableHead>Its cap</TableHead>
-								<TableHead>Holds back</TableHead>
+								<TableHead>Sends to</TableHead>
+								<TableHead className="w-32" />
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{limits.data.map((l) => (
-								<TableRow key={`${l.agent_id}-${l.destination_id}`}>
-									<TableCell>
-										<AgentChip name={l.agent} />
-									</TableCell>
-									<TableCell>
-										<DestinationChip
-											name={l.destination}
-											kind={kindOf(l.destination_id)}
-											isPrivate={l.private}
-										/>
-									</TableCell>
-									<TableCell>
-										{l.cap ? <PolicyName name={l.cap} /> : <SeesNothingTag />}
-									</TableCell>
-									<TableCell className="font-mono text-sm">
-										{heldBack(l)}
-									</TableCell>
-								</TableRow>
-							))}
-							{limits.data.length === 0 && (
+							{jobs.map((a) => {
+								const sends =
+									limits.data?.filter((l) => l.agent_id === a.agent_id) ?? [];
+								return (
+									<TableRow key={a.agent_id}>
+										<TableCell>
+											<AgentChip
+												name={a.name}
+												to={
+													a.agent_id ? agentPaths.agent(a.agent_id) : undefined
+												}
+											/>
+										</TableCell>
+										<TableCell>
+											<span className="flex flex-wrap gap-1">
+												{sends.map((l) => (
+													<DestinationChip
+														key={l.destination_id}
+														name={l.destination}
+														kind={kindOf(l.destination_id)}
+														isPrivate={l.private}
+													/>
+												))}
+											</span>
+										</TableCell>
+										<TableCell className="text-right">
+											<Button asChild size="sm" variant="ghost">
+												<Link
+													to={accessPaths.check(
+														a.agent_id ?? undefined,
+														sends[0]?.destination_id,
+													)}
+												>
+													Check access
+												</Link>
+											</Button>
+										</TableCell>
+									</TableRow>
+								);
+							})}
+							{jobs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={4} className="text-muted-foreground">
-										No agent of this policy sends anywhere yet.
+									<TableCell colSpan={3} className="text-muted-foreground">
+										No agent works under {policy.name}.
 									</TableCell>
 								</TableRow>
 							)}
 						</TableBody>
 					</Table>
-				)}
-			</TableSection>
+				</TableSection>
 
-			<div className="flex flex-wrap items-center gap-3">
-				<Button size="sm" onClick={() => setAttaching(true)}>
-					<Plus />
-					Attach
-				</Button>
-				<span className="text-muted-foreground text-sm">
+				<TableSection
+					title="As a cap"
+					aside={`LLM providers and MCP servers it holds${caps.length === 0 ? ": none" : ""}`}
+					body="plain"
+				>
+					{caps.length === 0 ? (
+						<p className="text-muted-foreground text-sm">
+							{policy.name} caps nothing.
+						</p>
+					) : (
+						<span className="flex flex-wrap gap-2">
+							{caps.map((a) => (
+								<DestinationChip
+									key={a.connection_id}
+									name={a.name}
+									kind={kindOf(a.connection_id)}
+									isPrivate={a.private}
+								/>
+							))}
+						</span>
+					)}
+				</TableSection>
+
+				<TableSection
+					title="What limits it"
+					aside="the caps of where its agents send"
+				>
+					{limits.isPending ? (
+						<Loading />
+					) : limits.isError ? (
+						<ErrorAlert error={limits.error} />
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Agent</TableHead>
+									<TableHead>Destination</TableHead>
+									<TableHead>Its cap</TableHead>
+									<TableHead>
+										{limited.length === 1
+											? `Holds back from ${limited[0]}`
+											: "Holds back"}
+									</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{limits.data.map((l) => (
+									<TableRow key={`${l.agent_id}-${l.destination_id}`}>
+										<TableCell>
+											<AgentChip
+												name={l.agent}
+												to={agentPaths.agent(l.agent_id)}
+											/>
+										</TableCell>
+										<TableCell>
+											<DestinationChip
+												name={l.destination}
+												kind={kindOf(l.destination_id)}
+												isPrivate={l.private}
+											/>
+										</TableCell>
+										<TableCell>
+											{l.cap ? <PolicyName name={l.cap} /> : <SeesNothingTag />}
+										</TableCell>
+										<TableCell className="text-sm">{heldBack(l)}</TableCell>
+									</TableRow>
+								))}
+								{limits.data.length === 0 && (
+									<TableRow>
+										<TableCell colSpan={4} className="text-muted-foreground">
+											No agent of this policy sends anywhere yet.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
+					)}
+				</TableSection>
+
+				<Note icon={<TriangleAlert className="text-warning" />}>
 					Changing this policy changes it for every agent above. Need it for one
 					agent only? Duplicate it and attach the copy.
-				</span>
+				</Note>
 			</div>
-			{attaching && (
-				<AttachDialog policy={policy} onClose={() => setAttaching(false)} />
-			)}
+			<AttachPanel policy={policy} />
 		</div>
 	);
 }
 
 /** Agents (as a job) and destinations (as a cap), each a checkbox; a toggle attaches or detaches at once. */
-function AttachDialog({
-	policy,
-	onClose,
-}: {
-	policy: Policy;
-	onClose: () => void;
-}) {
+function AttachPanel({ policy }: { policy: Policy }) {
 	const agents = useAgents();
 	const overview = useOverview();
 	const fits = useAgentFits(policy.id);
@@ -269,10 +271,9 @@ function AttachDialog({
 	};
 
 	return (
-		<ChoiceDialog
+		<StepPanel
 			title={`Attach ${policy.name} to…`}
-			note="An agent has one job, a destination one cap: attaching replaces the one it has."
-			onClose={onClose}
+			hint="An agent has one job, a destination one cap: attaching replaces the one it has."
 		>
 			{agents.isPending || overview.isPending ? (
 				<Loading />
@@ -281,7 +282,7 @@ function AttachDialog({
 			) : (
 				<div className="flex flex-col gap-4">
 					<section className="flex flex-col gap-2">
-						<h3 className="font-semibold">As a job: agents</h3>
+						<Eyebrow>As a job: agents</Eyebrow>
 						<ChoiceList
 							empty="You have no agents."
 							choices={blindFirst(agents.data, (a) => !a.job).map((a) => ({
@@ -302,9 +303,7 @@ function AttachDialog({
 						/>
 					</section>
 					<section className="flex flex-col gap-2">
-						<h3 className="font-semibold">
-							As a cap: LLM providers and MCP servers
-						</h3>
+						<Eyebrow>As a cap: LLM providers and MCP servers</Eyebrow>
 						<ChoiceList
 							empty="You have no LLM provider or MCP server."
 							choices={blindFirst(
@@ -335,6 +334,6 @@ function AttachDialog({
 				</div>
 			)}
 			{fresh.dialog}
-		</ChoiceDialog>
+		</StepPanel>
 	);
 }

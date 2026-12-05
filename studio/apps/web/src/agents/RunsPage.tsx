@@ -143,7 +143,8 @@ export function RunsView({ agent }: { agent?: string }) {
 			<div className="flex flex-wrap items-center gap-2">
 				{!agent && (
 					<MultiFilterChip
-						label="Agent"
+						label="Agent:"
+						allLabel="all"
 						multiple={false}
 						options={(agents.data ?? []).map((a) => ({
 							value: a.id,
@@ -154,21 +155,24 @@ export function RunsView({ agent }: { agent?: string }) {
 					/>
 				)}
 				<MultiFilterChip
-					label="Status"
+					label="Status:"
+					allLabel="all"
 					multiple={false}
 					options={STATUSES}
 					value={one(filters.status)}
 					onChange={(v) => set("status", v[0] ?? "")}
 				/>
 				<MultiFilterChip
-					label="From"
+					label="From:"
+					allLabel="all"
 					multiple={false}
 					options={SOURCES}
 					value={one(filters.source)}
 					onChange={(v) => set("source", v[0] ?? "")}
 				/>
 				<MultiFilterChip
-					label="When"
+					label="When:"
+					allLabel="all"
 					multiple={false}
 					options={WHEN}
 					value={filters.today ? ["today"] : []}
@@ -226,6 +230,9 @@ export function RunsView({ agent }: { agent?: string }) {
 														aria-hidden
 													/>
 													{r.agent_id ? r.agent : "agent deleted"}
+													<span className="font-sans text-muted-foreground text-xs">
+														agent
+													</span>
 												</span>
 											</TableCell>
 										)}
@@ -254,6 +261,10 @@ export function RunsView({ agent }: { agent?: string }) {
 						total={runs.data.total}
 						onPage={(p) => set("page", p ? String(p) : "")}
 					/>
+					<p className="text-muted-foreground text-sm">
+						Every agent's runs, the assistant's conversations among them. A row
+						opens its trace.
+					</p>
 				</>
 			)}
 		</div>

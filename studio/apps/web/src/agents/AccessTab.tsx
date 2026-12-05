@@ -38,7 +38,7 @@ import { Note, PolicyName, TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import { JobPicker } from "./JobPicker";
-import { gets, ownLlm } from "./parts";
+import { gets, getsTone, ownLlm } from "./parts";
 import {
 	type Agent,
 	useCheck,
@@ -102,7 +102,7 @@ function WithJob({ agent }: { agent: Agent }) {
 							<span className="inline-flex items-center gap-3">
 								<button
 									type="button"
-									className="hover:underline"
+									className="text-muted-foreground hover:underline"
 									onClick={() =>
 										agent.job &&
 										navigate(accessPaths.policy(agent.job.policy_id))
@@ -135,12 +135,15 @@ function WithJob({ agent }: { agent: Agent }) {
 							<ErrorAlert error={check.error} />
 						) : (
 							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead className="w-24" />
+										<TableHead>What it may see and call</TableHead>
+									</TableRow>
+								</TableHeader>
 								<TableBody>
 									<TableRow>
-										<TableCell className="w-40 align-top text-muted-foreground">
-											What it may see and call
-										</TableCell>
-										<TableCell className="w-20 align-top font-semibold">
+										<TableCell className="align-top font-semibold">
 											Models
 										</TableCell>
 										<TableCell>
@@ -150,7 +153,6 @@ function WithJob({ agent }: { agent: Agent }) {
 										</TableCell>
 									</TableRow>
 									<TableRow>
-										<TableCell />
 										<TableCell className="font-semibold">Files</TableCell>
 										<TableCell>
 											{byLevel(check.data.paths.map((p) => [p.path, p.gets])) ||
@@ -158,7 +160,6 @@ function WithJob({ agent }: { agent: Agent }) {
 										</TableCell>
 									</TableRow>
 									<TableRow>
-										<TableCell />
 										<TableCell className="font-semibold">Tools</TableCell>
 										<TableCell>
 											{tools.length === 0
@@ -189,7 +190,7 @@ function WithJob({ agent }: { agent: Agent }) {
 								<TableRow>
 									<TableHead>Sends to</TableHead>
 									<TableHead>Cap</TableHead>
-									<TableHead>Lets through</TableHead>
+									<TableHead />
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -226,8 +227,8 @@ function WithJob({ agent }: { agent: Agent }) {
 												<SeesNothingTag />
 											)}
 										</TableCell>
-										<TableCell className="text-muted-foreground text-sm">
-											{gets(d, agent.job?.name)}
+										<TableCell className={`text-sm ${getsTone(d.gets)}`}>
+											lets through {gets(d, agent.job?.name)}
 										</TableCell>
 									</TableRow>
 								))}

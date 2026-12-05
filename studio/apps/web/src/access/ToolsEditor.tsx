@@ -13,6 +13,7 @@ import { Switch } from "@invana/forms";
 import {
 	Badge,
 	Button,
+	linkVariants,
 	Table,
 	TableBody,
 	TableCell,
@@ -21,7 +22,9 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { Plus, Server } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
+import { PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	type Connection,
@@ -29,13 +32,14 @@ import {
 	useTools,
 } from "@/connections/queries";
 import {
-	ChoiceDialog,
 	ChoiceList,
-	DestinationChip,
+	ChoicePopover,
+	PlaceTag,
 	RemovableChip,
 	StepPanel,
 	Suggested,
 } from "./parts";
+import { accessPaths } from "./paths";
 import { type PolicyIn, useOverview, usePolicies } from "./queries";
 
 const VERB: Record<string, string> = {
@@ -44,6 +48,22 @@ const VERB: Record<string, string> = {
 	update: "Update",
 	delete: "Delete",
 };
+
+/** A verb's colour: reading is muted, making is a warning, deleting is destructive. */
+const VERB_TONE: Record<string, "muted" | "warning" | "destructive"> = {
+	read: "muted",
+	create: "warning",
+	update: "warning",
+	delete: "destructive",
+};
+
+/** Why a suggested tool is left off: at the foot of the Tools step's last panel. */
+const NEVER_ON = (
+	<span className="text-muted-foreground text-sm">
+		A suggestion is never switched on for you: a tool can send data out, so you
+		switch it on.
+	</span>
+);
 
 interface Props {
 	value: PolicyIn;
@@ -59,7 +79,6 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 	const overview = useOverview();
 	const policies = usePolicies();
 	const [added, setAdded] = useState<string[]>([]);
-	const [adding, setAdding] = useState(false);
 	if (connections.isPending) return <Loading />;
 	if (connections.isError) return <ErrorAlert error={connections.error} />;
 
@@ -109,7 +128,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 			<div className="grid grid-cols-[400px_minmax(0,1fr)] items-start gap-5">
 				<StepPanel title="1 · Which MCP servers">{choices}</StepPanel>
 				<div className="flex min-w-0 flex-col gap-4">
-					{shown.map((s) => (
+					{shown.map((s, i) => (
 						<ServerSection
 							key={s.id}
 							server={s}
@@ -117,6 +136,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 							onChange={onChange}
 							why={why}
 							steps
+							foot={i === shown.length - 1 ? NEVER_ON : undefined}
 						/>
 					))}
 					{shown.length === 0 && (
@@ -124,12 +144,9 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 							<span className="text-muted-foreground text-sm">
 								pick a server first
 							</span>
+							{NEVER_ON}
 						</StepPanel>
 					)}
-					<p className="text-muted-foreground text-sm">
-						A suggestion is never switched on for you: a tool can send data out,
-						so you switch it on.
-					</p>
 				</div>
 			</div>
 		);
@@ -148,10 +165,18 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 						/>
 					))}
 					{onChange && (
-						<Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
-							<Plus />
-							Add an MCP server
-						</Button>
+						<ChoicePopover
+							title="Add an MCP server"
+							note="A server added starts with every tool off."
+							trigger={
+								<Button size="sm" variant="outline">
+									<Plus />
+									Add an MCP server
+								</Button>
+							}
+						>
+							{choices}
+						</ChoicePopover>
 					)}
 					<span className="text-muted-foreground">
 						· a tool not switched on is Hidden
@@ -179,7 +204,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 				<StepPanel title="Three switches, one call">
 					<dl className="flex flex-col text-sm">
 						{[
-							["Settings", "is the tool on in this install?"],
+							["Settings", "is the tool on in this install? (admin)"],
 							["This policy", "may these agents call it?"],
 							["The server's cap", "what may a call to it carry?"],
 						].map(([what, asks]) => (
@@ -187,8 +212,8 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 								key={what}
 								className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 border-b py-1.5 last:border-b-0"
 							>
-								<dt className="font-semibold">{what}</dt>
-								<dd className="text-muted-foreground">{asks}</dd>
+								<dt className="text-muted-foreground">{what}</dt>
+								<dd>{asks}</dd>
 							</div>
 						))}
 					</dl>
@@ -197,15 +222,6 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 					</span>
 				</StepPanel>
 			</div>
-			{adding && (
-				<ChoiceDialog
-					title="Add an MCP server"
-					note="A server added starts with every tool off."
-					onClose={() => setAdding(false)}
-				>
-					{choices}
-				</ChoiceDialog>
-			)}
 		</div>
 	);
 }
@@ -216,12 +232,15 @@ function ServerSection({
 	onChange,
 	why,
 	steps,
+	foot,
 }: {
 	server: Connection;
 	value: PolicyIn;
 	onChange?: (next: PolicyIn) => void;
 	why?: Record<string, string>;
 	steps: boolean;
+	/** A muted line at the panel's foot. */
+	foot?: ReactNode;
 }) {
 	const tools = useTools(server.id);
 	const overview = useOverview();
@@ -271,9 +290,9 @@ function ServerSection({
 						<TableCell className="font-mono">{t.name}</TableCell>
 						<TableCell>
 							<Badge
-								variant="soft"
+								variant="outline"
 								size="sm"
-								tone={t.kind === "read" ? "muted" : "warning"}
+								tone={VERB_TONE[t.kind] ?? "warning"}
 							>
 								{VERB[t.kind] ?? t.kind}
 							</Badge>
@@ -296,7 +315,15 @@ function ServerSection({
 								<Suggested why={why?.[`${server.name}/${t.name}`]} />
 							) : (
 								<span className="text-muted-foreground">
-									off for everyone in Settings
+									off for everyone in{" "}
+									<Link
+										className={linkVariants()}
+										to={{
+											search: `?settings=connections/${server.id}/tools`,
+										}}
+									>
+										Settings › {server.name} › Tools
+									</Link>
 								</span>
 							)}
 						</TableCell>
@@ -317,29 +344,29 @@ function ServerSection({
 		return (
 			<StepPanel title={`2 · Tools in ${server.name}`}>
 				<div className="overflow-x-auto border">{table}</div>
+				{foot}
 			</StepPanel>
 		);
 	return (
 		<StepPanel
-			title={server.name}
-			aside={
+			title={
 				<span className="flex items-center gap-2">
-					<DestinationChip
-						name={server.name}
-						kind="mcp"
-						isPrivate={dest?.private}
-					/>
-					{dest &&
-						(cap ? (
-							<Badge variant="soft" size="sm" tone="muted">
-								cap {cap}
-							</Badge>
-						) : (
-							<Badge variant="soft" size="sm" tone="warning">
-								sees nothing
-							</Badge>
-						))}
+					{server.name} · MCP server
+					{dest && <PlaceTag isPrivate={dest.private} />}
 				</span>
+			}
+			aside={
+				dest &&
+				(cap ? (
+					<span className="flex items-center gap-1.5 text-sm">
+						<span className="text-muted-foreground">cap</span>
+						<PolicyName name={cap} to={accessPaths.policy(dest.cap_id ?? "")} />
+					</span>
+				) : (
+					<Badge variant="soft" size="sm" tone="warning">
+						sees nothing
+					</Badge>
+				))
 			}
 		>
 			<div className="overflow-x-auto border">{table}</div>

@@ -137,7 +137,9 @@ export function gets(
 			const held = choice.held;
 			const fields = held?.fields.join(", ") ?? "";
 			const more = held?.more_fields ? ` and ${held.more_fields} more` : "";
-			return fields ? `some: holds back ${fields}${more}` : "some of it";
+			return fields
+				? `some of ${job ?? "its job"}: not ${fields}${more}`
+				: `some of ${job ?? "its job"}`;
 		}
 		case "no_values":
 			return "no values: it can't do its job";
@@ -148,9 +150,18 @@ export function gets(
 	}
 }
 
+/** The colour of what an agent would get: all is success, part of it a warning, no values or nothing destructive. */
+export const getsTone = (g: LlmChoice["gets"]) =>
+	g === "all"
+		? "text-success"
+		: g === "some"
+			? "text-warning"
+			: "text-destructive";
+
 /**
  * The LLMs to pick from, one radio row each. Only those that take tools are offered: an agent reads the
- * Graph through tools. With `job` set (an agent's page) each row says what that agent would get there.
+ * Graph through tools. With `job` set (an agent's page) each row says where the LLM is (Private or Cloud) and
+ * what that agent would get there; without it (a new agent) the cap column says what a cap is.
  */
 export function LlmTable({
 	choices,
@@ -158,6 +169,7 @@ export function LlmTable({
 	onChange,
 	job,
 	label,
+	footnote = true,
 }: {
 	choices: LlmChoice[];
 	value: string;
@@ -165,6 +177,8 @@ export function LlmTable({
 	/** The agent's job: shows the "would get" column. Null: the agent has none, so it gets nothing anywhere. */
 	job?: Agent["job"];
 	label: string;
+	/** Says under the table that only LLMs taking tools are listed; off where a heading says it. */
+	footnote?: boolean;
 }) {
 	const offered = choices.filter((c) => c.tools);
 	const showGets = job !== undefined;
@@ -176,7 +190,12 @@ export function LlmTable({
 						<TableRow>
 							<TableHead className="w-8" />
 							<TableHead>LLM</TableHead>
-							<TableHead>Its cap</TableHead>
+							{showGets && <TableHead>Where</TableHead>}
+							<TableHead>
+								{showGets
+									? "Its cap"
+									: "Its cap: the most that may be sent there"}
+							</TableHead>
 							{showGets && (
 								<TableHead>What this agent would get there</TableHead>
 							)}
@@ -200,10 +219,14 @@ export function LlmTable({
 												icon={<Sparkles aria-hidden />}
 												name={llmLabel(c.connection, c.llm)}
 												kind={c.default ? "LLM · your default" : "LLM"}
-												tag={<PlaceTag isPrivate={c.private} />}
 											/>
 										</label>
 									</TableCell>
+									{showGets && (
+										<TableCell>
+											<PlaceTag isPrivate={c.private} />
+										</TableCell>
+									)}
 									<TableCell>
 										{c.cap ? (
 											<PolicyName name={c.cap} />
@@ -218,7 +241,7 @@ export function LlmTable({
 									</TableCell>
 									{showGets && (
 										<TableCell
-											className={`text-sm ${c.gets === "all" ? "text-success" : "text-destructive"}`}
+											className={`text-sm ${job ? getsTone(c.gets) : "text-destructive"}`}
 										>
 											{job ? gets(c, job.name) : "nothing: it has no job"}
 										</TableCell>
@@ -229,7 +252,7 @@ export function LlmTable({
 					</TableBody>
 				</Table>
 			</div>
-			{offered.length < choices.length && (
+			{footnote && offered.length < choices.length && (
 				<p className="text-muted-foreground text-sm">
 					Only LLMs that take tools are listed.
 				</p>

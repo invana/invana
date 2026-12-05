@@ -51,7 +51,7 @@ import {
 	ModelsEditor,
 	RecordPreviews,
 } from "./ModelsEditor";
-import { ChoiceDialog, modelLabel, RemovableChip } from "./parts";
+import { ChoicePopover, modelLabel, RemovableChip } from "./parts";
 import { accessPaths, type PolicyTab } from "./paths";
 import {
 	type Gain,
@@ -109,7 +109,6 @@ function Loaded({ policy }: { policy: Policy }) {
 	const [draft, setDraft] = useState<PolicyIn>(saved);
 	const [deleting, setDeleting] = useState(false);
 	const [history, setHistory] = useState(false);
-	const [addingModel, setAddingModel] = useState(false);
 	const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 	const edit = policy.builtin ? undefined : setDraft;
 	const impact = useImpact(policy.id, draft, dirty);
@@ -289,14 +288,18 @@ function Loaded({ policy }: { policy: Policy }) {
 													onRemove={() => dropModel(m.graph, m.model)}
 												/>
 											))}
-											<Button
-												size="sm"
-												variant="ghost"
-												onClick={() => setAddingModel(true)}
+											<ChoicePopover
+												title="Add a model · every Graph"
+												note="A model added starts at Metadata only for every field. A model not added is Hidden."
+												trigger={
+													<Button size="sm" variant="ghost">
+														<Plus />
+														Add a model
+													</Button>
+												}
 											>
-												<Plus />
-												Add a model
-											</Button>
+												<ModelChoices value={draft} onChange={setDraft} />
+											</ChoicePopover>
 											<span className="text-muted-foreground">
 												· every other model is
 											</span>
@@ -310,7 +313,12 @@ function Loaded({ policy }: { policy: Policy }) {
 									/>
 								</div>
 								<div className="flex flex-col gap-4">
-									<RecordPreviews value={draft} />
+									<RecordPreviews
+										value={draft}
+										agent={
+											policy.attached.find((a) => a.agent_id)?.name ?? undefined
+										}
+									/>
 								</div>
 							</div>
 						</>
@@ -318,7 +326,15 @@ function Loaded({ policy }: { policy: Policy }) {
 					{open === "files" && (
 						<>
 							<LadderLegend ladder="files" />
-							<FilesEditor value={draft} onChange={edit} layout="tab" />
+							<FilesEditor
+								value={draft}
+								onChange={edit}
+								layout="tab"
+								policyId={policy.id}
+								agents={policy.attached.flatMap((a) =>
+									a.agent_id ? [a.name] : [],
+								)}
+							/>
 						</>
 					)}
 					{open === "tools" && (
@@ -328,15 +344,6 @@ function Loaded({ policy }: { policy: Policy }) {
 				</div>
 			</div>
 
-			{addingModel && (
-				<ChoiceDialog
-					title="Add a model · every Graph"
-					note="A model added starts at Metadata only for every field. A model not added is Hidden."
-					onClose={() => setAddingModel(false)}
-				>
-					<ModelChoices value={draft} onChange={setDraft} />
-				</ChoiceDialog>
-			)}
 			{history && (
 				<HistoryDialog policy={policy} onClose={() => setHistory(false)} />
 			)}

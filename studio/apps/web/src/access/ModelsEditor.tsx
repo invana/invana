@@ -18,17 +18,9 @@
  */
 
 import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@invana/forms";
-import {
 	ACCESS_LADDERS,
 	type AccessLadder,
 	AccessLevelPicker,
-	type AccessTone,
 	Button,
 	Eyebrow,
 	PanelBox,
@@ -43,7 +35,15 @@ import { X } from "lucide-react";
 import { Fragment } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useModel } from "@/model/queries";
-import { ChoiceList, modelLabel, StepPanel, Suggested } from "./parts";
+import {
+	AddMenu,
+	ChoiceList,
+	LevelMenu,
+	modelLabel,
+	StepPanel,
+	Suggested,
+	SWATCH,
+} from "./parts";
 import {
 	type CatalogModel,
 	type Level,
@@ -62,14 +62,6 @@ const RUNG_SAYS: Record<string, string> = {
 	none: "not listed or opened",
 	read: "list and open",
 	read_write: "also create, change and delete",
-};
-
-/** A rung's colour as a swatch and as text: the tone the kit gives it, never chosen here. */
-const SWATCH: Record<AccessTone, { bg: string; text: string }> = {
-	destructive: { bg: "bg-destructive", text: "text-destructive" },
-	muted: { bg: "bg-muted-foreground", text: "text-muted-foreground" },
-	info: { bg: "bg-info", text: "text-info" },
-	warning: { bg: "bg-warning", text: "text-warning" },
 };
 
 export function LadderLegend({ ladder }: { ladder: AccessLadder }) {
@@ -143,7 +135,7 @@ export function ModelChoices({ value, onChange, why }: EditorProps) {
 			choices={catalog.models.map((c) => ({
 				id: key(c),
 				label: modelLabel(c.graph, c.model.name),
-				hint: `${c.model.node_types + c.model.edge_types} ${c.model.node_types + c.model.edge_types === 1 ? "type" : "types"}`,
+				hint: `${c.model.node_types + c.model.edge_types} ${c.model.node_types + c.model.edge_types === 1 ? "type" : "types"} · ${c.model.fields} ${c.model.fields === 1 ? "field" : "fields"}`,
 				why: suggested(c),
 				checked: covers(value, c),
 			}))}
@@ -238,6 +230,37 @@ function PeopleNote({
 			{hidden.length > 0 && masked.length > 0 && " · "}
 			{masked.length > 0 && `Masked · people see •••: ${masked.join(", ")}`}
 		</p>
+	);
+}
+
+/** `Fields not listed are [Metadata only ▾]  + Add a field`: the model's own level and a field to list. */
+function NotListed({
+	model,
+	fallback,
+	addable,
+	onLevel,
+	onAdd,
+}: {
+	model: string;
+	fallback: Level;
+	addable: string[];
+	/** Left out: read-only. */
+	onLevel?: (level: Level) => void;
+	onAdd?: (field: string) => void;
+}) {
+	return (
+		<span className="flex flex-wrap items-center gap-2 text-sm">
+			<span className="text-muted-foreground">Fields not listed are</span>
+			<LevelMenu
+				ladder="fields"
+				value={fallback}
+				label={`Level of ${model}'s fields not listed`}
+				onChange={onLevel && ((next) => onLevel(next as Level))}
+			/>
+			{onAdd && addable.length > 0 && (
+				<AddMenu label="Add a field" items={addable} onAdd={onAdd} />
+			)}
+		</span>
 	);
 }
 
@@ -359,46 +382,25 @@ function ModelSection({
 		<StepPanel
 			title={modelLabel(graph, model)}
 			aside={
-				<span className="flex flex-wrap items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Fields not listed are</span>
-					<AccessLevelPicker
-						ladder="fields"
-						size="xs"
-						value={fallback}
-						readOnly={!onChange}
-						aria-label={`Level of ${model}'s fields not listed`}
-						onValueChange={(next) =>
-							onChange?.({
+				<NotListed
+					model={model}
+					fallback={fallback}
+					addable={addable}
+					onLevel={
+						onChange &&
+						((next) =>
+							onChange({
 								...value,
 								models: value.models.map((m) =>
-									m === own ? { ...m, default_level: next as Level } : m,
+									m === own ? { ...m, default_level: next } : m,
 								),
-							})
-						}
-					/>
-					{onChange && addable.length > 0 && (
-						<Select
-							value=""
-							onValueChange={(k) =>
-								onChange(setLevel(value, graph, prefix + k, fallback))
-							}
-						>
-							<SelectTrigger
-								aria-label={`Add a field of ${model}`}
-								className="w-48"
-							>
-								<SelectValue placeholder="+ Add a field" />
-							</SelectTrigger>
-							<SelectContent>
-								{addable.map((k) => (
-									<SelectItem key={k} value={k}>
-										{k}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					)}
-				</span>
+							}))
+					}
+					onAdd={
+						onChange &&
+						((k) => onChange(setLevel(value, graph, prefix + k, fallback)))
+					}
+				/>
 			}
 		>
 			<PeopleNote graph={graph} prefix={prefix} people={people} />
@@ -487,7 +489,14 @@ function ModelSection({
 }
 
 /** One record of each covered model, as a tool call would carry it: the policy page's right column. */
-export function RecordPreviews({ value }: { value: PolicyIn }) {
+export function RecordPreviews({
+	value,
+	agent,
+}: {
+	value: PolicyIn;
+	/** An agent the policy is the job of. */
+	agent?: string;
+}) {
 	return (
 		<>
 			{value.models.map((m) => (
@@ -496,6 +505,7 @@ export function RecordPreviews({ value }: { value: PolicyIn }) {
 					graph={m.graph}
 					model={m.model}
 					value={value}
+					agent={agent}
 				/>
 			))}
 		</>
@@ -506,10 +516,12 @@ function ModelPreview({
 	graph,
 	model,
 	value,
+	agent,
 }: {
 	graph: string;
 	model: string;
 	value: PolicyIn;
+	agent?: string;
 }) {
 	const info = useModel(graph, model);
 	const nodeTypes = info.data?.active_version?.node_types ?? [];
@@ -517,6 +529,7 @@ function ModelPreview({
 	return (
 		<RecordPreview
 			value={value}
+			agent={agent}
 			types={nodeTypes.map((t) => ({ graph, type: `${model}.${t.name}` }))}
 		/>
 	);
@@ -530,7 +543,13 @@ export function ModelFieldsPanel({
 	value,
 	onChange,
 	why,
-}: EditorProps & { graph: string; model: string }) {
+	foot,
+}: EditorProps & {
+	graph: string;
+	model: string;
+	/** A muted line at the panel's foot. */
+	foot?: React.ReactNode;
+}) {
 	const info = useModel(graph, model);
 	const content = info.data?.active_version ?? null;
 	const types = content ? [...content.node_types, ...content.edge_types] : [];
@@ -551,48 +570,27 @@ export function ModelFieldsPanel({
 		<StepPanel
 			title={`2 · What it sees in ${model}`}
 			aside={
-				<span className="flex items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Fields not listed are</span>
-					<AccessLevelPicker
-						ladder="fields"
-						size="xs"
-						value={fallback}
-						readOnly={!onChange}
-						aria-label={`Level of ${model}'s fields not listed`}
-						onValueChange={(next) =>
-							onChange?.({
+				<NotListed
+					model={model}
+					fallback={fallback}
+					addable={addable}
+					onLevel={
+						onChange &&
+						((next) =>
+							onChange({
 								...value,
 								models: value.models.map((m) =>
-									m === own ? { ...m, default_level: next as Level } : m,
+									m === own ? { ...m, default_level: next } : m,
 								),
-							})
-						}
-					/>
-				</span>
+							}))
+					}
+					onAdd={
+						onChange &&
+						((k) => onChange(setLevel(value, graph, prefix + k, fallback)))
+					}
+				/>
 			}
 		>
-			{onChange && addable.length > 0 && (
-				<Select
-					value=""
-					onValueChange={(k) =>
-						onChange(setLevel(value, graph, prefix + k, fallback))
-					}
-				>
-					<SelectTrigger
-						aria-label={`Add a field of ${model}`}
-						className="w-56"
-					>
-						<SelectValue placeholder="+ Add a field" />
-					</SelectTrigger>
-					<SelectContent>
-						{addable.map((k) => (
-							<SelectItem key={k} value={k}>
-								{k}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			)}
 			{info.isPending ? (
 				<Loading />
 			) : info.isError ? (
@@ -653,6 +651,7 @@ export function ModelFieldsPanel({
 					</Table>
 				</div>
 			)}
+			{foot}
 		</StepPanel>
 	);
 }

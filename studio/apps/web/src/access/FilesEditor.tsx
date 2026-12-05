@@ -15,6 +15,9 @@ import {
 	AccessLevelBadge,
 	AccessLevelPicker,
 	Button,
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
 	Table,
 	TableBody,
 	TableCell,
@@ -22,25 +25,40 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { FolderOpen, Info, Plus, X } from "lucide-react";
+import { FolderOpen, Plus, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { Note } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Connection, useConnections } from "@/connections/queries";
-import { ChoiceDialog, ChoiceList, RemovableChip, StepPanel } from "./parts";
-import type { FileAccess, PolicyIn } from "./queries";
+import {
+	ChoiceList,
+	ChoicePopover,
+	LevelMenu,
+	RemovableChip,
+	StepPanel,
+} from "./parts";
+import { type FileAccess, type PolicyIn, useStoreView } from "./queries";
 
 interface Props {
 	value: PolicyIn;
 	/** Left out: read-only. */
 	onChange?: (next: PolicyIn) => void;
 	layout: "tab" | "steps";
+	/** The agents the policy is the job of: a Read and write warning names them. */
+	agents?: string[];
+	/** The saved policy: each store's folders are shown as it sees them. */
+	policyId?: string;
 }
 
-export function FilesEditor({ value, onChange, layout }: Props) {
+export function FilesEditor({
+	value,
+	onChange,
+	layout,
+	agents = [],
+	policyId,
+}: Props) {
 	const connections = useConnections();
 	const [added, setAdded] = useState<string[]>([]);
-	const [adding, setAdding] = useState(false);
 	if (connections.isPending) return <Loading />;
 	if (connections.isError) return <ErrorAlert error={connections.error} />;
 
@@ -135,10 +153,18 @@ export function FilesEditor({ value, onChange, layout }: Props) {
 						/>
 					))}
 					{onChange && (
-						<Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
-							<Plus />
-							Add a file store
-						</Button>
+						<ChoicePopover
+							title="Add a file store"
+							note="A store added starts at None for every path."
+							trigger={
+								<Button size="sm" variant="outline">
+									<Plus />
+									Add a file store
+								</Button>
+							}
+						>
+							{choices}
+						</ChoicePopover>
 					)}
 					<span className="text-muted-foreground">· every other store is</span>
 					<AccessLevelBadge level="none" />
@@ -149,23 +175,72 @@ export function FilesEditor({ value, onChange, layout }: Props) {
 						store={s}
 						value={value}
 						onChange={onChange}
+						agents={agents}
 					/>
 				))}
 			</div>
-			<Note icon={<Info />}>
-				Read sends a file as it is: every name inside goes too. To mask names in
-				files, model them (a Document type) and set fields on Models.
-			</Note>
-			{adding && (
-				<ChoiceDialog
-					title="Add a file store"
-					note="A store added starts at None for every path."
-					onClose={() => setAdding(false)}
-				>
-					{choices}
-				</ChoiceDialog>
-			)}
+			<div className="flex flex-col gap-4">
+				{policyId &&
+					shown.map((s) => (
+						<StoreSeen key={s.id} policyId={policyId} store={s} />
+					))}
+				<Note icon={<TriangleAlert className="text-warning" />}>
+					Read sends a file as it is: every name inside goes too. To mask names
+					in files, model them (a Document type) and set fields on Models.
+				</Note>
+			</div>
 		</div>
+	);
+}
+
+/** A store's folders as the saved policy sees them: each folder at its access. */
+function StoreSeen({
+	policyId,
+	store,
+}: {
+	policyId: string;
+	store: Connection;
+}) {
+	const view = useStoreView(policyId, store.id);
+	return (
+		<StepPanel title={`${store.name}, as this policy sees it`}>
+			{view.isPending ? (
+				<Loading />
+			) : view.isError ? (
+				<ErrorAlert error={view.error} />
+			) : !view.data.listed ? (
+				<span className="text-muted-foreground text-sm">
+					{store.name} can't be listed right now.
+				</span>
+			) : view.data.folders.length === 0 ? (
+				<span className="text-muted-foreground text-sm">
+					{store.name} holds no folder yet.
+				</span>
+			) : (
+				<ul className="flex flex-col">
+					{view.data.folders.map((f) => (
+						<li
+							key={f.folder}
+							className="flex items-center gap-2 border-b py-1.5 last:border-b-0"
+						>
+							<FolderOpen
+								className="size-3.5 shrink-0 text-muted-foreground"
+								aria-hidden
+							/>
+							<span className="min-w-0 flex-1 truncate font-mono text-sm">
+								{f.folder}
+							</span>
+							<AccessLevelBadge level={f.access} />
+						</li>
+					))}
+					{view.data.more && (
+						<li className="pt-1.5 text-muted-foreground text-sm">
+							and more: the store holds more than were listed
+						</li>
+					)}
+				</ul>
+			)}
+		</StepPanel>
 	);
 }
 
@@ -174,12 +249,14 @@ function StoreSection({
 	value,
 	onChange,
 	bare,
+	agents = [],
 }: {
 	store: Connection;
 	value: PolicyIn;
 	onChange?: (next: PolicyIn) => void;
 	/** New policy's step: the store's name over a bordered table, not a panel. */
 	bare?: boolean;
+	agents?: string[];
 }) {
 	const [path, setPath] = useState("");
 	const rows = value.paths.filter((p) => p.connection_id === store.id);
@@ -205,6 +282,36 @@ function StoreSection({
 		});
 	};
 	const next = path.trim();
+	/** A None path inside a wider Read one: the row where "None always wins" says something. */
+	const overruled = (at: string) =>
+		rows.some(
+			(q) =>
+				q.access !== "none" &&
+				q.path !== at &&
+				at.startsWith(q.path.replace(/\*.*$/, "")),
+		);
+	const addPath = (
+		<form
+			className="flex gap-2"
+			onSubmit={(e) => {
+				e.preventDefault();
+				if (!next || rows.some((p) => p.path === next)) return;
+				set(next, "read");
+				setPath("");
+			}}
+		>
+			<Input
+				aria-label={`A path in ${store.name}`}
+				placeholder="cases/**"
+				className="w-64 font-mono"
+				value={path}
+				onChange={(e) => setPath(e.target.value)}
+			/>
+			<Button type="submit" size="sm" variant="outline" disabled={!next}>
+				Add a path
+			</Button>
+		</form>
+	);
 	const body = (
 		<>
 			<Table>
@@ -231,7 +338,7 @@ function StoreSection({
 							</TableCell>
 							<TableCell className="text-right">
 								<span className="flex items-center justify-end gap-2">
-									{p.access === "none" && (
+									{p.access === "none" && overruled(p.path) && (
 										<span className="text-muted-foreground text-sm">
 											None always wins
 										</span>
@@ -259,37 +366,17 @@ function StoreSection({
 					)}
 				</TableBody>
 			</Table>
-			{onChange && (
-				<form
-					className="flex gap-2 p-3"
-					onSubmit={(e) => {
-						e.preventDefault();
-						if (!next || rows.some((p) => p.path === next)) return;
-						set(next, "read");
-						setPath("");
-					}}
-				>
-					<Input
-						aria-label={`A path in ${store.name}`}
-						placeholder="cases/**"
-						className="w-64 font-mono"
-						value={path}
-						onChange={(e) => setPath(e.target.value)}
-					/>
-					<Button type="submit" size="sm" variant="outline" disabled={!next}>
-						<Plus />
-						Add a path
-					</Button>
-				</form>
-			)}
+			{onChange && bare && <div className="p-3">{addPath}</div>}
 			{writable.length > 0 && (
 				<div
 					role="status"
 					className="m-3 border border-warning border-dashed bg-warning/8 px-3.5 py-2.5"
 				>
-					<b>Read and write on {writable.map((p) => p.path).join(", ")}:</b> its
-					agents could create, change and delete files there. Each write keeps
-					what it replaced, so it can be undone from Activity.
+					<b>Read and write on {writable.map((p) => p.path).join(", ")}:</b>{" "}
+					{agents.length ? agents.join(", ") : "its agents"} could create,
+					change and delete files in {store.name}. Each write keeps what it
+					replaced, so it can be undone from Activity. Saving asks you to sign
+					in again.
 				</div>
 			)}
 		</>
@@ -311,8 +398,22 @@ function StoreSection({
 		<StepPanel
 			title={`${store.name} · ${store.kind}`}
 			aside={
-				<span className="text-muted-foreground text-sm">
-					Paths not listed are None
+				<span className="flex items-center gap-2 text-sm">
+					<span className="text-muted-foreground">Paths not listed are</span>
+					<LevelMenu ladder="files" value="none" label="Paths not listed" />
+					{onChange && (
+						<Popover>
+							<PopoverTrigger asChild>
+								<Button size="xs" variant="ghost">
+									<Plus />
+									Add a path
+								</Button>
+							</PopoverTrigger>
+							<PopoverContent align="end" className="w-auto">
+								{addPath}
+							</PopoverContent>
+						</Popover>
+					)}
 				</span>
 			}
 		>

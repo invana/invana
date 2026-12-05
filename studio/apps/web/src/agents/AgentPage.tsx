@@ -13,8 +13,6 @@
 import { MarkdownEditorBlock } from "@invana/editor";
 import { Field, FieldGroup, FieldLabel, Input } from "@invana/forms";
 import {
-	Alert,
-	AlertDescription,
 	AlertDialog,
 	AlertDialogAction,
 	AlertDialogCancel,
@@ -37,10 +35,9 @@ import {
 import { problemMessage } from "@invana-studio/api-client";
 import { Bot, EyeOff } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ago } from "@/app/ago";
 import { useCrumbName } from "@/app/crumbNames";
-import { count } from "@/app/PageTitle";
 import { PageHeader, StripTabs } from "@/app/pageParts";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { isNotFound } from "@/model/isNotFound";
@@ -101,7 +98,6 @@ function Loaded({ agent }: { agent: Agent }) {
 						{llmLabel(agent.connection, agent.llm)}
 						{" · "}
 						{agent.job ? agent.job.name : "sees nothing"}
-						{` · ${count(agent.runs, "run")}`}
 					</>
 				}
 				actions={
@@ -123,6 +119,7 @@ function Loaded({ agent }: { agent: Agent }) {
 								<span>
 									<Button
 										size="sm"
+										variant={agent.job ? "default" : "outline"}
 										disabled={!agent.job}
 										onClick={() => setRunning(true)}
 									>
@@ -179,22 +176,13 @@ function Loaded({ agent }: { agent: Agent }) {
 	);
 }
 
-/** AGP-3: the instructions, and with no job, the warning and a policy to pick. */
+/** AGP-3: the instructions; with no job, the warning over them and a policy to pick beside them. */
 function InstructionsTab({ agent }: { agent: Agent }) {
 	const save = useSaveAgent(agent.id);
 	const [draft, setDraft] = useState(agent.instructions);
 	const dirty = draft !== agent.instructions;
-	return (
-		<div className="flex flex-col gap-4">
-			{!agent.job && (
-				<Alert tone="warning">
-					<EyeOff aria-hidden />
-					<AlertDescription>
-						{agent.name} sees nothing. It can't read a model, open a file or
-						call a tool, so Run it is off. Pick a policy for its job below.
-					</AlertDescription>
-				</Alert>
-			)}
+	const editor = (
+		<div className="flex min-w-0 flex-col gap-4">
 			<Eyebrow>Instructions · saved {ago(agent.updated_at)}</Eyebrow>
 			<MarkdownEditorBlock
 				aria-label="Instructions"
@@ -229,7 +217,26 @@ function InstructionsTab({ agent }: { agent: Agent }) {
 					</Button>
 				</div>
 			)}
-			{!agent.job && <JobPicker agent={agent} />}
+		</div>
+	);
+	if (agent.job) return editor;
+	return (
+		<div className="flex flex-col gap-4">
+			<div className="flex items-center gap-2.5 border border-warning border-dashed bg-warning/8 px-3.5 py-2.5">
+				<EyeOff className="size-3.5 shrink-0 text-warning" aria-hidden />
+				<span>
+					<b>{agent.name} sees nothing.</b> It can't read a model, open a file
+					or call a tool, so Run it is off.
+				</span>
+				<span className="flex-1" />
+				<Button asChild size="sm" variant="outline">
+					<Link to={agentPaths.agent(agent.id, "access")}>Set up access</Link>
+				</Button>
+			</div>
+			<div className="grid grid-cols-[minmax(0,1fr)_460px] items-start gap-5">
+				{editor}
+				<JobPicker agent={agent} />
+			</div>
 		</div>
 	);
 }

@@ -16,6 +16,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	Eyebrow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { EyeOff } from "lucide-react";
@@ -73,6 +74,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 							<FieldLabel htmlFor="agent-name">Name</FieldLabel>
 							<Input
 								id="agent-name"
+								className="font-mono"
 								autoFocus
 								maxLength={80}
 								value={name}
@@ -80,17 +82,25 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 							/>
 						</Field>
 						<Field>
-							<FieldLabel>Instructions</FieldLabel>
+							<Eyebrow>Instructions</Eyebrow>
 							<MarkdownEditorBlock
 								aria-label="Instructions"
 								value={instructions}
 								onChange={setInstructions}
-								placeholder="Plain words, as long as the job needs: what to find, what to do, what never to do. Markdown headings are fine."
-								className="min-h-60 max-h-80 bg-background [&_.cm-editor]:min-h-60"
+								className="h-80 bg-background [&_.cm-editor]:h-80"
 							/>
+							<p className="text-muted-foreground text-sm">
+								Plain words, as long as the job needs: what to find, what to do,
+								what never to do. Markdown headings are fine.
+							</p>
 						</Field>
 						<Field>
-							<FieldLabel>LLM</FieldLabel>
+							<div className="flex items-baseline gap-2">
+								<h2 className="font-semibold text-base">LLM</h2>
+								<span className="text-muted-foreground text-sm">
+									only LLMs that take tools are listed
+								</span>
+							</div>
 							{llms.isPending ? (
 								<Loading />
 							) : llms.isError ? (
@@ -106,6 +116,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 									choices={llms.data}
 									value={key}
 									onChange={setPicked}
+									footnote={false}
 								/>
 							)}
 						</Field>

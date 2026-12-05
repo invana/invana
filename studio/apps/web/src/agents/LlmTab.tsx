@@ -37,7 +37,7 @@ const LIMITS = [
 	{ key: "max_steps", label: "Tool calls in one run", min: 1, max: 40 },
 	{
 		key: "max_tokens",
-		label: "Answer length, in tokens",
+		label: "Answer length",
 		min: 256,
 		max: 32_000,
 	},
@@ -120,7 +120,7 @@ export function LlmTab({ agent }: { agent: Agent }) {
 					job={agent.job}
 				/>
 			</TableSection>
-			<div className="grid max-w-[900px] grid-cols-2 gap-3">
+			<div className="grid grid-cols-2 gap-3">
 				<Field>
 					<FieldLabel>Falls back to</FieldLabel>
 					<Select
@@ -131,7 +131,7 @@ export function LlmTab({ agent }: { agent: Agent }) {
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value={NONE}>Nothing: the run fails</SelectItem>
+							<SelectItem value={NONE}>nothing: the run fails</SelectItem>
 							{offered
 								.filter((c) => choiceKey(c) !== llmKey)
 								.map((c) => (
@@ -142,9 +142,8 @@ export function LlmTab({ agent }: { agent: Agent }) {
 						</SelectContent>
 					</Select>
 					<FieldDescription>
-						{agent.fallback_connection
-							? `When ${agent.connection ?? "its LLM"} is down, the run moves once to ${agent.fallback_connection}, which is checked against its own cap.`
-							: `Nothing: the run fails when ${agent.connection ?? "its LLM"} is down. A fallback is checked against its own cap.`}
+						when {agent.connection ?? "its LLM"} is down; a fallback is checked
+						against its own cap
 					</FieldDescription>
 				</Field>
 				{LIMITS.map((l) => (
@@ -165,9 +164,9 @@ export function LlmTab({ agent }: { agent: Agent }) {
 							}
 						/>
 						<FieldDescription>
-							{l.min.toLocaleString()}–{l.max.toLocaleString()}; blank: yours,
-							in effect {agent.in_effect[l.key]?.toLocaleString() ?? "no limit"}
-							{"note" in l ? `. ${l.note}` : ""}
+							{"note" in l
+								? l.note
+								: `${l.min.toLocaleString()}–${l.max.toLocaleString()}`}
 						</FieldDescription>
 					</Field>
 				))}

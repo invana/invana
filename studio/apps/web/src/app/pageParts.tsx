@@ -6,14 +6,15 @@
  * | `when` | a time the engine stored: the time alone today, else the date and time |
  * | `PageHeader` | a page's header strip: its icon, name, one muted line, its actions |
  * | `StripTabs` | a page's tabs, underlined, each with a muted count (`Models 1 model`) |
- * | `PolicyName` | a policy inline, shield and bold name: `job 🛡 Summariser`; opens it when `onOpen` is given |
+ * | `PolicyName` | a policy inline, shield and bold name: `job 🛡 Summariser`; a link with `to`, a button with `onOpen` |
  * | `TableSection` | a titled table on a page: its title, a muted aside, the bordered table |
  * | `Note` | one bordered line of help or warning, with its icon |
  */
 
-import { Tabs, TabsList, TabsTrigger } from "@invana/ui";
+import { linkVariants, Tabs, TabsList, TabsTrigger } from "@invana/ui";
 import { Shield } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 /** A time the engine stored: the time alone today, else the date and time. */
 export function when(iso: string) {
@@ -80,9 +81,12 @@ export function StripTabs({
 /** A policy inline, as a sentence names it: the shield and its name in bold. */
 export function PolicyName({
 	name,
+	to,
 	onOpen,
 }: {
 	name: string;
+	/** The policy's page: the name is a link there. */
+	to?: string;
 	onOpen?: () => void;
 }) {
 	const body = (
@@ -91,6 +95,15 @@ export function PolicyName({
 			<b>{name}</b>
 		</>
 	);
+	if (to)
+		return (
+			<Link
+				to={to}
+				className={`${linkVariants()} inline-flex items-center gap-1.5 whitespace-nowrap`}
+			>
+				{body}
+			</Link>
+		);
 	return onOpen ? (
 		<button
 			type="button"

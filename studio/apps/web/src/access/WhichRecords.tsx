@@ -264,10 +264,13 @@ function carried(f: {
 export function RecordPreview({
 	value,
 	types,
+	agent,
 }: {
 	value: PolicyIn;
 	/** The node types the policy covers, by Graph. */
 	types: { graph: string; type: string }[];
+	/** An agent the policy is the job of: the title says it is what that agent gets. */
+	agent?: string;
 }) {
 	const [picked, setPicked] = useState(0);
 	const at = types[Math.min(picked, types.length - 1)];
@@ -276,7 +279,7 @@ export function RecordPreview({
 	const name = at.type.split(".").pop();
 	return (
 		<StepPanel
-			title={`A ${name} record, as a tool call carries it`}
+			title={`${/^[aeiou]/i.test(name ?? "") ? "An" : "A"} ${name} record, ${agent ? `as ${agent} gets it` : "as a tool call carries it"}`}
 			aside={
 				types.length > 1 && (
 					<Select

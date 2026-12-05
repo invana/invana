@@ -13,12 +13,19 @@
  * | `ChoiceList` | a checkbox card per thing a policy may cover: a model, a file store, an MCP server |
  * | `StepPanel` | one bordered part of an Access page: its eyebrow (`1 · Which models`), a hint, its body |
  * | `RemovableChip` | a thing a policy covers, with × to drop it: `Sees case-files › CaseFiles ×` |
- * | `ChoiceDialog` | a `ChoiceList` in a modal, for a policy tab's **+ Add** |
+ * | `ChoiceDialog` | a `ChoiceList` in a modal, for picking one thing (a destination's cap) |
+ * | `ChoicePopover` | a `ChoiceList` in a popover under its **+ Add** button: each toggle applies at once |
+ * | `LevelMenu` | a level as a coloured chip that opens the ladder: `Fields not listed are [Metadata only ▾]` |
+ * | `AddMenu` | a ghost **+ Add a field** that opens the things it can add |
+ * | `SWATCH` | a rung's tone as a swatch and as text |
  * | `modelLabel` | `Graph › Model` |
  */
 
 import { Checkbox } from "@invana/forms";
 import {
+	ACCESS_LADDERS,
+	type AccessLadder,
+	type AccessTone,
 	Badge,
 	Button,
 	cn,
@@ -28,13 +35,24 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuTrigger,
 	Eyebrow,
+	linkVariants,
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@invana/ui";
-import { Bot, Cloud, EyeOff, Server, X } from "lucide-react";
+import { Bot, ChevronDown, Cloud, EyeOff, Plus, Server, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 export const KIND: Record<string, string> = {
 	agent: "agent",
@@ -116,8 +134,16 @@ export function DestinationChip({
 	);
 }
 
-export function AgentChip({ name }: { name: string }) {
-	return <Named icon={<Bot aria-hidden />} name={name} kind="agent" />;
+/** An agent, by name; with `to`, a link to its page. */
+export function AgentChip({ name, to }: { name: string; to?: string }) {
+	const chip = <Named icon={<Bot aria-hidden />} name={name} kind="agent" />;
+	return to ? (
+		<Link to={to} className={linkVariants()}>
+			{chip}
+		</Link>
+	) : (
+		chip
+	);
 }
 
 /** A drafted row's mark, with the words in the instructions it came from. */
@@ -295,5 +321,121 @@ export function RemovableChip({
 				</button>
 			)}
 		</span>
+	);
+}
+
+/** A rung's colour as a swatch and as text: the tone the kit gives it, never chosen here. */
+export const SWATCH: Record<AccessTone, { bg: string; text: string }> = {
+	destructive: { bg: "bg-destructive", text: "text-destructive" },
+	muted: { bg: "bg-muted-foreground", text: "text-muted-foreground" },
+	info: { bg: "bg-info", text: "text-info" },
+	warning: { bg: "bg-warning", text: "text-warning" },
+};
+
+/** A level as a coloured chip with a chevron; it opens the ladder to pick another. Read-only without `onChange`. */
+export function LevelMenu({
+	ladder,
+	value,
+	onChange,
+	label,
+}: {
+	ladder: AccessLadder;
+	value: string;
+	onChange?: (level: string) => void;
+	/** The accessible name: what the level is of. */
+	label: string;
+}) {
+	const rungs = ACCESS_LADDERS[ladder];
+	const rung = rungs.find((r) => r.level === value) ?? rungs[0];
+	const chip = (
+		<b className={rung ? SWATCH[rung.tone].text : undefined}>
+			{rung?.label ?? value}
+		</b>
+	);
+	if (!onChange)
+		return (
+			<span className="inline-flex h-6 items-center rounded-control border px-2 text-sm">
+				{chip}
+			</span>
+		);
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button size="xs" variant="outline" aria-label={label}>
+					{chip}
+					<ChevronDown className="text-muted-foreground" />
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start">
+				<DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+					{rungs.map((r) => (
+						<DropdownMenuRadioItem key={r.level} value={r.level}>
+							<b className={SWATCH[r.tone].text}>{r.label}</b>
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/** A ghost **+ Add …** that opens the things it can add; picking one adds it. */
+export function AddMenu({
+	label,
+	items,
+	onAdd,
+}: {
+	label: string;
+	items: string[];
+	onAdd: (item: string) => void;
+}) {
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button size="xs" variant="ghost">
+					<Plus />
+					{label}
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" className="max-h-72 overflow-auto">
+				{items.map((i) => (
+					<DropdownMenuItem
+						key={i}
+						className="font-mono"
+						onSelect={() => onAdd(i)}
+					>
+						{i}
+					</DropdownMenuItem>
+				))}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/**
+ * A tab's **+ Add**: a button that opens the choices in a popover under it, titled, with a note on what a choice
+ * starts at; each toggle applies at once.
+ */
+export function ChoicePopover({
+	trigger,
+	title,
+	note,
+	children,
+}: {
+	/** The button that opens it. */
+	trigger: ReactNode;
+	title: ReactNode;
+	note?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<Popover>
+			<PopoverTrigger asChild>{trigger}</PopoverTrigger>
+			<PopoverContent align="start" className="flex w-[400px] flex-col gap-3">
+				<Eyebrow>{title}</Eyebrow>
+				<div className="max-h-[360px] overflow-auto">{children}</div>
+				{note && <p className="text-muted-foreground text-sm">{note}</p>}
+			</PopoverContent>
+		</Popover>
 	);
 }

@@ -24,7 +24,6 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { useState } from "react";
-import { llmLabel } from "@/agents/parts";
 import {
 	type Agent,
 	agentIn,
@@ -37,9 +36,18 @@ import { ErrorAlert, Loading } from "@/app/states";
 import { useMove } from "./checkQueries";
 import { DestinationChip } from "./parts";
 
+/** Where it sends, wrapping in a narrow column rather than clipping its tag. */
 function Where({ name, private: inside }: { name: string; private: boolean }) {
-	return <DestinationChip name={name} kind="llm" isPrivate={inside} />;
+	return (
+		<span className="flex flex-wrap items-center gap-1.5 [&>span]:whitespace-normal">
+			<DestinationChip name={name} kind="llm" isPrivate={inside} />
+		</span>
+	);
 }
+
+/** A model's name without its provider: `qwen3.5:4b`, as the boards name an LLM. */
+const modelOnly = (llm: string | null | undefined) =>
+	llm ? (llm.split(" · ").pop() ?? llm) : "the default LLM";
 
 export function CheckSendDialog({
 	agent,
@@ -85,7 +93,7 @@ export function CheckSendDialog({
 				})),
 				...m.fields.map((f) => ({
 					key: `${f.graph}-${f.target}`,
-					name: f.target,
+					name: f.target.split(".").slice(1).join(".") || f.target,
 					was: f.now,
 					will: f.after,
 				})),
@@ -109,10 +117,10 @@ export function CheckSendDialog({
 					<Loading />
 				) : (
 					<div className="overflow-x-auto border">
-						<Table>
+						<Table className="table-fixed [&_td]:whitespace-normal [&_td]:break-words">
 							<TableHeader>
 								<TableRow>
-									<TableHead />
+									<TableHead className="w-[28%]" />
 									<TableHead>Now</TableHead>
 									<TableHead>After</TableHead>
 								</TableRow>
@@ -139,9 +147,11 @@ export function CheckSendDialog({
 								<TableRow>
 									<TableCell className="text-muted-foreground">LLM</TableCell>
 									<TableCell className="font-mono">
-										{llmLabel(agent.connection, agent.llm)}
+										{modelOnly(agent.llm)}
 									</TableCell>
-									<TableCell className="font-mono">{m.after.llm}</TableCell>
+									<TableCell className="font-mono">
+										{modelOnly(m.after.llm)}
+									</TableCell>
 								</TableRow>
 								<TableRow>
 									<TableCell className="text-muted-foreground">Cap</TableCell>
@@ -162,9 +172,7 @@ export function CheckSendDialog({
 								</TableRow>
 								{rows.map((r) => (
 									<TableRow key={r.key}>
-										<TableCell className="font-mono text-muted-foreground text-sm">
-											{r.name}
-										</TableCell>
+										<TableCell className="text-sm">{r.name}</TableCell>
 										<TableCell>
 											<AccessLevelBadge level={r.was} />
 										</TableCell>

@@ -175,8 +175,28 @@ export function ActivityPage() {
 	);
 }
 
+/** Today's hours on a fixed axis, 00 to 23 in local time, an hour with nothing sent drawn as zero. */
+function dayAxis(byHour: Summary["by_hour"]) {
+	const hours = Array.from({ length: 24 }, (_, h) => ({
+		label: String(h).padStart(2, "0"),
+		values: { private: 0, cloud: 0 },
+	}));
+	for (const h of byHour) {
+		const at = hours[new Date(h.hour).getHours()];
+		if (!at) continue;
+		at.values.private += h.private;
+		at.values.cloud += h.cloud;
+	}
+	return hours;
+}
+
 function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 	const t = summary.totals;
+	// The longest bar in Most-sent fields: each bar is drawn against it.
+	const fieldMax = Math.max(
+		1,
+		...summary.fields.flatMap((f) => [f.private, f.cloud]),
+	);
 	if (t.steps === 0)
 		return (
 			<EmptyState
@@ -220,16 +240,19 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 					>
 						<StackedBarChartV
 							series={SERIES}
-							data={summary.by_hour.map((h) => ({
-								label: new Date(h.hour).toLocaleString([], {
-									...(when === "today"
-										? {}
-										: { day: "numeric", month: "short" }),
-									hour: "2-digit",
-									minute: "2-digit",
-								}),
-								values: { private: h.private, cloud: h.cloud },
-							}))}
+							data={
+								when === "today"
+									? dayAxis(summary.by_hour)
+									: summary.by_hour.map((h) => ({
+											label: new Date(h.hour).toLocaleString([], {
+												day: "numeric",
+												month: "short",
+												hour: "2-digit",
+												minute: "2-digit",
+											}),
+											values: { private: h.private, cloud: h.cloud },
+										}))
+							}
 							empty="Nothing was sent to an LLM or a tool."
 						/>
 					</TableSection>
@@ -382,8 +405,8 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 							<TableHeader>
 								<TableRow>
 									<TableHead>Field</TableHead>
-									<TableHead className="text-right">Private</TableHead>
-									<TableHead className="text-right">Cloud</TableHead>
+									<TableHead>Private</TableHead>
+									<TableHead>Cloud</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -399,14 +422,22 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 											<TableCell
 												// biome-ignore lint/suspicious/noArrayIndexKey: two fixed columns
 												key={i}
-												className="whitespace-nowrap text-right tabular-nums"
+												className="whitespace-nowrap tabular-nums"
 											>
-												<Link
-													to={eventsAt(when, { field: f.target })}
-													className="hover:underline"
-												>
-													{n.toLocaleString()}
-												</Link>
+												<span className="inline-flex items-center gap-2">
+													<span aria-hidden className="h-2 w-[120px] bg-muted">
+														<span
+															className={`block h-full ${i === 0 ? "bg-success" : "bg-warning"}`}
+															style={{ width: `${(100 * n) / fieldMax}%` }}
+														/>
+													</span>
+													<Link
+														to={eventsAt(when, { field: f.target })}
+														className="hover:underline"
+													>
+														{n.toLocaleString()}
+													</Link>
+												</span>
 												{capped && (
 													<span className="text-muted-foreground">
 														{" "}

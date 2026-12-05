@@ -113,19 +113,20 @@ export function JobPicker({
 	);
 }
 
-/** The engine's verdict on a policy, short: `fits`, `can't read Hearing.date`, `reads Person.name: more than it needs`. */
+/** The engine's verdict on a policy, in words at the card's right: `fits`, `can't read Hearing.date`,
+ * `reads Person.name: more than it needs`; the whole verdict on hover. */
 function Verdict({ fit }: { fit: Fit }) {
 	const v = verdict(fit);
 	const words =
 		fit.verdict === "fits"
 			? "fits"
 			: fit.short.length
-				? `can't read ${fit.short[0]}${fit.short.length > 1 ? " and more" : ""}`
-				: "more than it needs";
+				? `can't read ${fit.short.slice(0, 2).join(", ")}${fit.short.length > 2 ? " and more" : ""}`
+				: `reads ${fit.more[0] ?? "more"}${fit.more_count > 1 ? " and more" : ""}: more than it needs`;
 	return (
 		<span
 			title={v.text}
-			className={`max-w-40 text-right text-sm ${v.tone === "success" ? "text-success" : "text-warning"}`}
+			className={`max-w-56 text-right text-sm ${v.tone === "success" ? "text-success" : "text-warning"}`}
 		>
 			{words}
 		</span>

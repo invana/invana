@@ -35,14 +35,14 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { EyeOff, Plus } from "lucide-react";
+import { EyeOff } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { agentPaths } from "@/agents/paths";
 import { ago } from "@/app/ago";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
-import { PageHeader } from "@/app/pageParts";
+import { PageHeader, PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import {
@@ -50,7 +50,6 @@ import {
 	ChoiceDialog,
 	DestinationChip,
 	KIND,
-	modelLabel,
 	StepPanel,
 } from "./parts";
 import { accessPaths } from "./paths";
@@ -82,6 +81,7 @@ export function PoliciesPage() {
 	return (
 		<div className="flex h-full flex-col bg-card">
 			<PageHeader
+				icon={null}
 				title="Policies"
 				lead={
 					overview.data
@@ -98,10 +98,7 @@ export function PoliciesPage() {
 							<Link to={accessPaths.check()}>Check access</Link>
 						</Button>
 						<Button asChild size="sm">
-							<Link to={accessPaths.newPolicy()}>
-								<Plus />
-								New policy
-							</Link>
+							<Link to={accessPaths.newPolicy()}>New policy</Link>
 						</Button>
 					</>
 				}
@@ -116,10 +113,24 @@ export function PoliciesPage() {
 							value={graph}
 							onValueChange={(v) => pick("graph", v)}
 							options={[
-								{ value: "", label: "All" },
+								{
+									value: "",
+									label: <Counted label="All" n={overview.data?.total} />,
+								},
 								...(graphs.data ?? []).map((g) => ({
 									value: g.name,
-									label: g.name,
+									label: (
+										<Counted
+											label={g.name}
+											n={
+												overview.data
+													? (overview.data.graphs.find(
+															(c) => c.graph === g.name,
+														)?.policies ?? 0)
+													: undefined
+											}
+										/>
+									),
 								})),
 							]}
 						/>
@@ -244,6 +255,16 @@ export function PoliciesPage() {
 	);
 }
 
+/** A filter's label with its muted count: `case-files 6`. */
+function Counted({ label, n }: { label: string; n?: number }) {
+	return (
+		<span className="inline-flex items-center gap-1">
+			{label}
+			{n !== undefined && <span className="text-muted-foreground">{n}</span>}
+		</span>
+	);
+}
+
 function PolicyRow({ policy: p }: { policy: Policy }) {
 	const used = [...new Set(p.attached.map((a) => a.kind))];
 	const stores = new Set(p.paths.map((x) => x.connection_id)).size;
@@ -251,22 +272,19 @@ function PolicyRow({ policy: p }: { policy: Policy }) {
 	return (
 		<TableRow>
 			<TableCell>
-				<Link
-					to={accessPaths.policy(p.id)}
-					className="font-semibold hover:underline"
-				>
-					{p.name}
-				</Link>
+				<PolicyName name={p.name} to={accessPaths.policy(p.id)} />
 				{(p.note || p.builtin) && (
 					<div className="text-muted-foreground text-sm">
-						{p.builtin ? "starter: the shape of your data, no values" : p.note}
+						{p.builtin
+							? "starter: the shape of your data, no values, no files, no tools"
+							: p.note}
 					</div>
 				)}
 			</TableCell>
 			<TableCell>
 				<span className="flex gap-1">
 					{used.map((u) => (
-						<Badge key={u} variant="soft" size="sm" tone="muted">
+						<Badge key={u} variant="outline" size="sm">
 							{u}
 						</Badge>
 					))}
@@ -277,7 +295,7 @@ function PolicyRow({ policy: p }: { policy: Policy }) {
 				{p.builtin
 					? "every model"
 					: p.models.length === 1 && p.models[0]
-						? modelLabel(p.models[0].graph, p.models[0].model)
+						? p.models[0].model
 						: p.models.length
 							? count(p.models.length, "model")
 							: "—"}

@@ -49,6 +49,7 @@ export type UsedAs = components["schemas"]["AttachedAs"];
 export type Filter = components["schemas"]["Filter"];
 export type Matched = components["schemas"]["Matched"];
 export type Preview = components["schemas"]["Preview"];
+export type StoreView = components["schemas"]["StoreView"];
 
 export const policyKeys = {
 	all: ["policies"] as const,
@@ -58,6 +59,8 @@ export const policyKeys = {
 	seesNothing: ["policies", "sees-nothing"] as const,
 	overview: (graph = "") => ["policies", "overview", graph] as const,
 	limits: (id: string) => ["policies", "limits", id] as const,
+	store: (id: string, store: string) =>
+		["policies", "store", id, store] as const,
 	history: (id: string) => ["policies", "history", id] as const,
 	fits: (id: string) => ["policies", "fits", id] as const,
 	impact: (id: string, body: PolicyIn) =>
@@ -164,6 +167,23 @@ export function useLimits(id: string) {
 				"/api/policies/{policy_id}/limits",
 				{
 					params: { path: { policy_id: id } },
+					signal,
+				},
+			);
+			return data ?? fail(error);
+		},
+	});
+}
+
+/** A store's folders as the saved policy sees them, each at its access; `listed: false` when it can't be read. */
+export function useStoreView(id: string, store: string) {
+	return useQuery<StoreView>({
+		queryKey: policyKeys.store(id, store),
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET(
+				"/api/policies/{policy_id}/stores/{connection_id}",
+				{
+					params: { path: { policy_id: id, connection_id: store } },
 					signal,
 				},
 			);

@@ -10,6 +10,7 @@
 import {
 	AccessLevelBadge,
 	Button,
+	Eyebrow,
 	PanelBox,
 	PropertyList,
 	PropertyRow,
@@ -28,10 +29,13 @@ import { kindLabel } from "@/agents/parts";
 import { agentPaths } from "@/agents/paths";
 import { readStepEvent, type StepEvent } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { tokens, took } from "@/conversations/format";
 import { refusalWords } from "./ActivityHeader";
 import { undoWrite } from "./activityQueries";
+import { accessPaths } from "./paths";
+import { usePolicies } from "./queries";
 
 /** Where an agent's write stands, in words, for each `undo` state but `can`. */
 const UNDO_WORDS = {
@@ -69,6 +73,18 @@ export function ActivityEventSheet({
 }) {
 	const fresh = useFreshSignIn();
 	const { run } = fresh;
+	const policies = usePolicies();
+	/** A policy the event names, as a link to its page: names are unique among the person's policies. */
+	const policyLink = (name: string | null | undefined) => {
+		if (!name) return "—";
+		const found = policies.data?.find((p) => p.name === name);
+		return (
+			<PolicyName
+				name={name}
+				to={found ? accessPaths.policy(found.id) : undefined}
+			/>
+		);
+	};
 	const [event, setEvent] = useState<StepEvent | null>(null);
 	const [error, setError] = useState<unknown>(null);
 	const [asked, setAsked] = useState(false);
@@ -174,9 +190,10 @@ export function ActivityEventSheet({
 								)}
 							</RefusalCard>
 						)}
-						<PanelBox title="Exactly what was sent">
-							{event.sent ? (
-								<pre className="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-sm">
+						<section className="flex flex-col gap-1.5">
+							<Eyebrow>Exactly what was sent</Eyebrow>
+							{event.sent?.trim() ? (
+								<pre className="max-h-80 overflow-auto whitespace-pre-wrap border bg-card px-3 py-2 font-mono text-sm">
 									{event.sent}
 								</pre>
 							) : (
@@ -188,7 +205,7 @@ export function ActivityEventSheet({
 											: "Its text was cleared with its conversation."}
 								</p>
 							)}
-						</PanelBox>
+						</section>
 						{event.undo && (
 							<PanelBox title="Undo">
 								{event.undo === "can" ? (
@@ -240,8 +257,8 @@ export function ActivityEventSheet({
 							</div>
 						)}
 						<PropertyList>
-							<PropertyRow label="Job">{event.job ?? "—"}</PropertyRow>
-							<PropertyRow label="Cap">{event.cap ?? "—"}</PropertyRow>
+							<PropertyRow label="Job">{policyLink(event.job)}</PropertyRow>
+							<PropertyRow label="Cap">{policyLink(event.cap)}</PropertyRow>
 							<PropertyRow label="Took">{took(event.took_ms)}</PropertyRow>
 							{event.question != null && (
 								<PropertyRow label="Run">
@@ -252,12 +269,7 @@ export function ActivityEventSheet({
 							)}
 						</PropertyList>
 						{event.run_id && (
-							<Button
-								asChild
-								size="sm"
-								variant="outline"
-								className="self-start"
-							>
+							<Button asChild size="sm" className="self-start">
 								<Link to={agentPaths.run(event.run_id)}>Open the run</Link>
 							</Button>
 						)}

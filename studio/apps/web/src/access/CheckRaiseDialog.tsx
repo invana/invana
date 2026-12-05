@@ -9,6 +9,12 @@
  */
 
 import {
+	Field,
+	FieldDescription,
+	FieldLabel,
+	PasswordInput,
+} from "@invana/forms";
+import {
 	AccessLevelBadge,
 	Button,
 	Dialog,
@@ -25,8 +31,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Bot, Server, TriangleAlert } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useAuth } from "@invana-studio/auth";
+import { Server, TriangleAlert } from "lucide-react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import type { Check, LlmChoice, Policy } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { Note } from "@/app/pageParts";
@@ -149,20 +156,27 @@ export function CheckRaiseDialog({
 	const impact = useImpact(cap.id, body);
 	const save = useSaveCap(cap.id);
 	const fresh = useFreshSignIn();
+	const { user, signIn } = useAuth();
+	const [password, setPassword] = useState("");
+	const [signInFailed, setSignInFailed] = useState<string | null>(null);
 	const [error, setError] = useState<unknown>(null);
+	const tabs = [...new Set(changes.map((c) => c.tab))];
 	const capped = cap.attached
 		.filter((a) => a.kind === "cap")
 		.map((a) => a.name);
-	const leaks = [
-		...new Set(
-			(impact.data ?? [])
-				.filter((g) => !g.nothing && !g.private && g.agent_id !== agent)
-				.map((g) => g.agent),
-		),
-	];
+	// Another agent that would send more to a Cloud destination: the warning names it, what, and where.
+	const leaks = (impact.data ?? []).filter(
+		(g) => !g.nothing && !g.private && g.agent_id !== agent,
+	);
 
 	const raise = async () => {
 		setError(null);
+		setSignInFailed(null);
+		// The password typed here is the fresh sign-in; without one, the engine's ask opens the sign-in dialog.
+		if (password && user) {
+			const failed = await signIn(user.username, password);
+			if (failed) return setSignInFailed(failed);
+		}
 		try {
 			const saved = await fresh.run(() => save.mutateAsync(body));
 			if (saved) onClose();
@@ -182,19 +196,28 @@ export function CheckRaiseDialog({
 							` Raising it raises it for all ${capped.length}.`}
 					</DialogDescription>
 				</DialogHeader>
-				{changes.map((c) => (
+				{tabs.map((tab) => (
 					<div
-						key={`${c.tab}-${c.target}`}
+						key={tab}
 						className="flex flex-col gap-1.5 text-muted-foreground text-sm"
 					>
 						<span>
-							Change in {cap.name} › {c.tab}
+							Change in {cap.name} › {tab}
 						</span>
-						<span className="flex h-8 items-center gap-2 rounded-control border border-input bg-background px-2.5 text-foreground">
-							<span className="font-mono">{c.target}</span>
-							<span className="flex-1" />
-							{c.was} → {c.will}
-						</span>
+						<div className="flex flex-col rounded-control border border-input bg-background text-foreground">
+							{changes
+								.filter((c) => c.tab === tab)
+								.map((c) => (
+									<span
+										key={c.target}
+										className="flex h-8 items-center gap-2 border-b px-2.5 last:border-b-0"
+									>
+										<span className="font-mono">{c.target}</span>
+										<span className="flex-1" />
+										{c.was} → {c.will}
+									</span>
+								))}
+						</div>
 					</div>
 				))}
 				<div className="flex flex-col gap-2">
@@ -242,11 +265,7 @@ export function CheckRaiseDialog({
 												/>
 											</TableCell>
 											<TableCell>
-												<ResourceChip
-													icon={<Bot className="size-3" aria-hidden />}
-													name={g.agent}
-													kind="agent"
-												/>
+												<span className="font-mono">{g.agent}</span>
 											</TableCell>
 											<TableCell
 												className={
@@ -274,15 +293,35 @@ export function CheckRaiseDialog({
 					)}
 				</div>
 				{leaks.length > 0 && (
-					<Note icon={<TriangleAlert aria-hidden />}>
-						{leaks.join(", ")} would start sending more to a Cloud destination.
+					<Note icon={<TriangleAlert className="text-warning" aria-hidden />}>
+						{leaks.map((g) => (
+							<Fragment key={`${g.agent_id}-${g.destination_id}`}>
+								{g.agent} would start sending {gained(g, filesOnly)} to{" "}
+								{g.destination}, a Cloud{" "}
+								{g.kind === "mcp" ? "MCP server" : "LLM"}.{" "}
+							</Fragment>
+						))}
 						To stop that, take it out of their job first
 						{alt ? `, or send this agent to ${alt.connection} instead` : ""}.
 					</Note>
 				)}
-				<p className="text-muted-foreground text-sm">
-					Showing a destination more asks you to sign in again.
-				</p>
+				<Field>
+					<FieldLabel htmlFor="raise-password">Your password</FieldLabel>
+					<PasswordInput
+						id="raise-password"
+						autoComplete="current-password"
+						value={password}
+						onChange={(e) => setPassword(e.target.value)}
+					/>
+					<FieldDescription>
+						Showing a Cloud destination more asks you to sign in again.
+					</FieldDescription>
+				</Field>
+				{signInFailed && (
+					<p role="alert" className="text-destructive text-sm">
+						{signInFailed}
+					</p>
+				)}
 				{error != null && (
 					<ErrorAlert error={error} title={`${cap.name} didn't change`} />
 				)}

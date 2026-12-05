@@ -337,8 +337,12 @@ function Checked({
 				{side ? LIMITED_BY[side] : "—"}
 			</span>
 		);
-	const fieldName = (f: Check["fields"][number]) =>
-		graph ? f.target : `${f.graph} › ${f.target}`;
+	// `airport.city`, as the board names a field: the Graph only when the job covers more than one.
+	const graphs = new Set(c.fields.map((f) => f.graph));
+	const fieldName = (f: Check["fields"][number]) => {
+		const short = f.target.split(".").slice(1).join(".") || f.target;
+		return graph || graphs.size < 2 ? short : `${f.graph} › ${short}`;
+	};
 	const muted = (text: string, cols: number) => (
 		<TableRow>
 			<TableCell colSpan={cols} className="text-muted-foreground text-sm">

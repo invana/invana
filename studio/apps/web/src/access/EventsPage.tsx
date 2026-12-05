@@ -9,7 +9,6 @@
 import {
 	Button,
 	EmptyState,
-	FilterChip,
 	MultiFilterChip,
 	Table,
 	TableBody,
@@ -33,6 +32,7 @@ import {
 	type EventFilters,
 	exportEvents,
 	useEvents,
+	useSummary,
 } from "./activityQueries";
 import { useDestinations } from "./checkQueries";
 
@@ -94,6 +94,8 @@ export function EventsPage() {
 	const agents = useAgents();
 	const destinations = useDestinations();
 	const events = useEvents(filters);
+	// The fields the window's steps carried most, to filter by one; the engine's own top list.
+	const fields = useSummary(when, "");
 	const [exporting, setExporting] = useState(false);
 	const [error, setError] = useState<unknown>(null);
 
@@ -172,15 +174,18 @@ export function EventsPage() {
 								value={one(filters.state)}
 								onChange={(v) => set("state", v[0] ?? "")}
 							/>
-							{filters.field && (
-								<FilterChip
-									label="Field"
-									value={filters.field}
-									active
-									readOnly
-									onRemove={() => set("field", "")}
-								/>
-							)}
+							<MultiFilterChip
+								label="Field"
+								multiple={false}
+								options={[
+									...new Set([
+										...(filters.field ? [filters.field] : []),
+										...(fields.data?.fields ?? []).map((f) => f.target),
+									]),
+								].map((t) => ({ value: t, label: t }))}
+								value={one(filters.field)}
+								onChange={(v) => set("field", v[0] ?? "")}
+							/>
 							<MultiFilterChip
 								label="Sent to"
 								multiple={false}

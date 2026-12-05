@@ -68,6 +68,13 @@ const BLANK: PolicyIn = {
 	tools: [],
 };
 
+/** What the Models step leaves to the policy's own page, at the foot of its last panel. */
+const LATER = (
+	<span className="text-muted-foreground text-sm">
+		May change and Which records are on the policy's Models tab once it exists.
+	</span>
+);
+
 export function NewPolicyPage() {
 	const [params] = useSearchParams();
 	const agentId = params.get("agent") ?? "";
@@ -174,7 +181,7 @@ function Wizard({
 							navigate(accessPaths.newPolicy(v === "blank" ? undefined : v))
 						}
 					>
-						<SelectTrigger aria-label="Start from" className="w-80">
+						<SelectTrigger aria-label="Start from" className="w-[270px]">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -224,7 +231,7 @@ function Wizard({
 									<ModelChoices value={draft} onChange={setDraft} why={why} />
 								</StepPanel>
 								<div className="flex min-w-0 flex-col gap-4">
-									{draft.models.map((m) => (
+									{draft.models.map((m, i) => (
 										<ModelFieldsPanel
 											key={`${m.graph}-${m.model}`}
 											graph={m.graph}
@@ -232,6 +239,7 @@ function Wizard({
 											value={draft}
 											onChange={setDraft}
 											why={why}
+											foot={i === draft.models.length - 1 ? LATER : undefined}
 										/>
 									))}
 									{draft.models.length === 0 && (
@@ -239,12 +247,9 @@ function Wizard({
 											<span className="text-muted-foreground text-sm">
 												pick a model first
 											</span>
+											{LATER}
 										</StepPanel>
 									)}
-									<span className="text-muted-foreground text-sm">
-										May change and Which records are on the policy's Models tab
-										once it exists.
-									</span>
 								</div>
 							</div>
 						</>

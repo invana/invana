@@ -3,10 +3,11 @@
  *
  * | Group | Shows |
  * |---|---|
- * | Access · every Graph, or the Graph in `?graph=` | Overview, Policies (how many, in that Graph), Check access, Activity; each keeps `?graph=` |
+ * | Access · every Graph, or the Graph in `?graph=` | Overview, Policies (how many, in that Graph), Check access, Activity (runs today); each keeps `?graph=` |
  * | Sees nothing | each agent with no job and each LLM provider or MCP server with no cap; an agent opens its page |
- * | foot | the account, added by the shell |
+ * | foot | what nothing sees until a policy is attached, while the rail is open; the account, added by the shell |
  */
+
 import type { NavVerticalProps } from "@invana/ui";
 import {
 	Activity,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { agentPaths } from "@/agents/paths";
+import { useSummary } from "./activityQueries";
 import { KIND } from "./parts";
 import { accessPaths } from "./paths";
 import { usePolicies, useSeesNothing } from "./queries";
@@ -32,6 +34,7 @@ export function useAccessNavVertical(): NavVerticalProps {
 		navigate(graph ? `${path}?graph=${encodeURIComponent(graph)}` : path);
 	const policies = usePolicies(graph ?? "");
 	const blind = useSeesNothing();
+	const today = useSummary("today", graph ?? "");
 	const active = pathname.startsWith(accessPaths.check())
 		? "check"
 		: pathname.startsWith(accessPaths.activity())
@@ -41,6 +44,15 @@ export function useAccessNavVertical(): NavVerticalProps {
 				: "overview";
 	return {
 		activeKey: active,
+		// A container, so the note never widens the folded rail and shows only once the rail is open.
+		bottom: (
+			<div className="@container w-full">
+				<p className="hidden border-t px-2 py-2.5 text-muted-foreground text-sm @[10rem]:block">
+					Nothing sees your data until a policy is attached: no values, no field
+					names, no files, no tools.
+				</p>
+			</div>
+		),
 		groups: [
 			{
 				label: `Access · ${graph || "every Graph"}`,
@@ -68,6 +80,10 @@ export function useAccessNavVertical(): NavVerticalProps {
 						key: "activity",
 						name: "Activity",
 						icon: Activity,
+						count:
+							today.data !== undefined
+								? `${today.data.totals.runs} today`
+								: undefined,
 						onClick: () => go(accessPaths.activity()),
 					},
 				],

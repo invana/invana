@@ -70,7 +70,7 @@ test("make a policy from an agent's instructions, give it as the job, check what
 			await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
 		}
 		await page.getByRole("tab", { name: /^Attached to/ }).click();
-		await expect(page.getByText("As a job")).toBeVisible();
+		await expect(page.getByText("As a job", { exact: true })).toBeVisible();
 		await expect(page.getByText(agentName).first()).toBeVisible();
 
 		// Negative: attached, so Delete is refused.

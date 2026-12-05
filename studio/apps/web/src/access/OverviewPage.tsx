@@ -31,11 +31,11 @@ import {
 	Button,
 	EmptyState,
 	Eyebrow,
+	linkVariants,
 	PropertyList,
 	PropertyRow,
 	SegmentedControl,
 } from "@invana/ui";
-import { Plus } from "lucide-react";
 import {
 	type ReactNode,
 	useCallback,
@@ -44,6 +44,7 @@ import {
 	useState,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { agentPaths } from "@/agents/paths";
 import { PageHeader, PolicyName, when } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
@@ -149,10 +150,7 @@ export function OverviewPage() {
 				lead={`how agents, policies, your data and destinations connect · ${graph || "every Graph"}`}
 				actions={
 					<Button asChild size="sm">
-						<Link to={accessPaths.newPolicy()}>
-							<Plus />
-							New policy
-						</Link>
+						<Link to={accessPaths.newPolicy()}>New policy</Link>
 					</Button>
 				}
 			/>
@@ -321,7 +319,17 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 			? `${refusalWords(last.refusal, last.side)}${last.target ? ` at ${last.target}` : ""}`
 			: null;
 		return (
-			<Selected title={<AgentChip name={agent.name} />} aside="Selected">
+			<Selected
+				title={
+					<Link
+						to={agentPaths.agent(agent.id)}
+						className={linkVariants({ variant: "quiet" })}
+					>
+						<AgentChip name={agent.name} />
+					</Link>
+				}
+				aside="Selected"
+			>
 				<div className="flex flex-col gap-3">
 					{agent.status === "blocked" ? (
 						<p className="border border-destructive bg-destructive/10 px-3.5 py-2.5">
@@ -336,7 +344,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 							Sees nothing: it has no job.
 						</p>
 					) : null}
-					<PropertyList>
+					<PropertyList labelWidth={110}>
 						<PropertyRow label="Job">
 							{job ? (
 								<PolicyName name={job.name} onOpen={openPolicy(job.id)} />
@@ -385,7 +393,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						)}
 					</PropertyList>
 					<div className="flex gap-2">
-						<Button asChild size="sm" variant="outline">
+						<Button asChild size="sm">
 							<Link
 								to={accessPaths.check(
 									agent.id,
@@ -396,7 +404,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 							</Link>
 						</Button>
 						{job && (
-							<Button asChild size="sm">
+							<Button asChild size="sm" variant="outline">
 								<Link to={accessPaths.policy(job.id)}>Open policy</Link>
 							</Button>
 						)}
@@ -414,7 +422,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 		return (
 			<Selected title={<PolicyName name={p.name} />} aside="Selected">
 				<div className="flex flex-col gap-3">
-					<PropertyList>
+					<PropertyList labelWidth={110}>
 						<PropertyRow label="Used as">
 							{p.used_as.length ? p.used_as.join(" · ") : "Not attached"}
 						</PropertyRow>
@@ -468,7 +476,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 				aside="Selected"
 			>
 				<div className="flex flex-col gap-3">
-					<PropertyList>
+					<PropertyList labelWidth={110}>
 						<PropertyRow label="Kind">{KIND[d.kind] ?? d.kind}</PropertyRow>
 						<PropertyRow label="Capped by">
 							{cap ? (

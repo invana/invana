@@ -4,7 +4,8 @@
  * (or **Sees nothing**), the LLM it runs on, its runs in the last 30 days and its last run; the name opens
  * the agent. The header counts today's runs. **New agent** opens the modal.
  *
- * An agent with no job is called out under the table: it is not run until a policy is attached.
+ * Under the table one note calls out an agent with no job (it sees nothing until a policy is attached) and an agent
+ * whose runs were refused since it moved to its LLM, with **Check access** for it.
  */
 
 import {
@@ -20,7 +21,8 @@ import {
 } from "@invana/ui";
 import { Info } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { accessPaths } from "@/access/paths";
 import { ago } from "@/app/ago";
 import { count } from "@/app/PageTitle";
 import { Note, PageHeader, when } from "@/app/pageParts";
@@ -35,7 +37,11 @@ export function AgentsPage() {
 	const today = useRunsToday();
 	const [creating, setCreating] = useState(false);
 	const dayStart = startOfToday();
+	const navigate = useNavigate();
 	const blind = agents.data?.filter((a) => !a.job) ?? [];
+	const moved = agents.data?.find(
+		(a) => a.refused_runs_since > 0 && a.sends_since,
+	);
 
 	return (
 		<div className="flex h-full flex-col bg-card">
@@ -110,14 +116,26 @@ export function AgentsPage() {
 													) : null}
 													{a.refused_runs_since > 0 && a.sends_since && (
 														<div className="text-sm text-warning">
-															sends to {a.connection ?? "its LLM"} since{" "}
+															moved to {a.connection ?? "its LLM"} at{" "}
 															{when(a.sends_since)} · {a.refused_runs_since}{" "}
 															refused since
 														</div>
 													)}
 												</TableCell>
 												<TableCell>
-													<JobChip job={a.job} />
+													<JobChip
+														job={a.job}
+														onOpen={
+															a.job
+																? () =>
+																		navigate(
+																			accessPaths.policy(
+																				a.job?.policy_id ?? "",
+																			),
+																		)
+																: undefined
+														}
+													/>
 												</TableCell>
 												<TableCell className="font-mono">
 													{llmLabel(a.connection, a.llm)}
@@ -133,12 +151,29 @@ export function AgentsPage() {
 									</TableBody>
 								</Table>
 							</div>
-							{blind.length > 0 && (
+							{(blind.length > 0 || moved) && (
 								<Note icon={<Info />}>
-									{blind.map((a) => a.name).join(", ")}{" "}
-									{blind.length === 1 ? "sees" : "see"} nothing until a policy
-									is attached, so {blind.length === 1 ? "it is" : "they are"}{" "}
-									not run.
+									{blind.length > 0 && (
+										<>
+											{blind.map((a) => a.name).join(", ")}{" "}
+											{blind.length === 1 ? "sees" : "see"} nothing until a
+											policy is attached.{" "}
+										</>
+									)}
+									{moved?.sends_since && (
+										<>
+											{moved.name} was moved to {moved.connection ?? "its LLM"}{" "}
+											at {when(moved.sends_since)} and its runs are refused
+											there:{" "}
+											<Link
+												to={accessPaths.check(moved.id)}
+												className="text-info hover:underline"
+											>
+												Check access
+											</Link>
+											.
+										</>
+									)}
 								</Note>
 							)}
 						</>

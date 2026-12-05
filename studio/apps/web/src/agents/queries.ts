@@ -327,6 +327,19 @@ export function usePolicy(id: string | undefined) {
 }
 
 /** What one step sent, as the activity record holds it. Needs a fresh sign-in, so it is read on demand. */
+/** Switch the tool a step was refused on in the policy that refused it; how many agents share that policy. */
+export async function switchToolOn(
+	policy: string,
+	connection: string,
+	tool: string,
+): Promise<{ agents: number }> {
+	const { data, error } = await api.POST("/api/policies/{policy_id}/tools", {
+		params: { path: { policy_id: policy } },
+		body: { connection_id: connection, tool },
+	});
+	return data ?? fail(error);
+}
+
 export async function readStepEvent(step: string): Promise<StepEvent> {
 	const { data, error } = await api.GET("/api/activity/events/{step_id}", {
 		params: { path: { step_id: step } },
