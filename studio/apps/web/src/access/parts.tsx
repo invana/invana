@@ -258,6 +258,7 @@ export function when(iso: string) {
 
 /** A page's header strip: its icon, name, one muted line, and its actions at the right. */
 export function AccessHeader({
+	/** Left out: the shield; `null`: none. */
 	icon,
 	title,
 	lead,
@@ -270,7 +271,7 @@ export function AccessHeader({
 }) {
 	return (
 		<header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b bg-card px-6 py-2.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
-			{icon ?? <Shield aria-hidden />}
+			{icon === undefined ? <Shield aria-hidden /> : icon}
 			<h1 className="font-semibold text-[22px]">{title}</h1>
 			{lead && <span className="text-muted-foreground text-sm">{lead}</span>}
 			<span className="flex-1" />

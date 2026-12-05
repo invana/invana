@@ -15,6 +15,13 @@
  */
 
 import { LaneMapApp, type LaneMapLegendKey } from "@invana/canvas-ui";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@invana/forms";
 import { type EdgeStyle, readCssColor } from "@invana/graph";
 import { dataVar } from "@invana/styling/color";
 import { useTheme } from "@invana/themes";
@@ -23,7 +30,7 @@ import {
 	Badge,
 	Button,
 	EmptyState,
-	PanelBox,
+	Eyebrow,
 	PropertyList,
 	PropertyRow,
 	SegmentedControl,
@@ -37,7 +44,6 @@ import {
 	useState,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
 import { useGraphs } from "@/model/queries";
@@ -52,6 +58,7 @@ import {
 	pathOf,
 } from "./overviewMap";
 import {
+	AccessHeader,
 	AgentChip,
 	DestinationChip,
 	KIND,
@@ -142,10 +149,11 @@ export function OverviewPage() {
 	};
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-hidden p-6">
-			<PageTitle
+		<div className="flex h-full flex-col bg-card">
+			<AccessHeader
+				icon={null}
 				title="Access"
-				lead={`How agents, policies, your data and destinations connect · ${graph || "every Graph"}`}
+				lead={`how agents, policies, your data and destinations connect · ${graph || "every Graph"}`}
 				actions={
 					<Button asChild size="sm">
 						<Link to={accessPaths.newPolicy()}>
@@ -155,74 +163,104 @@ export function OverviewPage() {
 					</Button>
 				}
 			/>
-			<div className="flex flex-wrap items-center gap-4 text-sm">
-				<SegmentedControl
-					size="xs"
-					aria-label="Show"
-					value={chip}
-					onValueChange={(v) => pick("show", v)}
-					options={CHIPS}
-				/>
-				<span className="flex items-center gap-2">
-					<span className="text-muted-foreground">Graph</span>
-					<SegmentedControl
-						size="xs"
-						aria-label="Graph"
-						value={graph}
-						onValueChange={(v) => pick("graph", v)}
-						options={[
-							{ value: "", label: "All" },
-							...(graphs.data ?? []).map((g) => ({
-								value: g.name,
-								label: g.name,
-							})),
-						]}
-					/>
-				</span>
-			</div>
-			{overview.isPending || !edgeTypes ? (
-				<Loading />
-			) : overview.isError ? (
-				<ErrorAlert error={overview.error} onRetry={() => overview.refetch()} />
-			) : !map || map.nodes.length === 0 ? (
-				<EmptyState
-					title={chip === "all" ? "Nothing to map yet" : "Nothing here"}
-					description={
-						chip === "all"
-							? "Add an agent or an LLM provider and its policies show up here."
-							: "No agent matches this chip."
-					}
-				/>
-			) : (
-				<div className="flex min-h-0 flex-1 gap-4">
-					<section
-						aria-label="Access map"
-						className="relative min-h-0 min-w-0 flex-1 border"
-					>
-						<LaneMapApp
-							lanes={LANES}
-							nodes={map.nodes}
-							edges={map.edges}
-							edgeTypes={edgeTypes}
-							legend={LEGEND}
-							selectedId={shown}
-							onSelect={setSelected}
-							pathOf={path}
-							laneColor={readCssColor("var(--color-muted-foreground)")}
-							theme="tokens"
+			<div className="flex min-h-0 flex-1">
+				<section
+					aria-label="Access map"
+					className="relative min-h-0 min-w-0 flex-1 bg-background"
+				>
+					<div className="absolute top-3.5 left-4 z-10 flex items-center gap-1 rounded-control border bg-popover p-1 text-sm">
+						<SegmentedControl
+							size="xs"
+							aria-label="Show"
+							value={chip}
+							onValueChange={(v) => pick("show", v)}
+							options={CHIPS}
 						/>
-					</section>
-					{shown && (
-						<aside className="w-80 shrink-0 overflow-auto">
-							<SelectedCard overview={overview.data} id={shown} />
-						</aside>
+						<span aria-hidden className="mx-1 h-4.5 w-px bg-border" />
+						<Select
+							value={graph || "all"}
+							onValueChange={(v) => pick("graph", v === "all" ? "" : v)}
+						>
+							<SelectTrigger aria-label="Graph" className="h-7 w-auto gap-1.5">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">Graph: All</SelectItem>
+								{(graphs.data ?? []).map((g) => (
+									<SelectItem key={g.name} value={g.name}>
+										Graph: {g.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					{overview.isPending || !edgeTypes ? (
+						<Loading />
+					) : overview.isError ? (
+						<div className="p-6 pt-16">
+							<ErrorAlert
+								error={overview.error}
+								onRetry={() => overview.refetch()}
+							/>
+						</div>
+					) : !map || map.nodes.length === 0 ? (
+						<div className="p-6 pt-16">
+							<EmptyState
+								title={chip === "all" ? "Nothing to map yet" : "Nothing here"}
+								description={
+									chip === "all"
+										? "Add an agent or an LLM provider and its policies show up here."
+										: "No agent matches this chip."
+								}
+							/>
+						</div>
+					) : (
+						<div className="absolute inset-0 pt-14">
+							<LaneMapApp
+								lanes={LANES}
+								nodes={map.nodes}
+								edges={map.edges}
+								edgeTypes={edgeTypes}
+								legend={LEGEND}
+								selectedId={shown}
+								onSelect={setSelected}
+								pathOf={path}
+								laneColor={readCssColor("var(--color-muted-foreground)")}
+								theme="tokens"
+							/>
+						</div>
 					)}
-				</div>
-			)}
-			<p className="text-muted-foreground text-sm">
-				Click a node: an agent shows its path, a policy what it reaches and who
-				uses it, a destination everything sent to it.
-			</p>
+				</section>
+				<aside className="flex w-[340px] shrink-0 flex-col gap-3.5 overflow-auto border-l bg-card p-4">
+					<Eyebrow>Selected</Eyebrow>
+					{shown && overview.data ? (
+						<SelectedCard overview={overview.data} id={shown} />
+					) : (
+						<span className="text-muted-foreground text-sm">Nothing yet.</span>
+					)}
+					<span className="mt-auto text-muted-foreground text-sm">
+						Click a node: an agent shows its path, a policy what it reaches and
+						who uses it, a destination everything sent to it.
+					</span>
+				</aside>
+			</div>
+		</div>
+	);
+}
+
+/** The selected node's card body, in the column beside the map: its chip, then what it is. */
+function Selected({
+	title,
+	children,
+}: {
+	title: ReactNode;
+	aside?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<div className="flex flex-col gap-3.5">
+			<div>{title}</div>
+			{children}
 		</div>
 	);
 }
@@ -290,11 +328,11 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 			? `${refusalWords(last.refusal, last.side)}${last.target ? ` at ${last.target}` : ""}`
 			: null;
 		return (
-			<PanelBox title={<AgentChip name={agent.name} />} aside="Selected">
+			<Selected title={<AgentChip name={agent.name} />} aside="Selected">
 				<div className="flex flex-col gap-3">
 					{agent.status === "blocked" ? (
-						<p className="text-destructive">
-							<span className="font-medium">Can't do its job.</span>{" "}
+						<p className="border border-destructive bg-destructive/10 px-3.5 py-2.5">
+							<b>Can't do its job.</b>{" "}
 							{since && llmName
 								? `Since ${since} it sends to ${llmName}.`
 								: `${agent.refused_runs} runs refused in the last 24 hours.`}
@@ -317,6 +355,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 							{job ? <Reaches policy={job} /> : "Nothing"}
 						</PropertyRow>
 						<PropertyRow label="Sends to">
+							{agent.sends_to.length === 0 && "Nowhere yet"}
 							<div className="flex flex-col gap-1">
 								{agent.sends_to.map(({ destination_id: d }) => {
 									const dest = destination(d);
@@ -332,6 +371,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 							</div>
 						</PropertyRow>
 						<PropertyRow label="Capped by">
+							{agent.sends_to.length === 0 && "—"}
 							<div className="flex flex-col gap-1">
 								{agent.sends_to.map(({ destination_id: d }) => {
 									const cap = policy(destination(d)?.cap_id);
@@ -369,7 +409,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						)}
 					</div>
 				</div>
-			</PanelBox>
+			</Selected>
 		);
 	}
 
@@ -379,7 +419,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 		const agents = overview.agents.filter((a) => a.job_id === p.id);
 		const capped = overview.destinations.filter((d) => d.cap_id === p.id);
 		return (
-			<PanelBox title={<PolicyChip name={p.name} />} aside="Selected">
+			<Selected title={<PolicyChip name={p.name} />} aside="Selected">
 				<div className="flex flex-col gap-3">
 					<PropertyList>
 						<PropertyRow label="Used as">
@@ -416,7 +456,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						<Link to={accessPaths.policy(p.id)}>Open policy</Link>
 					</Button>
 				</div>
-			</PanelBox>
+			</Selected>
 		);
 	}
 
@@ -428,7 +468,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 			a.sends_to.some((s) => s.destination_id === d.id),
 		);
 		return (
-			<PanelBox
+			<Selected
 				title={
 					<DestinationChip name={d.name} kind={d.kind} isPrivate={d.private} />
 				}
@@ -469,7 +509,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						)}
 					</div>
 				</div>
-			</PanelBox>
+			</Selected>
 		);
 	}
 
@@ -487,7 +527,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 			? p.models.find((m) => `${m.graph}/${m.model}` === ref.id)
 			: undefined;
 	return (
-		<PanelBox
+		<Selected
 			title={<span className="font-mono">{title}</span>}
 			aside="Selected"
 		>
@@ -524,6 +564,6 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 					) : null;
 				})}
 			</PropertyList>
-		</PanelBox>
+		</Selected>
 	);
 }
