@@ -361,6 +361,20 @@ class Gateway:
         *,
         via: Connection | None = None,
     ) -> None:
+        await self.record_refusal(kind, destination, name, error, sent, via=via)
+        raise error
+
+    async def record_refusal(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        error: Refused,
+        sent: str = "",
+        *,
+        via: Connection | None = None,
+    ) -> None:
+        """Write ``error`` as a refused step without raising it: part of a call was refused, and the rest goes on."""
         reach = await self.reach(via or destination)
         if not error.extra.get("side"):
             side = {"access.no_job": "job", "access.no_cap": "cap"}.get(error.code)
@@ -368,7 +382,6 @@ class Gateway:
             error.extra |= {k: v for k, v in {"side": side, "policy": policy.name if policy else None}.items() if v}
         await self._write(kind, destination, name, reach, {}, {}, sent, refused=error, via=via)  # what it tried
         error.recorded = True
-        raise error
 
     async def refuse(
         self,

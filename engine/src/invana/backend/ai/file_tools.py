@@ -47,6 +47,7 @@ log = get_logger(__name__)
 READ_CHARS = 20_000  # characters of a file one read answers
 MAX_BYTES = 1_000_000  # bytes of a file a read or a write takes
 UNDO_DAYS = 30
+HELD_BACK_NAMED = 10  # paths a listing's refusal names before "and N more"
 
 Verb = Literal["list", "read", "write"]
 PATH = {
@@ -109,7 +110,7 @@ async def offered(
             _spec(
                 "list_files",
                 "The files of a store you may read, by path, under an optional prefix; `more`: the store holds more "
-                "than were listed.",
+                "than were listed; `held_back`: files under the prefix your access does not reach.",
                 names,
                 {"prefix": {"type": "string"}},
                 [],
@@ -249,9 +250,31 @@ async def _list(gate: Gateway, guarded: Guarded, reach: Reach, llm: Connection, 
     except BaseException:
         await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
         raise
-    files = [n for n in names if n.startswith(prefix) and reach.path(store.id, n).access is FileAccess.READ]
+    under = {n: reach.path(store.id, n) for n in names if n.startswith(prefix)}
+    files = [n for n, found in under.items() if found.access is FileAccess.READ]
+    held_back = [n for n, found in under.items() if found.limited_by == "cap"]
     await gate.settle(step, StepState.SENT, took_ms=(time.perf_counter() - began) * 1000, rows=len(files))
-    return json.dumps({"files": files, "more": more}, ensure_ascii=False)
+    if held_back:
+        await _refuse_held_back(gate, reach, llm, store, prefix, held_back)
+    return json.dumps({"files": files, "more": more, "held_back": len(held_back)}, ensure_ascii=False)
+
+
+async def _refuse_held_back(
+    gate: Gateway, reach: Reach, llm: Connection, store: Connection, prefix: str, held_back: list[str]
+) -> None:
+    """One refused step for the paths a listing left out because the LLM's cap does not reach them; the paths the
+    job leaves out were never the agent's to see, so they are not refusals."""
+    shown = ", ".join(held_back[:HELD_BACK_NAMED]) + (
+        f" and {len(held_back) - HELD_BACK_NAMED} more" if len(held_back) > HELD_BACK_NAMED else ""
+    )
+    error = PathRefused(
+        f"{len(held_back)} file(s) under {prefix or 'the store'} on {store.name} are not Read in {llm.name}'s cap, "
+        f"so the listing left them out: {shown}.",
+        side="cap",
+        policy=reach.cap.name if reach.cap else None,
+        target=prefix or None,
+    )
+    await gate.record_refusal(StepKind.FILE_READ, store, prefix, error, via=llm)
 
 
 async def _read(

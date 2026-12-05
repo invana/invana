@@ -6,6 +6,7 @@ Runs against ``s3`` from the e2e databases (RustFS), the MCP server the test sta
 database. The LLM is only where a read goes: nothing is sent to it.
 """
 
+import json
 import os
 import uuid
 from collections.abc import Callable, Iterator
@@ -197,17 +198,22 @@ def test_the_llms_cap_holds_a_path_back_and_a_tool_call_after_a_read_its_server_
     pool = client.app.state.connector_pool  # type: ignore[attr-defined]
 
     async def act(gate: Gateway, principal: Principal, llm: Connection, reach: Any, offers: Any) -> Any:
+        listed = await call(gate, principal, llm, reach, offers["list_files"], prefix="cases/")
         held = await call(gate, principal, llm, reach, offers["read_file"], path="cases/scan.pdf")
         before = await mcp_tools.call(gate, pool, principal, None, *await _flight(gate, pool, principal))
         await call(gate, principal, llm, reach, offers["read_file"], path="cases/brief.md")
         try:
             await mcp_tools.call(gate, pool, principal, None, *await _flight(gate, pool, principal))
         except InvanaError as error:
-            return held, before, error
-        return held, before, None
+            return listed, held, before, error
+        return listed, held, before, None
 
-    held, before, after = _run(client, ids, act)
+    listed, held, before, after = _run(client, ids, act)
+    reads = client.get("/api/activity/events", params={"kind": "file_read"}, headers=owner).json()["events"]
+    listing = sorted((s["state"], s["refusal"]) for s in reads if s["name"] == "cases/")
 
+    assert json.loads(listed) == {"files": ["cases/brief.md"], "more": False, "held_back": 1}
+    assert listing == [("refused", "access.path"), ("sent", None)]
     assert (held.code, held.extra["side"]) == ("access.path", "cap")
     assert "BA1" in before
     assert after is not None and (after.code, after.extra["side"], after.extra["target"]) == (
