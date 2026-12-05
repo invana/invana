@@ -27,8 +27,8 @@ import {
 import {
 	ACCESS_LADDERS,
 	type AccessLadder,
-	AccessLevelBadge,
 	AccessLevelPicker,
+	type AccessTone,
 	Button,
 	Eyebrow,
 	PanelBox,
@@ -64,13 +64,25 @@ const RUNG_SAYS: Record<string, string> = {
 	read_write: "also create, change and delete",
 };
 
+/** A rung's colour as a swatch and as text: the tone the kit gives it, never chosen here. */
+const SWATCH: Record<AccessTone, { bg: string; text: string }> = {
+	destructive: { bg: "bg-destructive", text: "text-destructive" },
+	muted: { bg: "bg-muted-foreground", text: "text-muted-foreground" },
+	info: { bg: "bg-info", text: "text-info" },
+	warning: { bg: "bg-warning", text: "text-warning" },
+};
+
 export function LadderLegend({ ladder }: { ladder: AccessLadder }) {
 	return (
 		<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
 			<Eyebrow>The ladder</Eyebrow>
 			{ACCESS_LADDERS[ladder].map((rung) => (
 				<span key={rung.level} className="flex items-center gap-1.5">
-					<AccessLevelBadge level={rung.level} />
+					<span
+						aria-hidden
+						className={`size-2.5 shrink-0 rounded-[2px] ${SWATCH[rung.tone].bg}`}
+					/>
+					<b className={SWATCH[rung.tone].text}>{rung.label}</b>
 					<span className="text-muted-foreground">{RUNG_SAYS[rung.level]}</span>
 				</span>
 			))}

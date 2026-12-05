@@ -24,15 +24,10 @@ import {
 } from "@invana/ui";
 import { FolderOpen, Info, Plus, X } from "lucide-react";
 import { useState } from "react";
+import { Note } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Connection, useConnections } from "@/connections/queries";
-import {
-	ChoiceDialog,
-	ChoiceList,
-	Note,
-	RemovableChip,
-	StepPanel,
-} from "./parts";
+import { ChoiceDialog, ChoiceList, RemovableChip, StepPanel } from "./parts";
 import type { FileAccess, PolicyIn } from "./queries";
 
 interface Props {
@@ -188,6 +183,7 @@ function StoreSection({
 }) {
 	const [path, setPath] = useState("");
 	const rows = value.paths.filter((p) => p.connection_id === store.id);
+	const writable = rows.filter((p) => p.access === "read_write");
 	const set = (at: string, access: FileAccess | null) => {
 		const rest = value.paths.filter(
 			(p) => !(p.connection_id === store.id && p.path === at),
@@ -285,6 +281,16 @@ function StoreSection({
 						Add a path
 					</Button>
 				</form>
+			)}
+			{writable.length > 0 && (
+				<div
+					role="status"
+					className="m-3 border border-warning border-dashed bg-warning/8 px-3.5 py-2.5"
+				>
+					<b>Read and write on {writable.map((p) => p.path).join(", ")}:</b> its
+					agents could create, change and delete files there. Each write keeps
+					what it replaced, so it can be undone from Activity.
+				</div>
 			)}
 		</>
 	);

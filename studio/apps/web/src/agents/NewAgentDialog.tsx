@@ -9,8 +9,6 @@
 import { MarkdownEditorBlock } from "@invana/editor";
 import { Field, FieldGroup, FieldLabel, Input } from "@invana/forms";
 import {
-	Alert,
-	AlertDescription,
 	Button,
 	Dialog,
 	DialogContent,
@@ -23,6 +21,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { Note } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { choiceKey, LlmTable } from "./parts";
 import { agentPaths } from "./paths";
@@ -61,15 +60,15 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="sm:max-w-3xl">
-				<form onSubmit={submit}>
+			<DialogContent className="sm:max-w-[920px]">
+				<DialogHeader>
+					<DialogTitle>New agent</DialogTitle>
+					<DialogDescription>
+						Instructions and an LLM. Skills come later (beta).
+					</DialogDescription>
+				</DialogHeader>
+				<form id="new-agent" onSubmit={submit}>
 					<FieldGroup>
-						<DialogHeader>
-							<DialogTitle>New agent</DialogTitle>
-							<DialogDescription>
-								Instructions and an LLM. Skills come later (beta).
-							</DialogDescription>
-						</DialogHeader>
 						<Field>
 							<FieldLabel htmlFor="agent-name">Name</FieldLabel>
 							<Input
@@ -87,7 +86,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 								value={instructions}
 								onChange={setInstructions}
 								placeholder="Plain words, as long as the job needs: what to find, what to do, what never to do. Markdown headings are fine."
-								className="max-h-80"
+								className="min-h-60 max-h-80 bg-background [&_.cm-editor]:min-h-60"
 							/>
 						</Field>
 						<Field>
@@ -110,31 +109,29 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 								/>
 							)}
 						</Field>
-						<Alert>
-							<EyeOff aria-hidden />
-							<AlertDescription>
-								It will see nothing until a policy is attached: no data, no
-								field names, no files, no tools. You set that up next.
-							</AlertDescription>
-						</Alert>
+						<Note icon={<EyeOff />}>
+							It will see nothing until a policy is attached: no data, no field
+							names, no files, no tools. You set that up next.
+						</Note>
 						{create.error && (
 							<p role="alert" className="text-sm text-destructive">
 								{problemMessage(create.error)}
 							</p>
 						)}
-						<DialogFooter>
-							<Button type="button" variant="outline" onClick={onClose}>
-								Cancel
-							</Button>
-							<Button
-								type="submit"
-								disabled={!name.trim() || !choice || create.isPending}
-							>
-								Create agent
-							</Button>
-						</DialogFooter>
 					</FieldGroup>
 				</form>
+				<DialogFooter>
+					<Button type="button" variant="ghost" onClick={onClose}>
+						Cancel
+					</Button>
+					<Button
+						type="submit"
+						form="new-agent"
+						disabled={!name.trim() || !choice || create.isPending}
+					>
+						Create agent
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);

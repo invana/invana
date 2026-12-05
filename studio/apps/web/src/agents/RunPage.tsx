@@ -16,10 +16,8 @@ import {
 	type GanttRow,
 	type GanttStatus,
 	MultiFilterChip,
-	PanelBox,
 	PropertyList,
 	PropertyRow,
-	RecordHeader,
 	RefusalCard,
 	Sheet,
 	SheetContent,
@@ -28,19 +26,21 @@ import {
 	SheetTitle,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
+import { Bot } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { accessPaths } from "@/access/paths";
 import { useCrumbName } from "@/app/crumbNames";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
+import { PageHeader, TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { limitNote } from "@/assistant/conversation";
 import { stopRun } from "@/assistant/queries";
 import { tokens, took } from "@/conversations/format";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
-import { JobChip, kindLabel, STEP_KINDS } from "./parts";
+import { JobChip, kindLabel, STEP_KINDS, StepKind } from "./parts";
 import { agentPaths } from "./paths";
 import {
 	type RunDetail,
@@ -133,7 +133,7 @@ function Loaded({ run }: { run: RunDetail }) {
 		key: s.id,
 		label: (
 			<span className="truncate">
-				<span className="text-muted-foreground">{kindLabel(s.kind)}</span>{" "}
+				<StepKind kind={s.kind} refused={s.state === "refused"} />{" "}
 				<span className="font-mono">{s.name}</span>
 			</span>
 		),
@@ -154,30 +154,32 @@ function Loaded({ run }: { run: RunDetail }) {
 	};
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<RecordHeader
-				variant="page"
-				className="px-0"
-				crumbs={[
-					{ label: "Runs", onClick: () => navigate(agentPaths.runs()) },
-					`Run · ${started(run.created_at)}`,
-				]}
-				chips={
-					<>
-						<Badge variant="soft" size="sm" tone="muted">
+		<div className="flex h-full flex-col bg-card">
+			<PageHeader
+				icon={<Bot aria-hidden />}
+				title={
+					<span className="inline-flex items-center gap-2.5">
+						Run · {started(run.created_at)}
+						<Badge variant="outline" size="sm">
 							{run.agent_id ? run.agent : "agent deleted"}
 						</Badge>
-						<span className="text-muted-foreground text-sm">
-							{runFrom(run)}
-						</span>
+					</span>
+				}
+				lead={
+					<span className="inline-flex flex-wrap items-center gap-1.5">
+						{runFrom(run)} · {took(run.took_ms)} ·
 						<RunState run={run} />
-						<span className="text-muted-foreground text-sm">
-							{took(run.took_ms)}
-						</span>
-					</>
+					</span>
 				}
 				actions={
 					<>
+						<Button
+							size="sm"
+							variant="ghost"
+							onClick={() => navigate(agentPaths.runs())}
+						>
+							Back to Runs
+						</Button>
 						{run.state === "running" && lastTurn && (
 							<Button
 								size="sm"
@@ -204,114 +206,125 @@ function Loaded({ run }: { run: RunDetail }) {
 					</>
 				}
 			/>
-			<PanelBox title="This run">
-				<PropertyList>
-					<PropertyRow label="Agent">
-						{run.agent_id ? run.agent : "agent deleted"}
-					</PropertyRow>
-					<PropertyRow label="Job">
-						<JobChip
-							job={run.job ? { ...run.job, drafted_for_it: false } : null}
-						/>
-					</PropertyRow>
-					<PropertyRow label="Cap">{run.cap?.name ?? "—"}</PropertyRow>
-					<PropertyRow label="Graph" mono>
-						{run.graph}
-					</PropertyRow>
-					<PropertyRow label="Sent to" mono>
-						{run.destination ?? "—"}
-					</PropertyRow>
-					<PropertyRow label="LLM" mono>
-						{run.llm}
-					</PropertyRow>
-					{run.fell_back_to && (
-						<PropertyRow label="Fell back to" mono>
-							{run.fell_back_to.destination ?? "—"} · {run.fell_back_to.llm}
-						</PropertyRow>
-					)}
-					<PropertyRow label="Tokens">
-						{run.tokens.toLocaleString()} ·{" "}
-						{tokens(run.tokens_in, run.tokens_out)}
-					</PropertyRow>
-					<PropertyRow label="Steps">
-						{run.steps}
-						{byKind(run) && ` · ${byKind(run)}`}
-						{run.refused > 0 && (
-							<span className="text-destructive"> · {run.refused} refused</span>
-						)}
-					</PropertyRow>
-					<PropertyRow label="Took">{took(run.took_ms)}</PropertyRow>
-				</PropertyList>
-			</PanelBox>
-			<PanelBox
-				title={`Steps · ${run.steps}`}
-				aside={
-					<div className="flex items-center gap-2">
-						<MultiFilterChip
-							label="Kind"
-							options={STEP_KINDS}
-							value={kinds}
-							onChange={setKinds}
-						/>
-						<Button
-							size="sm"
-							variant="outline"
-							disabled={failures.length === 0}
-							onClick={() => setOpen(failures[0]?.id ?? null)}
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					<TableSection title="This run" body="card">
+						<PropertyList
+							labelWidth={110}
+							className="grid gap-x-6 lg:grid-cols-3 [&>*]:border-b [&>*]:py-1"
 						>
-							Open failures
-						</Button>
-					</div>
-				}
-			>
-				{rows.length === 0 ? (
-					<p className="text-muted-foreground text-sm">No steps yet.</p>
-				) : (
-					<Gantt
-						rows={rows}
-						origin={run.created_at}
-						openEnded={run.state === "running"}
-						formatDuration={took}
-						selectedKey={open}
-						onSelectRow={setOpen}
-					/>
-				)}
-			</PanelBox>
-			{run.turns.some((t) => t.answer.length > 0) && (
-				<PanelBox title="Answer">
-					<div className="flex flex-col gap-4">
-						{run.turns.map((t) => {
-							const a = answerText(t.answer);
-							const limited = limitNote(t.limit, t.limit_at);
-							return (
-								<div key={t.n} className="flex flex-col gap-1">
-									<span className="text-muted-foreground text-sm">
-										{t.question}
+							<PropertyRow label="Agent">
+								{run.agent_id ? run.agent : "agent deleted"}
+							</PropertyRow>
+							<PropertyRow label="Job">
+								<JobChip
+									job={run.job ? { ...run.job, drafted_for_it: false } : null}
+								/>
+							</PropertyRow>
+							<PropertyRow label="Cap">{run.cap?.name ?? "—"}</PropertyRow>
+							<PropertyRow label="Graph" mono>
+								{run.graph}
+							</PropertyRow>
+							<PropertyRow label="Sent to" mono>
+								{run.destination ?? "—"}
+							</PropertyRow>
+							<PropertyRow label="LLM" mono>
+								{run.llm}
+							</PropertyRow>
+							{run.fell_back_to && (
+								<PropertyRow label="Fell back to" mono>
+									{run.fell_back_to.destination ?? "—"} · {run.fell_back_to.llm}
+								</PropertyRow>
+							)}
+							<PropertyRow label="Tokens">
+								{run.tokens.toLocaleString()} ·{" "}
+								{tokens(run.tokens_in, run.tokens_out)}
+							</PropertyRow>
+							<PropertyRow label="Steps">
+								{run.steps}
+								{byKind(run) && ` · ${byKind(run)}`}
+								{run.refused > 0 && (
+									<span className="text-destructive">
+										{" "}
+										· {run.refused} refused
 									</span>
-									{limited && (
-										<span className="text-muted-foreground text-sm">
-											{limited}
-										</span>
-									)}
-									<p className="whitespace-pre-wrap">{a.text || "—"}</p>
-									{a.more > 0 && (
-										<span className="text-muted-foreground text-sm">
-											and {count(a.more, "more block")} in the conversation
-										</span>
-									)}
-								</div>
-							);
-						})}
-					</div>
-				</PanelBox>
-			)}
-			{step && (
-				<StepSheet
-					step={step}
-					agent={run.agent_id}
-					onClose={() => setOpen(null)}
-				/>
-			)}
+								)}
+							</PropertyRow>
+							<PropertyRow label="Took">{took(run.took_ms)}</PropertyRow>
+						</PropertyList>
+					</TableSection>
+					<TableSection
+						title={`Steps · ${run.steps}`}
+						body="card"
+						aside={
+							<div className="flex items-center gap-2">
+								<MultiFilterChip
+									label="Kind"
+									options={STEP_KINDS}
+									value={kinds}
+									onChange={setKinds}
+								/>
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={failures.length === 0}
+									onClick={() => setOpen(failures[0]?.id ?? null)}
+								>
+									Open failures
+								</Button>
+							</div>
+						}
+					>
+						{rows.length === 0 ? (
+							<p className="text-muted-foreground text-sm">No steps yet.</p>
+						) : (
+							<Gantt
+								rows={rows}
+								origin={run.created_at}
+								openEnded={run.state === "running"}
+								formatDuration={took}
+								selectedKey={open}
+								onSelectRow={setOpen}
+							/>
+						)}
+					</TableSection>
+					{run.turns.some((t) => t.answer.length > 0) && (
+						<TableSection title="Answer" body="card">
+							<div className="flex flex-col gap-4">
+								{run.turns.map((t) => {
+									const a = answerText(t.answer);
+									const limited = limitNote(t.limit, t.limit_at);
+									return (
+										<div key={t.n} className="flex flex-col gap-1">
+											<span className="text-muted-foreground text-sm">
+												{t.question}
+											</span>
+											{limited && (
+												<span className="text-muted-foreground text-sm">
+													{limited}
+												</span>
+											)}
+											<p className="whitespace-pre-wrap">{a.text || "—"}</p>
+											{a.more > 0 && (
+												<span className="text-muted-foreground text-sm">
+													and {count(a.more, "more block")} in the conversation
+												</span>
+											)}
+										</div>
+									);
+								})}
+							</div>
+						</TableSection>
+					)}
+					{step && (
+						<StepSheet
+							step={step}
+							agent={run.agent_id}
+							onClose={() => setOpen(null)}
+						/>
+					)}
+				</div>
+			</div>
 		</div>
 	);
 }
@@ -405,7 +418,7 @@ function StepSheet({
 					</RefusalCard>
 				)}
 				{event ? (
-					<PanelBox title="What was sent">
+					<TableSection title="What was sent" body="card">
 						{event.sent ? (
 							<pre className="whitespace-pre-wrap font-mono text-sm">
 								{event.sent}
@@ -418,7 +431,7 @@ function StepSheet({
 								Carried: {event.carried.join(", ")}
 							</p>
 						)}
-					</PanelBox>
+					</TableSection>
 				) : (
 					<Button
 						variant="outline"

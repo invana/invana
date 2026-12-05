@@ -40,6 +40,7 @@ import { ago } from "@/app/ago";
 import { useCrumbName } from "@/app/crumbNames";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
+import { Note, PageHeader, StripTabs } from "@/app/pageParts";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { AttachedTab } from "./AttachedTab";
 import { FilesEditor } from "./FilesEditor";
@@ -50,14 +51,7 @@ import {
 	ModelsEditor,
 	RecordPreviews,
 } from "./ModelsEditor";
-import {
-	AccessHeader,
-	ChoiceDialog,
-	modelLabel,
-	Note,
-	RemovableChip,
-	StripTabs,
-} from "./parts";
+import { ChoiceDialog, modelLabel, RemovableChip } from "./parts";
 import { accessPaths, type PolicyTab } from "./paths";
 import {
 	type Gain,
@@ -163,7 +157,7 @@ function Loaded({ policy }: { policy: Policy }) {
 
 	return (
 		<div className="flex h-full flex-col bg-card">
-			<AccessHeader
+			<PageHeader
 				title={policy.name}
 				lead={
 					<span className="flex flex-wrap items-center gap-2">

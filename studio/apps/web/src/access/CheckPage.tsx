@@ -25,11 +25,8 @@ import {
 	AccessLevelBadge,
 	Alert,
 	AlertDescription,
-	Badge,
 	Button,
 	EmptyState,
-	PanelBox,
-	ResourceChip,
 	Table,
 	TableBody,
 	TableCell,
@@ -37,10 +34,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Ban, EyeOff, Shield } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Bot, EyeOff, Server, TriangleAlert } from "lucide-react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { JobChip, LIMITED_BY, ownLlm } from "@/agents/parts";
+import { LIMITED_BY, ownLlm } from "@/agents/parts";
 import { agentPaths } from "@/agents/paths";
 import {
 	type Agent,
@@ -50,27 +47,25 @@ import {
 	useCheck,
 	useLlmChoices,
 } from "@/agents/queries";
-import { PageTitle } from "@/app/PageTitle";
+import { PageHeader, PolicyName, TableSection, when } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import { CheckRaiseDialog } from "./CheckRaiseDialog";
 import { CheckSendDialog } from "./CheckSendDialog";
 import { type Destination, useDestinations } from "./checkQueries";
-import { when } from "./parts";
+import { Named, PlaceTag, SeesNothingTag } from "./parts";
 import { accessPaths } from "./paths";
 import { usePolicies } from "./queries";
 
 type Side = Check["fields"][number]["limited_by"];
 
-/** A small labelled control in the check's head row. */
-function Slot({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<span className="inline-flex items-center gap-2">
-			<span className="text-muted-foreground text-sm">{label}</span>
-			{children}
-		</span>
-	);
+/** A muted word before a control in the check's head row: `Check`, `job`, `sends to`, `cap`. */
+function Word({ children }: { children: ReactNode }) {
+	return <span className="text-muted-foreground text-sm">{children}</span>;
 }
+
+const kindOf = (d: Destination | undefined) =>
+	d?.category === "tools" ? "MCP server" : "LLM provider";
 
 /** The best other LLM to send the agent to: one where it gets all of its job, Private first. */
 function elsewhere(
@@ -95,6 +90,8 @@ export function CheckPage() {
 	const own = agent ? ownLlm(agent, llms.data) : undefined;
 	const destination = params.get("destination") ?? own?.connection_id ?? "";
 	const graph = params.get("graph") ?? "";
+	const check = useCheck(agent ? agentId : "", agent ? destination : "", graph);
+	const sentTo = destinations.data?.find((d) => d.id === destination);
 
 	/** Change what is checked; a new agent starts at the LLM it runs on; Graph "all" clears the Graph. */
 	const set = (key: "agent" | "destination" | "graph", value: string) =>
@@ -109,115 +106,197 @@ export function CheckPage() {
 			{ replace: true },
 		);
 
+	const header = (
+		<PageHeader
+			icon={null}
+			title="Check access"
+			lead="what an agent gets where it sends: its job, the destination's cap, the stricter"
+			actions={
+				<Button asChild size="sm" variant="ghost">
+					<Link to={accessPaths.activity()}>Activity</Link>
+				</Button>
+			}
+		/>
+	);
+
 	if (agents.isPending) return <Loading />;
 	if (agents.isError)
 		return (
-			<div className="p-6">
-				<ErrorAlert error={agents.error} onRetry={() => agents.refetch()} />
+			<div className="flex h-full flex-col bg-card">
+				{header}
+				<div className="p-6">
+					<ErrorAlert error={agents.error} onRetry={() => agents.refetch()} />
+				</div>
 			</div>
 		);
 
+	const c = check.data;
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<PageTitle
-				title="Check access"
-				lead="what an agent gets where it sends: its job, the destination's cap, the stricter"
-				actions={
-					<Button asChild size="sm" variant="outline">
-						<Link to={accessPaths.activity()}>Activity</Link>
-					</Button>
-				}
-			/>
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-				<Slot label="Check">
-					<Select value={agentId} onValueChange={(v) => set("agent", v)}>
-						<SelectTrigger aria-label="Agent" className="w-56">
-							<SelectValue placeholder="Pick an agent" />
-						</SelectTrigger>
-						<SelectContent>
-							{agents.data.map((a) => (
-								<SelectItem key={a.id} value={a.id}>
-									{a.name}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</Slot>
-				{agent && (
-					<Slot label="job">
-						<JobChip
-							job={agent.job}
-							onOpen={
-								agent.job
-									? () =>
+		<div className="flex h-full flex-col bg-card">
+			{header}
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					<div className="flex flex-wrap items-center gap-2.5">
+						<Word>Check</Word>
+						<Select value={agentId} onValueChange={(v) => set("agent", v)}>
+							<SelectTrigger aria-label="Agent" className="h-7 w-auto gap-1.5">
+								<SelectValue placeholder="Pick an agent">
+									{agent && (
+										<Named
+											icon={<Bot aria-hidden />}
+											name={agent.name}
+											kind="agent"
+										/>
+									)}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								{agents.data.map((a) => (
+									<SelectItem key={a.id} value={a.id}>
+										{a.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						{agent && (
+							<>
+								<Word>job</Word>
+								{agent.job ? (
+									<PolicyName
+										name={agent.job.name}
+										onOpen={() =>
 											navigate(accessPaths.policy(agent.job?.policy_id ?? ""))
-									: undefined
-							}
+										}
+									/>
+								) : (
+									<SeesNothingTag />
+								)}
+							</>
+						)}
+						<Word>sends to</Word>
+						<Select
+							value={destination}
+							onValueChange={(v) => set("destination", v)}
+						>
+							<SelectTrigger
+								aria-label="Sends to"
+								className="h-7 w-auto gap-1.5"
+							>
+								<SelectValue placeholder="Pick where it sends">
+									{sentTo && (
+										<Named
+											icon={<Server aria-hidden />}
+											name={sentTo.name}
+											kind={kindOf(sentTo)}
+											tag={c && <PlaceTag isPrivate={c.private} />}
+										/>
+									)}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								{destinations.data?.map((d) => (
+									<SelectItem key={d.id} value={d.id}>
+										{d.name}
+										<span className="text-muted-foreground">
+											{" "}
+											· {kindOf(d)}
+										</span>
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						{c && (
+							<>
+								<Word>cap</Word>
+								{c.cap ? (
+									<CapName destination={destination} cap={c.cap} />
+								) : (
+									<SeesNothingTag />
+								)}
+							</>
+						)}
+						<span className="flex-1" />
+						<Select
+							value={graph || "all"}
+							onValueChange={(v) => set("graph", v)}
+						>
+							<SelectTrigger aria-label="Graph" className="h-7 w-auto">
+								<SelectValue placeholder="Graph" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">Graph: All its job covers</SelectItem>
+								{graphs.data?.map((g) => (
+									<SelectItem key={g.name} value={g.name}>
+										Graph: {g.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					{!agent ? (
+						<EmptyState
+							title="No agent to check"
+							description="Make an agent in Agents, then check what it gets where it sends."
 						/>
-					</Slot>
-				)}
-				<Slot label="sends to">
-					<Select
-						value={destination}
-						onValueChange={(v) => set("destination", v)}
-					>
-						<SelectTrigger aria-label="Sends to" className="w-64">
-							<SelectValue placeholder="Pick where it sends" />
-						</SelectTrigger>
-						<SelectContent>
-							{destinations.data?.map((d) => (
-								<SelectItem key={d.id} value={d.id}>
-									{d.name}
-									<span className="text-muted-foreground">
-										{" "}
-										· {d.category === "tools" ? "MCP server" : "LLM provider"}
-									</span>
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</Slot>
-				<span className="flex-1" />
-				<Select value={graph || "all"} onValueChange={(v) => set("graph", v)}>
-					<SelectTrigger aria-label="Graph" className="w-56">
-						<SelectValue placeholder="Graph" />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value="all">Graph: All its job covers</SelectItem>
-						{graphs.data?.map((g) => (
-							<SelectItem key={g.name} value={g.name}>
-								Graph: {g.name}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
+					) : !destination ? (
+						<EmptyState
+							title="Pick where it sends"
+							description="An LLM provider or an MCP server: what the agent gets there is its job, lowered by the cap."
+						/>
+					) : check.isPending ? (
+						<Loading />
+					) : check.isError ? (
+						<ErrorAlert error={check.error} onRetry={() => check.refetch()} />
+					) : (
+						<Checked
+							agent={agent}
+							check={check.data}
+							destination={destination}
+							destinations={destinations.data ?? []}
+							graph={graph}
+							choices={llms.data}
+							onMoved={(to) => set("destination", to)}
+						/>
+					)}
+				</div>
 			</div>
-			{!agent ? (
-				<EmptyState
-					title="No agent to check"
-					description="Make an agent in Agents, then check what it gets where it sends."
-				/>
-			) : !destination ? (
-				<EmptyState
-					title="Pick where it sends"
-					description="An LLM provider or an MCP server: what the agent gets there is its job, lowered by the cap."
-				/>
-			) : (
-				<Checked
-					agent={agent}
-					destination={destination}
-					destinations={destinations.data ?? []}
-					graph={graph}
-					choices={llms.data}
-					onMoved={(to) => set("destination", to)}
-				/>
-			)}
 		</div>
+	);
+}
+
+/** The destination's cap by name; opens the policy attached there as its cap. */
+function CapName({ destination, cap }: { destination: string; cap: string }) {
+	const navigate = useNavigate();
+	const policies = usePolicies();
+	const policy = policies.data?.find((p) =>
+		p.attached.some((a) => a.kind === "cap" && a.connection_id === destination),
+	);
+	return (
+		<PolicyName
+			name={cap}
+			onOpen={
+				policy ? () => navigate(accessPaths.policy(policy.id)) : undefined
+			}
+		/>
+	);
+}
+
+/** One level, as the board's tables show it: the badge, or a muted dash when there is none. */
+function Level({
+	level,
+}: {
+	level: ComponentProps<typeof AccessLevelBadge>["level"] | null | undefined;
+}) {
+	return level ? (
+		<AccessLevelBadge level={level} />
+	) : (
+		<span className="text-muted-foreground text-sm">—</span>
 	);
 }
 
 function Checked({
 	agent,
+	check: c,
 	destination,
 	destinations,
 	graph,
@@ -225,21 +304,15 @@ function Checked({
 	onMoved,
 }: {
 	agent: Agent;
+	check: Check;
 	destination: string;
 	destinations: Destination[];
 	graph: string;
 	choices: LlmChoice[] | undefined;
 	onMoved: (destination: string) => void;
 }) {
-	const navigate = useNavigate();
-	const check = useCheck(agent.id, destination, graph);
 	const policies = usePolicies();
 	const [fix, setFix] = useState<"send" | "raise" | null>(null);
-
-	if (check.isPending) return <Loading />;
-	if (check.isError)
-		return <ErrorAlert error={check.error} onRetry={() => check.refetch()} />;
-	const c = check.data;
 
 	const capPolicy = policies.data?.find((p) =>
 		p.attached.some((a) => a.kind === "cap" && a.connection_id === destination),
@@ -255,49 +328,27 @@ function Checked({
 	const toolServer = (id: string) =>
 		destinations.find((d) => d.id === id)?.name ?? "";
 
-	/** Who limited a row: the destination for its cap, else the side in words. */
+	/** Who limited a row: the destination for its cap (in warning), else the side in words, else a dash. */
 	const limitedBy = (side: Side) =>
-		side === "cap" ? c.destination : side ? LIMITED_BY[side] : "—";
+		side === "cap" ? (
+			<span className="text-warning">{c.destination}</span>
+		) : (
+			<span className="text-muted-foreground text-sm">
+				{side ? LIMITED_BY[side] : "—"}
+			</span>
+		);
+	const fieldName = (f: Check["fields"][number]) =>
+		graph ? f.target : `${f.graph} › ${f.target}`;
+	const muted = (text: string, cols: number) => (
+		<TableRow>
+			<TableCell colSpan={cols} className="text-muted-foreground text-sm">
+				{text}
+			</TableCell>
+		</TableRow>
+	);
 
 	return (
 		<>
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-				<Slot label="at">
-					<ResourceChip
-						name={c.destination}
-						kind={
-							destinations.find((d) => d.id === destination)?.category ===
-							"tools"
-								? "MCP server"
-								: "LLM provider"
-						}
-						tag={{
-							label: c.private ? "Private" : "Cloud",
-							tone: c.private ? "success" : "info",
-						}}
-					/>
-				</Slot>
-				<Slot label="cap">
-					{c.cap ? (
-						<ResourceChip
-							icon={<Shield className="size-3" aria-hidden />}
-							name={c.cap}
-							kind="cap"
-							onOpen={
-								capPolicy
-									? () => navigate(accessPaths.policy(capPolicy.id))
-									: undefined
-							}
-						/>
-					) : (
-						<Badge variant="soft" size="sm" tone="warning">
-							<EyeOff aria-hidden />
-							Sees nothing
-						</Badge>
-					)}
-				</Slot>
-			</div>
-
 			{!c.job ? (
 				<Alert tone="warning">
 					<EyeOff aria-hidden />
@@ -326,9 +377,15 @@ function Checked({
 				</Alert>
 			) : (
 				c.refused_runs_since > 0 && (
-					<Alert tone="destructive">
-						<Ban aria-hidden />
-						<AlertDescription className="flex flex-col gap-2">
+					<div
+						role="alert"
+						className="flex flex-col gap-2.5 border border-destructive bg-destructive/8 px-3.5 py-3"
+					>
+						<span className="flex items-center gap-2.5">
+							<TriangleAlert
+								className="size-3.5 shrink-0 text-destructive"
+								aria-hidden
+							/>
 							<span>
 								<b>This agent can't do its job here.</b>{" "}
 								{c.since &&
@@ -339,13 +396,15 @@ function Checked({
 								{c.refused_runs_since === 1 ? "was" : "were"} refused
 								{c.last_refusal?.target ? ` at ${c.last_refusal.target}` : ""}.
 							</span>
-							<span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+						</span>
+						{(alt || canRaise) && (
+							<div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 pl-6">
 								{alt && (
 									<>
 										<Button size="sm" onClick={() => setFix("send")}>
 											Send it to {alt.connection}
 										</Button>
-										<span className="text-sm">
+										<span className="text-muted-foreground text-sm">
 											changes this agent only. No policy changes.
 										</span>
 									</>
@@ -355,25 +414,26 @@ function Checked({
 										<Button
 											size="sm"
 											variant="outline"
+											className="justify-self-start"
 											onClick={() => setFix("raise")}
 										>
 											Raise {c.cap}…
 										</Button>
-										<span className="text-sm">
+										<span className="text-muted-foreground text-sm">
 											changes the cap for every agent that sends to{" "}
 											{capped.join(", ")}.
 										</span>
 									</>
 								)}
-							</span>
-						</AlertDescription>
-					</Alert>
+							</div>
+						)}
+					</div>
 				)
 			)}
 
-			<div className="grid items-start gap-4 xl:grid-cols-[2fr_1fr]">
-				<div className="flex flex-col gap-4">
-					<PanelBox title="Models" flush>
+			<div className="grid grid-cols-[minmax(0,1fr)_440px] items-start gap-5">
+				<div className="flex min-w-0 flex-col gap-4">
+					<TableSection title="Models">
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -387,36 +447,30 @@ function Checked({
 							<TableBody>
 								{c.fields.map((f) => (
 									<TableRow key={`${f.graph}-${f.target}`}>
-										<TableCell className="font-mono">
-											{graph ? f.target : `${f.graph} › ${f.target}`}
+										<TableCell className="font-mono">{fieldName(f)}</TableCell>
+										<TableCell>
+											<Level level={f.job} />
 										</TableCell>
 										<TableCell>
-											<AccessLevelBadge level={f.job} />
+											<Level level={f.cap} />
 										</TableCell>
 										<TableCell>
-											<AccessLevelBadge level={f.cap} />
+											<Level level={f.gets} />
 										</TableCell>
-										<TableCell>
-											<AccessLevelBadge level={f.gets} />
-										</TableCell>
-										<TableCell className="text-muted-foreground">
-											{limitedBy(f.limited_by)}
-										</TableCell>
+										<TableCell>{limitedBy(f.limited_by)}</TableCell>
 									</TableRow>
 								))}
-								{c.fields.length === 0 && (
-									<TableRow>
-										<TableCell colSpan={5} className="text-muted-foreground">
-											{graph
-												? `No field in ${graph}.`
-												: "Its job covers no Graph's models."}
-										</TableCell>
-									</TableRow>
-								)}
+								{c.fields.length === 0 &&
+									muted(
+										graph
+											? `No field in ${graph}.`
+											: "Its job covers no Graph's models.",
+										5,
+									)}
 							</TableBody>
 						</Table>
-					</PanelBox>
-					<PanelBox title="Files" flush>
+					</TableSection>
+					<TableSection title="Files">
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -432,7 +486,7 @@ function Checked({
 									<TableRow key={`${p.connection_id}-${p.path}`}>
 										<TableCell className="font-mono">{p.path}</TableCell>
 										<TableCell>
-											<AccessLevelBadge level={p.job} />
+											<Level level={p.job} />
 										</TableCell>
 										<TableCell>
 											{p.job === "read_write" ? (
@@ -440,30 +494,28 @@ function Checked({
 													caps reading only
 												</span>
 											) : (
-												<AccessLevelBadge level={p.cap} />
+												<Level level={p.cap} />
 											)}
 										</TableCell>
 										<TableCell>
-											<AccessLevelBadge level={p.gets} />
+											<Level level={p.gets} />
 										</TableCell>
-										<TableCell className="text-muted-foreground">
-											{p.job === "read_write"
-												? "writing is the agent's alone"
-												: limitedBy(p.limited_by)}
+										<TableCell>
+											{p.job === "read_write" ? (
+												<span className="text-muted-foreground text-sm">
+													writing is the agent's alone
+												</span>
+											) : (
+												limitedBy(p.limited_by)
+											)}
 										</TableCell>
 									</TableRow>
 								))}
-								{c.paths.length === 0 && (
-									<TableRow>
-										<TableCell colSpan={5} className="text-muted-foreground">
-											Neither names a file path.
-										</TableCell>
-									</TableRow>
-								)}
+								{c.paths.length === 0 && muted("Neither names a file path.", 5)}
 							</TableBody>
 						</Table>
-					</PanelBox>
-					<PanelBox title="Tools" flush>
+					</TableSection>
+					<TableSection title="Tools">
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -478,37 +530,29 @@ function Checked({
 											{toolServer(t.connection_id)} › {t.tool}
 										</TableCell>
 										<TableCell>
-											{t.gets
-												? "yes"
-												: `no · ${
-														t.limited_by === "job"
-															? `not in ${c.job}`
-															: t.limited_by === "cap"
-																? `capped by ${c.cap}`
-																: "off in settings"
-													}`}
+											{t.gets ? (
+												"yes"
+											) : (
+												<span className="text-muted-foreground text-sm">
+													no ·{" "}
+													{t.limited_by === "job"
+														? `not in ${c.job}`
+														: t.limited_by === "cap"
+															? `capped by ${c.cap}`
+															: "off in settings"}
+												</span>
+											)}
 										</TableCell>
 									</TableRow>
 								))}
-								{c.tools.length === 0 && (
-									<TableRow>
-										<TableCell colSpan={2} className="text-muted-foreground">
-											Its job names no tool.
-										</TableCell>
-									</TableRow>
-								)}
+								{c.tools.length === 0 && muted("Its job names no tool.", 2)}
 							</TableBody>
 						</Table>
-					</PanelBox>
+					</TableSection>
 				</div>
-				<PanelBox
+				<TableSection
 					title="Allowed vs used"
-					aside={
-						<span className="text-muted-foreground text-sm">
-							runs that carried it, from Activity
-						</span>
-					}
-					flush
+					aside="from Activity; the engine counts what each run was sent"
 				>
 					<Table>
 						<TableHeader>
@@ -522,40 +566,35 @@ function Checked({
 								.filter((f) => f.gets !== "hidden")
 								.map((f) => (
 									<TableRow key={`${f.graph}-${f.target}`}>
-										<TableCell className="font-mono">
-											{graph ? f.target : `${f.graph} › ${f.target}`}
-										</TableCell>
+										<TableCell className="font-mono">{fieldName(f)}</TableCell>
 										<TableCell>
 											{f.used > 0 ? (
 												`${f.used.toLocaleString()} ${f.used === 1 ? "run" : "runs"}`
 											) : (
-												<span>
-													never ·{" "}
+												<span className="text-sm">
+													<span className="text-muted-foreground">never</span>{" "}
 													{agent.job ? (
 														<Link
 															to={accessPaths.policy(agent.job.policy_id)}
-															className="underline"
+															className="text-warning hover:underline"
 														>
-															take it back?
+															· take it back?
 														</Link>
 													) : (
-														"take it back?"
+														<span className="text-warning">
+															· take it back?
+														</span>
 													)}
 												</span>
 											)}
 										</TableCell>
 									</TableRow>
 								))}
-							{c.fields.every((f) => f.gets === "hidden") && (
-								<TableRow>
-									<TableCell colSpan={2} className="text-muted-foreground">
-										Nothing is allowed here.
-									</TableCell>
-								</TableRow>
-							)}
+							{c.fields.every((f) => f.gets === "hidden") &&
+								muted("Nothing is allowed here.", 2)}
 						</TableBody>
 					</Table>
-				</PanelBox>
+				</TableSection>
 			</div>
 
 			{fix === "send" && alt && (

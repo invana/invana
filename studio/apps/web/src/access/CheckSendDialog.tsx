@@ -16,7 +16,6 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	ResourceChip,
 	Table,
 	TableBody,
 	TableCell,
@@ -24,7 +23,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Server } from "lucide-react";
 import { useState } from "react";
 import { llmLabel } from "@/agents/parts";
 import {
@@ -34,21 +32,13 @@ import {
 	useSaveAgent,
 } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useMove } from "./checkQueries";
+import { DestinationChip } from "./parts";
 
 function Where({ name, private: inside }: { name: string; private: boolean }) {
-	return (
-		<ResourceChip
-			icon={<Server className="size-3" aria-hidden />}
-			name={name}
-			kind="LLM provider"
-			tag={{
-				label: inside ? "Private" : "Cloud",
-				tone: inside ? "success" : "info",
-			}}
-		/>
-	);
+	return <DestinationChip name={name} kind="llm" isPrivate={inside} />;
 }
 
 export function CheckSendDialog({
@@ -104,7 +94,7 @@ export function CheckSendDialog({
 
 	return (
 		<Dialog open onOpenChange={(next) => !next && onClose()}>
-			<DialogContent className="sm:max-w-2xl">
+			<DialogContent className="sm:max-w-[680px] [&>*]:min-w-0">
 				<DialogHeader>
 					<DialogTitle>
 						Send {agent.name} to {to.connection}?
@@ -118,7 +108,7 @@ export function CheckSendDialog({
 				) : !m ? (
 					<Loading />
 				) : (
-					<div className="border">
+					<div className="overflow-x-auto border">
 						<Table>
 							<TableHeader>
 								<TableRow>
@@ -155,12 +145,26 @@ export function CheckSendDialog({
 								</TableRow>
 								<TableRow>
 									<TableCell className="text-muted-foreground">Cap</TableCell>
-									<TableCell>{m.now?.cap ?? "Sees nothing"}</TableCell>
-									<TableCell>{m.after.cap ?? "Sees nothing"}</TableCell>
+									<TableCell>
+										{m.now?.cap ? (
+											<PolicyName name={m.now.cap} />
+										) : (
+											"Sees nothing"
+										)}
+									</TableCell>
+									<TableCell>
+										{m.after.cap ? (
+											<PolicyName name={m.after.cap} />
+										) : (
+											"Sees nothing"
+										)}
+									</TableCell>
 								</TableRow>
 								{rows.map((r) => (
 									<TableRow key={r.key}>
-										<TableCell className="font-mono">{r.name}</TableCell>
+										<TableCell className="font-mono text-muted-foreground text-sm">
+											{r.name}
+										</TableCell>
 										<TableCell>
 											<AccessLevelBadge level={r.was} />
 										</TableCell>
@@ -173,22 +177,21 @@ export function CheckSendDialog({
 						</Table>
 					</div>
 				)}
-				<ul className="list-disc pl-5 text-muted-foreground text-sm">
-					<li>
+				<div className="flex flex-col gap-1.5 text-muted-foreground text-sm">
+					<span>
 						Its policy, {job ?? "none"}, doesn't change. No other agent is
 						affected.
-					</li>
-					{m && !m.fresh && m.after.private && (
-						<li>Data stays inside your network, so no fresh sign-in.</li>
-					)}
-					{m?.fresh && (
-						<li>Sending it to a Cloud LLM asks you to sign in again.</li>
-					)}
-					<li>
-						The same as changing its LLM in Agents › {agent.name} › LLM and
-						limits.
-					</li>
-				</ul>
+						{m && !m.fresh && m.after.private
+							? " Data stays inside your network, so no fresh sign-in."
+							: ""}
+						{m?.fresh
+							? " Sending it to a Cloud LLM asks you to sign in again."
+							: ""}
+					</span>
+					<span>
+						The same as changing LLM in Agents › {agent.name} › LLM and limits.
+					</span>
+				</div>
 				{error != null && (
 					<ErrorAlert error={error} title="The agent didn't move" />
 				)}

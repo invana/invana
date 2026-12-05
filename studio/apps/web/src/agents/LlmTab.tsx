@@ -22,10 +22,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
-import { Button, PanelBox } from "@invana/ui";
+import { Button } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { choiceKey, LlmTable, llmLabel } from "./parts";
 import { type Agent, agentIn, useLlmChoices, useSaveAgent } from "./queries";
@@ -106,14 +107,10 @@ export function LlmTab({ agent }: { agent: Agent }) {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<PanelBox
+			<TableSection
 				title="LLM"
-				aside={
-					<span className="text-muted-foreground text-sm">
-						picking one shows what its cap would let this agent get, before you
-						save
-					</span>
-				}
+				aside="picking one shows what its cap would let this agent get, before you save"
+				body="plain"
 			>
 				<LlmTable
 					label="LLM"
@@ -122,14 +119,15 @@ export function LlmTab({ agent }: { agent: Agent }) {
 					onChange={(llm) => setDraft({ ...draft, llm })}
 					job={agent.job}
 				/>
-			</PanelBox>
-			<PanelBox title="Falls back to">
+			</TableSection>
+			<div className="grid max-w-[900px] grid-cols-2 gap-3">
 				<Field>
+					<FieldLabel>Falls back to</FieldLabel>
 					<Select
 						value={draft.fallback}
 						onValueChange={(fallback) => setDraft({ ...draft, fallback })}
 					>
-						<SelectTrigger aria-label="Falls back to" className="w-96">
+						<SelectTrigger aria-label="Falls back to" className="w-full">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -149,36 +147,31 @@ export function LlmTab({ agent }: { agent: Agent }) {
 							: `Nothing: the run fails when ${agent.connection ?? "its LLM"} is down. A fallback is checked against its own cap.`}
 					</FieldDescription>
 				</Field>
-			</PanelBox>
-			<PanelBox title="Limits">
-				<div className="grid gap-4 sm:grid-cols-3">
-					{LIMITS.map((l) => (
-						<Field key={l.key}>
-							<FieldLabel htmlFor={`limit-${l.key}`}>{l.label}</FieldLabel>
-							<Input
-								id={`limit-${l.key}`}
-								type="number"
-								min={l.min}
-								max={l.max}
-								placeholder={`yours: ${agent.in_effect[l.key]?.toLocaleString() ?? "no limit"}`}
-								value={draft.limits[l.key]}
-								onChange={(e) =>
-									setDraft({
-										...draft,
-										limits: { ...draft.limits, [l.key]: e.target.value },
-									})
-								}
-							/>
-							<FieldDescription>
-								{l.min.toLocaleString()}–{l.max.toLocaleString()}; blank: yours,
-								in effect{" "}
-								{agent.in_effect[l.key]?.toLocaleString() ?? "no limit"}
-								{"note" in l ? `. ${l.note}` : ""}
-							</FieldDescription>
-						</Field>
-					))}
-				</div>
-			</PanelBox>
+				{LIMITS.map((l) => (
+					<Field key={l.key}>
+						<FieldLabel htmlFor={`limit-${l.key}`}>{l.label}</FieldLabel>
+						<Input
+							id={`limit-${l.key}`}
+							type="number"
+							min={l.min}
+							max={l.max}
+							placeholder={`yours: ${agent.in_effect[l.key]?.toLocaleString() ?? "no limit"}`}
+							value={draft.limits[l.key]}
+							onChange={(e) =>
+								setDraft({
+									...draft,
+									limits: { ...draft.limits, [l.key]: e.target.value },
+								})
+							}
+						/>
+						<FieldDescription>
+							{l.min.toLocaleString()}–{l.max.toLocaleString()}; blank: yours,
+							in effect {agent.in_effect[l.key]?.toLocaleString() ?? "no limit"}
+							{"note" in l ? `. ${l.note}` : ""}
+						</FieldDescription>
+					</Field>
+				))}
+			</div>
 			{save.error && (
 				<p role="alert" className="text-sm text-destructive">
 					{problemMessage(save.error)}
@@ -194,7 +187,7 @@ export function LlmTab({ agent }: { agent: Agent }) {
 				</Button>
 				<Button
 					size="sm"
-					variant="outline"
+					variant="ghost"
 					disabled={!dirty}
 					onClick={() => setDraft(saved)}
 				>

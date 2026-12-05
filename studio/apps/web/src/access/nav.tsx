@@ -80,7 +80,7 @@ export function useAccessNavVertical(): NavVerticalProps {
 								key: `blind-${s.kind}-${s.id}`,
 								name: s.name,
 								icon: s.kind === "agent" ? Bot : Server,
-								badge: KIND[s.kind] ?? s.kind,
+								count: KIND[s.kind] ?? s.kind,
 								onClick: () =>
 									navigate(
 										s.kind === "agent"

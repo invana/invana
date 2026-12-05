@@ -20,9 +20,16 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
-import { AccessLevelBadge, Badge, Button } from "@invana/ui";
+import {
+	AccessLevelBadge,
+	Badge,
+	Button,
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { useState } from "react";
 import { Loading } from "@/app/states";
 import { StepPanel } from "./parts";
@@ -120,105 +127,125 @@ export function WhichRecords({
 		setRaw("");
 	};
 
+	const summary =
+		where.length === 0
+			? "all records"
+			: `${where.map(words).join(" and ")}${
+					count.data
+						? ` · ${count.data.matched.toLocaleString()} of ${count.data.total.toLocaleString()}`
+						: ""
+				}`;
+	if (!onChange) return <span className="text-sm">{summary}</span>;
 	return (
-		<div className="flex flex-col gap-2">
-			<div className="flex flex-wrap items-center gap-2 text-sm">
-				<span className="text-muted-foreground">Records:</span>
-				{where.length === 0 && <span>all records</span>}
-				{where.map((f, i) => (
-					<Badge
-						// biome-ignore lint/suspicious/noArrayIndexKey: conditions are positional
-						key={i}
-						variant="soft"
-						size="sm"
-						className="gap-1 font-mono"
-					>
-						{words(f)}
-						{onChange && (
-							<button
-								type="button"
-								aria-label={`Drop ${words(f)}`}
-								onClick={() =>
-									onChange(
-										setWhere(
-											value,
-											graph,
-											type,
-											where.filter((_, j) => j !== i),
-										),
-									)
-								}
-							>
-								<X className="size-3" />
-							</button>
-						)}
-					</Badge>
-				))}
-				{where.length > 0 &&
-					(count.isError ? (
-						<span role="alert" className="text-destructive">
-							{problemMessage(count.error)}
-						</span>
-					) : count.data ? (
-						<span className="text-muted-foreground tabular-nums">
-							· {count.data.matched.toLocaleString()} of{" "}
-							{count.data.total.toLocaleString()}
-						</span>
-					) : null)}
-			</div>
-			{onChange && (
-				<div className="flex flex-wrap items-center gap-2">
-					<Select value={property} onValueChange={setProperty}>
-						<SelectTrigger
-							aria-label={`Which records of ${type}: property`}
-							className="w-40"
+		<Popover>
+			<PopoverTrigger asChild>
+				<button
+					type="button"
+					aria-label={`Which records of ${type}`}
+					className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-control border bg-background px-2.5 text-sm"
+				>
+					<span className="truncate">{summary}</span>
+					<ChevronDown
+						className="size-3 shrink-0 text-muted-foreground"
+						aria-hidden
+					/>
+				</button>
+			</PopoverTrigger>
+			<PopoverContent align="start" className="flex w-[420px] flex-col gap-2">
+				<span className="text-muted-foreground text-sm">
+					Which records of {type} it reaches; every condition holds.
+				</span>
+				<div className="flex flex-wrap items-center gap-2 text-sm">
+					{where.length === 0 && <span>all records</span>}
+					{where.map((f, i) => (
+						<Badge
+							// biome-ignore lint/suspicious/noArrayIndexKey: conditions are positional
+							key={i}
+							variant="soft"
+							size="sm"
+							className="gap-1 font-mono"
 						>
-							<SelectValue placeholder="+ Condition" />
-						</SelectTrigger>
-						<SelectContent>
-							{properties.map((p) => (
-								<SelectItem key={p.name} value={p.name}>
-									{p.name}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-					{property && (
-						<>
-							<Select
-								value={op}
-								onValueChange={(v) => setOp(v as Filter["op"])}
-							>
-								<SelectTrigger
-									aria-label={`Which records of ${type}: how`}
-									className="w-32"
+							{words(f)}
+							{
+								<button
+									type="button"
+									aria-label={`Drop ${words(f)}`}
+									onClick={() =>
+										onChange(
+											setWhere(
+												value,
+												graph,
+												type,
+												where.filter((_, j) => j !== i),
+											),
+										)
+									}
 								>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{OPS.map((o) => (
-										<SelectItem key={o.value} value={o.value}>
-											{o.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-							<Input
-								aria-label={`Which records of ${type}: value`}
-								className="w-48"
-								placeholder={op === "in" ? "a, b, c" : range}
-								value={raw}
-								onChange={(e) => setRaw(e.target.value)}
-								onKeyDown={(e) => e.key === "Enter" && add()}
-							/>
-							<Button size="sm" variant="outline" onClick={add}>
-								Add
-							</Button>
-						</>
-					)}
+									<X className="size-3" />
+								</button>
+							}
+						</Badge>
+					))}
 				</div>
-			)}
-		</div>
+				{count.isError && (
+					<span role="alert" className="text-destructive text-sm">
+						{problemMessage(count.error)}
+					</span>
+				)}
+				{
+					<div className="flex flex-wrap items-center gap-2">
+						<Select value={property} onValueChange={setProperty}>
+							<SelectTrigger
+								aria-label={`Which records of ${type}: property`}
+								className="w-40"
+							>
+								<SelectValue placeholder="+ Condition" />
+							</SelectTrigger>
+							<SelectContent>
+								{properties.map((p) => (
+									<SelectItem key={p.name} value={p.name}>
+										{p.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						{property && (
+							<>
+								<Select
+									value={op}
+									onValueChange={(v) => setOp(v as Filter["op"])}
+								>
+									<SelectTrigger
+										aria-label={`Which records of ${type}: how`}
+										className="w-32"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{OPS.map((o) => (
+											<SelectItem key={o.value} value={o.value}>
+												{o.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+								<Input
+									aria-label={`Which records of ${type}: value`}
+									className="w-48"
+									placeholder={op === "in" ? "a, b, c" : range}
+									value={raw}
+									onChange={(e) => setRaw(e.target.value)}
+									onKeyDown={(e) => e.key === "Enter" && add()}
+								/>
+								<Button size="sm" variant="outline" onClick={add}>
+									Add
+								</Button>
+							</>
+						)}
+					</div>
+				}
+			</PopoverContent>
+		</Popover>
 	);
 }
 

@@ -41,18 +41,12 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { type Agent, type ProblemError, useAgents } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { Note, PageHeader, StripTabs } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
 import { FilesEditor } from "./FilesEditor";
 import { ModelChoices, ModelFieldsPanel } from "./ModelsEditor";
-import {
-	AccessHeader,
-	ChoiceList,
-	modelLabel,
-	Note,
-	StepPanel,
-	StripTabs,
-} from "./parts";
+import { ChoiceList, modelLabel, StepPanel } from "./parts";
 import { accessPaths } from "./paths";
 import {
 	type PolicyIn,
@@ -170,7 +164,7 @@ function Wizard({
 
 	return (
 		<div className="flex h-full flex-col bg-card">
-			<AccessHeader
+			<PageHeader
 				title="New policy"
 				lead={`${agent ? `from ${agent.name}'s instructions · ` : ""}nothing is saved until the last step`}
 				actions={

@@ -22,8 +22,6 @@ import {
 	EmptyState,
 	MetricGrid,
 	MetricTile,
-	PanelBox,
-	ResourceChip,
 	Table,
 	TableBody,
 	TableCell,
@@ -37,6 +35,7 @@ import { Link, useSearchParams } from "react-router";
 import { agentPaths } from "@/agents/paths";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
+import { TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { tokens } from "@/conversations/format";
 import { useGraphs } from "@/model/queries";
@@ -52,11 +51,12 @@ import {
 	useSummary,
 	type Window,
 } from "./activityQueries";
+import { Named } from "./parts";
 import { accessPaths } from "./paths";
 
 const SERIES = [
 	{ key: "private", label: "Private", color: "var(--color-success)" },
-	{ key: "cloud", label: "Cloud", color: "var(--color-info)" },
+	{ key: "cloud", label: "Cloud", color: "var(--color-warning)" },
 ];
 
 /** Events, narrowed by the given filters, in the same window. */
@@ -84,12 +84,7 @@ function before(at: string, when: Window): string {
 
 function AgentName({ name }: { name: string | null }) {
 	return (
-		<ResourceChip
-			icon={<Bot className="size-3" aria-hidden />}
-			name={name ?? "no agent"}
-			kind="agent"
-			muted={!name}
-		/>
+		<Named icon={<Bot aria-hidden />} name={name ?? "no agent"} kind="agent" />
 	);
 }
 
@@ -127,7 +122,7 @@ export function ActivityPage() {
 	};
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
+		<div className="flex h-full flex-col bg-card">
 			<ActivityHeader
 				tab="dashboard"
 				lead="every run, from your data's side"
@@ -158,17 +153,24 @@ export function ActivityPage() {
 					</>
 				}
 			/>
-			{error != null && (
-				<ErrorAlert error={error} title="The evidence pack didn't export" />
-			)}
-			{summary.isPending ? (
-				<Loading />
-			) : summary.isError ? (
-				<ErrorAlert error={summary.error} onRetry={() => summary.refetch()} />
-			) : (
-				<Dashboard summary={summary.data} when={when} />
-			)}
-			{fresh.dialog}
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					{error != null && (
+						<ErrorAlert error={error} title="The evidence pack didn't export" />
+					)}
+					{summary.isPending ? (
+						<Loading />
+					) : summary.isError ? (
+						<ErrorAlert
+							error={summary.error}
+							onRetry={() => summary.refetch()}
+						/>
+					) : (
+						<Dashboard summary={summary.data} when={when} />
+					)}
+					{fresh.dialog}
+				</div>
+			</div>
 		</div>
 	);
 }
@@ -193,6 +195,7 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 				<MetricTile
 					label="Sent to Cloud"
 					value={t.sent_to_cloud.toLocaleString()}
+					tone={t.sent_to_cloud > 0 ? "warning" : undefined}
 					caption="steps"
 				/>
 				<MetricTile
@@ -208,260 +211,267 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 				/>
 			</MetricGrid>
 
-			<PanelBox title={`Sent by hour ${windowWords(when)} · Private vs Cloud`}>
-				<StackedBarChartV
-					series={SERIES}
-					data={summary.by_hour.map((h) => ({
-						label: new Date(h.hour).toLocaleString([], {
-							...(when === "today" ? {} : { day: "numeric", month: "short" }),
-							hour: "2-digit",
-							minute: "2-digit",
-						}),
-						values: { private: h.private, cloud: h.cloud },
-					}))}
-					empty="Nothing was sent to an LLM or a tool."
-				/>
-			</PanelBox>
-
-			<div className="grid gap-4 lg:grid-cols-2">
-				<PanelBox
-					title="Refused"
-					aside={
-						<span className="text-muted-foreground text-sm">
-							a policy gap, or an agent doing more than its job
-						</span>
-					}
-					flush
-				>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Reason</TableHead>
-								<TableHead className="text-right">Count</TableHead>
-								<TableHead>Agent</TableHead>
-								<TableHead />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{summary.refused.map((r) => (
-								<TableRow
-									key={`${r.refusal}-${r.side}-${r.target}-${r.destination}-${r.agent_id}`}
-								>
-									<TableCell>
-										<div>{refusalWords(r.refusal, r.side)}</div>
-										<div className="font-mono text-muted-foreground text-xs">
-											{r.target}
-											{r.destination && ` on ${r.destination}`}
-										</div>
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{r.steps.toLocaleString()}
-									</TableCell>
-									<TableCell>
-										<AgentName name={r.agent} />
-									</TableCell>
-									<TableCell className="text-right">
-										{r.side === "cap" && r.agent_id ? (
-											<Button asChild size="sm" variant="outline">
-												<Link
-													to={accessPaths.check(
-														r.agent_id,
-														r.destination_id ?? undefined,
-													)}
-												>
-													Check access
-												</Link>
-											</Button>
-										) : r.steps === 1 && r.last_run_id ? (
-											<Button asChild size="sm" variant="outline">
-												<Link to={agentPaths.run(r.last_run_id)}>The run</Link>
-											</Button>
-										) : (
+			<div className="grid grid-cols-[minmax(0,1fr)_620px] items-start gap-5">
+				<div className="flex min-w-0 flex-col gap-4">
+					<TableSection
+						title="Sent by hour"
+						aside={`${windowWords(when)} · Private vs Cloud`}
+						body="card"
+					>
+						<StackedBarChartV
+							series={SERIES}
+							data={summary.by_hour.map((h) => ({
+								label: new Date(h.hour).toLocaleString([], {
+									...(when === "today"
+										? {}
+										: { day: "numeric", month: "short" }),
+									hour: "2-digit",
+									minute: "2-digit",
+								}),
+								values: { private: h.private, cloud: h.cloud },
+							}))}
+							empty="Nothing was sent to an LLM or a tool."
+						/>
+					</TableSection>
+					<TableSection
+						title="Refused"
+						aside={
+							<span className="text-muted-foreground text-sm">
+								a policy gap, or an agent doing more than its job
+							</span>
+						}
+					>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Reason</TableHead>
+									<TableHead className="text-right">Count</TableHead>
+									<TableHead>Agent</TableHead>
+									<TableHead />
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{summary.refused.map((r) => (
+									<TableRow
+										key={`${r.refusal}-${r.side}-${r.target}-${r.destination}-${r.agent_id}`}
+									>
+										<TableCell>
+											<div>{refusalWords(r.refusal, r.side)}</div>
+											<div className="font-mono text-muted-foreground text-xs">
+												{r.target}
+												{r.destination && ` on ${r.destination}`}
+											</div>
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{r.steps.toLocaleString()}
+										</TableCell>
+										<TableCell>
+											<AgentName name={r.agent} />
+										</TableCell>
+										<TableCell className="text-right">
+											{r.side === "cap" && r.agent_id ? (
+												<Button asChild size="sm" variant="outline">
+													<Link
+														to={accessPaths.check(
+															r.agent_id,
+															r.destination_id ?? undefined,
+														)}
+													>
+														Check access
+													</Link>
+												</Button>
+											) : r.steps === 1 && r.last_run_id ? (
+												<Button asChild size="sm" variant="outline">
+													<Link to={agentPaths.run(r.last_run_id)}>
+														The run
+													</Link>
+												</Button>
+											) : (
+												<Button asChild size="sm" variant="outline">
+													<Link
+														to={eventsAt(when, {
+															agent: r.agent_id,
+															state: "refused",
+														})}
+													>
+														Events
+													</Link>
+												</Button>
+											)}
+										</TableCell>
+									</TableRow>
+								))}
+								{summary.refused.length === 0 && (
+									<TableRow>
+										<TableCell colSpan={4} className="text-muted-foreground">
+											Nothing was refused.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
+					</TableSection>
+					<TableSection
+						title="Writes"
+						aside={
+							<span className="text-muted-foreground text-sm">
+								what agents changed
+							</span>
+						}
+					>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Where</TableHead>
+									<TableHead>By</TableHead>
+									<TableHead className="text-right">Files</TableHead>
+									<TableHead />
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{summary.writes.map((w) => (
+									<TableRow key={`${w.destination}-${w.path}-${w.agent_id}`}>
+										<TableCell className="font-mono">
+											{w.destination ?? "—"} › {w.path}
+										</TableCell>
+										<TableCell>
+											<AgentName name={w.agent} />
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{w.steps.toLocaleString()}
+											<span className="text-muted-foreground">
+												{" "}
+												· {before(w.last_at, when)}
+											</span>
+										</TableCell>
+										<TableCell className="text-right">
 											<Button asChild size="sm" variant="outline">
 												<Link
 													to={eventsAt(when, {
-														agent: r.agent_id,
-														state: "refused",
+														agent: w.agent_id,
+														kind: "file_write",
 													})}
 												>
 													Events
 												</Link>
 											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+								{summary.writes.length === 0 && (
+									<TableRow>
+										<TableCell colSpan={4} className="text-muted-foreground">
+											No agent wrote a file.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
+					</TableSection>
+				</div>
+				<div className="flex min-w-0 flex-col gap-4">
+					<TableSection
+						title="Most-sent fields"
+						aside={
+							<span className="text-muted-foreground text-sm">
+								steps that carried each field · a number opens Events
+							</span>
+						}
+					>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Field</TableHead>
+									<TableHead className="text-right">Private</TableHead>
+									<TableHead className="text-right">Cloud</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{summary.fields.map((f) => (
+									<TableRow key={f.target}>
+										<TableCell className="font-mono">{f.target}</TableCell>
+										{(
+											[
+												[f.private, f.capped_private],
+												[f.cloud, f.capped_cloud],
+											] as const
+										).map(([n, capped], i) => (
+											<TableCell
+												// biome-ignore lint/suspicious/noArrayIndexKey: two fixed columns
+												key={i}
+												className="whitespace-nowrap text-right tabular-nums"
+											>
+												<Link
+													to={eventsAt(when, { field: f.target })}
+													className="hover:underline"
+												>
+													{n.toLocaleString()}
+												</Link>
+												{capped && (
+													<span className="text-muted-foreground">
+														{" "}
+														· capped
+													</span>
+												)}
+											</TableCell>
+										))}
+									</TableRow>
+								))}
+								{summary.fields.length === 0 && (
+									<TableRow>
+										<TableCell colSpan={3} className="text-muted-foreground">
+											No field was sent.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
+					</TableSection>
+					<TableSection
+						title="By agent"
+						aside={
+							<span className="text-muted-foreground text-sm">
+								Runs › opens Agents › Runs
+							</span>
+						}
+					>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Agent</TableHead>
+									<TableHead className="text-right">Runs</TableHead>
+									<TableHead className="text-right">To Cloud</TableHead>
+									<TableHead className="text-right">Wrote</TableHead>
+									<TableHead className="text-right">Refused</TableHead>
+									<TableHead />
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{summary.agents.map((a) => (
+									<TableRow key={a.agent_id ?? a.agent}>
+										<TableCell>
+											<AgentName name={a.agent || null} />
+										</TableCell>
+										<TableCell className="text-right tabular-nums">
+											{a.runs.toLocaleString()}
+										</TableCell>
+										{a.steps === 0 ? (
+											<TableCell colSpan={4}>
+												{a.sees_nothing && (
+													<Badge variant="soft" size="sm" tone="muted">
+														Sees nothing
+													</Badge>
+												)}
+											</TableCell>
+										) : (
+											<AgentFigures agent={a} />
 										)}
-									</TableCell>
-								</TableRow>
-							))}
-							{summary.refused.length === 0 && (
-								<TableRow>
-									<TableCell colSpan={4} className="text-muted-foreground">
-										Nothing was refused.
-									</TableCell>
-								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				</PanelBox>
-
-				<PanelBox
-					title="Writes"
-					aside={
-						<span className="text-muted-foreground text-sm">
-							what agents changed
-						</span>
-					}
-					flush
-				>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Where</TableHead>
-								<TableHead>By</TableHead>
-								<TableHead className="text-right">Files</TableHead>
-								<TableHead />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{summary.writes.map((w) => (
-								<TableRow key={`${w.destination}-${w.path}-${w.agent_id}`}>
-									<TableCell className="font-mono">
-										{w.destination ?? "—"} › {w.path}
-									</TableCell>
-									<TableCell>
-										<AgentName name={w.agent} />
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{w.steps.toLocaleString()}
-										<span className="text-muted-foreground">
-											{" "}
-											· {before(w.last_at, when)}
-										</span>
-									</TableCell>
-									<TableCell className="text-right">
-										<Button asChild size="sm" variant="outline">
-											<Link
-												to={eventsAt(when, {
-													agent: w.agent_id,
-													kind: "file_write",
-												})}
-											>
-												Events
-											</Link>
-										</Button>
-									</TableCell>
-								</TableRow>
-							))}
-							{summary.writes.length === 0 && (
-								<TableRow>
-									<TableCell colSpan={4} className="text-muted-foreground">
-										No agent wrote a file.
-									</TableCell>
-								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				</PanelBox>
-
-				<PanelBox
-					title="Most-sent fields"
-					aside={
-						<span className="text-muted-foreground text-sm">
-							steps that carried each field · a number opens Events
-						</span>
-					}
-					flush
-				>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Field</TableHead>
-								<TableHead className="text-right">Private</TableHead>
-								<TableHead className="text-right">Cloud</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{summary.fields.map((f) => (
-								<TableRow key={f.target}>
-									<TableCell className="font-mono">{f.target}</TableCell>
-									{(
-										[
-											[f.private, f.capped_private],
-											[f.cloud, f.capped_cloud],
-										] as const
-									).map(([n, capped], i) => (
-										<TableCell
-											// biome-ignore lint/suspicious/noArrayIndexKey: two fixed columns
-											key={i}
-											className="whitespace-nowrap text-right tabular-nums"
-										>
-											<Link
-												to={eventsAt(when, { field: f.target })}
-												className="hover:underline"
-											>
-												{n.toLocaleString()}
-											</Link>
-											{capped && (
-												<span className="text-muted-foreground"> · capped</span>
-											)}
-										</TableCell>
-									))}
-								</TableRow>
-							))}
-							{summary.fields.length === 0 && (
-								<TableRow>
-									<TableCell colSpan={3} className="text-muted-foreground">
-										No field was sent.
-									</TableCell>
-								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				</PanelBox>
-
-				<PanelBox
-					title="By agent"
-					aside={
-						<span className="text-muted-foreground text-sm">
-							Runs › opens Agents › Runs
-						</span>
-					}
-					flush
-				>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Agent</TableHead>
-								<TableHead className="text-right">Runs</TableHead>
-								<TableHead className="text-right">To Cloud</TableHead>
-								<TableHead className="text-right">Wrote</TableHead>
-								<TableHead className="text-right">Refused</TableHead>
-								<TableHead />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{summary.agents.map((a) => (
-								<TableRow key={a.agent_id ?? a.agent}>
-									<TableCell>
-										<AgentName name={a.agent || null} />
-									</TableCell>
-									<TableCell className="text-right tabular-nums">
-										{a.runs.toLocaleString()}
-									</TableCell>
-									{a.steps === 0 ? (
-										<TableCell colSpan={4}>
-											{a.sees_nothing && (
-												<Badge variant="soft" size="sm" tone="muted">
-													Sees nothing
-												</Badge>
-											)}
-										</TableCell>
-									) : (
-										<AgentFigures agent={a} />
-									)}
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</PanelBox>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</TableSection>
+				</div>
 			</div>
 		</>
 	);
@@ -482,9 +492,12 @@ function AgentFigures({ agent: a }: { agent: Summary["agents"][number] }) {
 			</TableCell>
 			<TableCell className="text-right">
 				{a.agent_id && (
-					<Button asChild size="sm" variant="outline">
-						<Link to={agentPaths.runs(a.agent_id)}>Runs ›</Link>
-					</Button>
+					<Link
+						to={agentPaths.runs(a.agent_id)}
+						className="text-info text-sm hover:underline"
+					>
+						Runs ›
+					</Link>
 				)}
 			</TableCell>
 		</>

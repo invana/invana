@@ -44,6 +44,7 @@ import {
 	useState,
 } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { PageHeader, PolicyName, when } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
 import { useGraphs } from "@/model/queries";
@@ -57,15 +58,7 @@ import {
 	parseNodeId,
 	pathOf,
 } from "./overviewMap";
-import {
-	AccessHeader,
-	AgentChip,
-	DestinationChip,
-	KIND,
-	modelLabel,
-	PolicyChip,
-	when,
-} from "./parts";
+import { AgentChip, DestinationChip, KIND, modelLabel } from "./parts";
 import { accessPaths } from "./paths";
 import { type Overview, useOverview } from "./queries";
 
@@ -150,7 +143,7 @@ export function OverviewPage() {
 
 	return (
 		<div className="flex h-full flex-col bg-card">
-			<AccessHeader
+			<PageHeader
 				icon={null}
 				title="Access"
 				lead={`how agents, policies, your data and destinations connect · ${graph || "every Graph"}`}
@@ -346,7 +339,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 					<PropertyList>
 						<PropertyRow label="Job">
 							{job ? (
-								<PolicyChip name={job.name} onOpen={openPolicy(job.id)} />
+								<PolicyName name={job.name} onOpen={openPolicy(job.id)} />
 							) : (
 								"None"
 							)}
@@ -419,7 +412,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 		const agents = overview.agents.filter((a) => a.job_id === p.id);
 		const capped = overview.destinations.filter((d) => d.cap_id === p.id);
 		return (
-			<Selected title={<PolicyChip name={p.name} />} aside="Selected">
+			<Selected title={<PolicyName name={p.name} />} aside="Selected">
 				<div className="flex flex-col gap-3">
 					<PropertyList>
 						<PropertyRow label="Used as">
@@ -479,7 +472,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 						<PropertyRow label="Kind">{KIND[d.kind] ?? d.kind}</PropertyRow>
 						<PropertyRow label="Capped by">
 							{cap ? (
-								<PolicyChip name={cap.name} onOpen={openPolicy(cap.id)} />
+								<PolicyName name={cap.name} onOpen={openPolicy(cap.id)} />
 							) : (
 								"Sees nothing"
 							)}
@@ -535,7 +528,7 @@ function SelectedCard({ overview, id }: { overview: Overview; id: string }) {
 				<PropertyRow label="Reached by">
 					<div className="flex flex-col gap-1">
 						{reachedBy.map((p) => (
-							<PolicyChip key={p.id} name={p.name} onOpen={openPolicy(p.id)} />
+							<PolicyName key={p.id} name={p.name} onOpen={openPolicy(p.id)} />
 						))}
 					</div>
 				</PropertyRow>

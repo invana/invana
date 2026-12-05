@@ -10,8 +10,6 @@
 
 import {
 	AccessLevelBadge,
-	Alert,
-	AlertDescription,
 	Button,
 	Dialog,
 	DialogContent,
@@ -31,6 +29,7 @@ import { Bot, Server, TriangleAlert } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import type { Check, LlmChoice, Policy } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { Note } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	type Gain,
@@ -174,7 +173,7 @@ export function CheckRaiseDialog({
 
 	return (
 		<Dialog open onOpenChange={(next) => !next && onClose()}>
-			<DialogContent className="sm:max-w-3xl">
+			<DialogContent className="sm:max-w-[820px]">
 				<DialogHeader>
 					<DialogTitle>Raise {cap.name}?</DialogTitle>
 					<DialogDescription>
@@ -183,37 +182,28 @@ export function CheckRaiseDialog({
 							` Raising it raises it for all ${capped.length}.`}
 					</DialogDescription>
 				</DialogHeader>
-				<div className="border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Change in {cap.name}</TableHead>
-								<TableHead />
-								<TableHead>Now</TableHead>
-								<TableHead>After</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{changes.map((c) => (
-								<TableRow key={`${c.tab}-${c.target}`}>
-									<TableCell className="text-muted-foreground">
-										{c.tab}
-									</TableCell>
-									<TableCell className="font-mono">{c.target}</TableCell>
-									<TableCell>{c.was}</TableCell>
-									<TableCell>{c.will}</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+				{changes.map((c) => (
+					<div
+						key={`${c.tab}-${c.target}`}
+						className="flex flex-col gap-1.5 text-muted-foreground text-sm"
+					>
+						<span>
+							Change in {cap.name} › {c.tab}
+						</span>
+						<span className="flex h-8 items-center gap-2 rounded-control border border-input bg-background px-2.5 text-foreground">
+							<span className="font-mono">{c.target}</span>
+							<span className="flex-1" />
+							{c.was} → {c.will}
+						</span>
+					</div>
+				))}
 				<div className="flex flex-col gap-2">
-					<span className="font-medium text-sm">
-						Who gains what{" "}
-						<span className="font-normal text-muted-foreground">
+					<div className="flex items-center gap-2">
+						<h3 className="font-semibold text-base">Who gains what</h3>
+						<span className="text-muted-foreground text-sm">
 							a cap is shared
 						</span>
-					</span>
+					</div>
 					{impact.isPending ? (
 						<Loading />
 					) : impact.isError ? (
@@ -224,14 +214,21 @@ export function CheckRaiseDialog({
 								<TableHeader>
 									<TableRow>
 										<TableHead>Destination</TableHead>
-										<TableHead>Agent that sends there</TableHead>
+										<TableHead>Agents that send there</TableHead>
 										<TableHead>Gain</TableHead>
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{impact.data.map((g) => (
+									{impact.data.map((g, i) => (
 										<TableRow key={`${g.destination_id}-${g.agent_id}`}>
-											<TableCell>
+											<TableCell
+												className={
+													impact.data[i - 1]?.destination_id ===
+													g.destination_id
+														? "invisible"
+														: undefined
+												}
+											>
 												<ResourceChip
 													icon={<Server className="size-3" aria-hidden />}
 													name={g.destination}
@@ -240,7 +237,7 @@ export function CheckRaiseDialog({
 													}
 													tag={{
 														label: g.private ? "Private" : "Cloud",
-														tone: g.private ? "success" : "info",
+														tone: g.private ? "success" : "warning",
 													}}
 												/>
 											</TableCell>
@@ -255,7 +252,9 @@ export function CheckRaiseDialog({
 												className={
 													g.nothing
 														? "text-muted-foreground text-sm"
-														: "text-sm"
+														: !g.private && g.agent_id !== agent
+															? "text-sm text-warning"
+															: "text-sm"
 												}
 											>
 												{gained(g, filesOnly)}
@@ -275,14 +274,11 @@ export function CheckRaiseDialog({
 					)}
 				</div>
 				{leaks.length > 0 && (
-					<Alert tone="warning">
-						<TriangleAlert aria-hidden />
-						<AlertDescription>
-							{leaks.join(", ")} would start sending more to a Cloud
-							destination. To stop that, take it out of their job first
-							{alt ? `, or send this agent to ${alt.connection} instead` : ""}.
-						</AlertDescription>
-					</Alert>
+					<Note icon={<TriangleAlert aria-hidden />}>
+						{leaks.join(", ")} would start sending more to a Cloud destination.
+						To stop that, take it out of their job first
+						{alt ? `, or send this agent to ${alt.connection} instead` : ""}.
+					</Note>
 				)}
 				<p className="text-muted-foreground text-sm">
 					Showing a destination more asks you to sign in again.
@@ -290,12 +286,13 @@ export function CheckRaiseDialog({
 				{error != null && (
 					<ErrorAlert error={error} title={`${cap.name} didn't change`} />
 				)}
-				<DialogFooter>
+				<DialogFooter className="sm:justify-start">
 					{alt && (
-						<Button variant="outline" onClick={onSendInstead}>
+						<Button variant="ghost" onClick={onSendInstead}>
 							Send it to {alt.connection} instead
 						</Button>
 					)}
+					<span className="flex-1" />
 					<Button variant="outline" onClick={onClose}>
 						Cancel
 					</Button>

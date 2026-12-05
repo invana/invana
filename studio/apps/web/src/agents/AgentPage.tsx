@@ -23,27 +23,25 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-	Badge,
 	Button,
 	Dialog,
 	DialogContent,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	RecordHeader,
-	Tabs,
-	TabsList,
-	TabsTrigger,
+	Eyebrow,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { EyeOff, Play } from "lucide-react";
+import { Bot, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ago } from "@/app/ago";
 import { useCrumbName } from "@/app/crumbNames";
+import { count } from "@/app/PageTitle";
+import { PageHeader, StripTabs } from "@/app/pageParts";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { isNotFound } from "@/model/isNotFound";
 import { AccessTab } from "./AccessTab";
@@ -85,7 +83,6 @@ export function AgentPage() {
 
 function Loaded({ agent }: { agent: Agent }) {
 	useCrumbName(agent.id, agent.name);
-	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
 	const open = (TABS.find((t) => t.key === params.get("tab"))?.key ??
 		"instructions") as AgentTab;
@@ -94,28 +91,17 @@ function Loaded({ agent }: { agent: Agent }) {
 	const [deleting, setDeleting] = useState(false);
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<RecordHeader
-				variant="page"
-				className="px-0"
-				crumbs={[
-					{ label: "Agents", onClick: () => navigate(agentPaths.agents()) },
-					agent.name,
-				]}
-				chips={
+		<div className="flex h-full flex-col bg-card">
+			<PageHeader
+				icon={<Bot aria-hidden />}
+				title={agent.name}
+				lead={
 					<>
-						{agent.builtin && (
-							<Badge variant="soft" size="sm" tone="info">
-								the assistant · built in
-							</Badge>
-						)}
-						<span className="text-muted-foreground text-sm">
-							<span className="font-mono">
-								{llmLabel(agent.connection, agent.llm)}
-							</span>
-							{" · "}
-							{agent.job ? agent.job.name : "sees nothing"}
-						</span>
+						{agent.builtin && "the assistant, built in · "}
+						{llmLabel(agent.connection, agent.llm)}
+						{" · "}
+						{agent.job ? agent.job.name : "sees nothing"}
+						{` · ${count(agent.runs, "run")}`}
 					</>
 				}
 				actions={
@@ -140,7 +126,6 @@ function Loaded({ agent }: { agent: Agent }) {
 										disabled={!agent.job}
 										onClick={() => setRunning(true)}
 									>
-										<Play />
 										Run it
 									</Button>
 								</span>
@@ -154,36 +139,32 @@ function Loaded({ agent }: { agent: Agent }) {
 					</>
 				}
 			/>
-			<Tabs
+			<StripTabs
 				value={open}
 				onValueChange={(next) =>
 					setParams(next === "instructions" ? {} : { tab: next }, {
 						replace: true,
 					})
 				}
-			>
-				<TabsList className="w-full justify-start">
-					{TABS.map((t) => (
-						<TabsTrigger
-							key={t.key}
-							value={t.key}
-							count={
-								t.key === "access"
-									? (agent.job?.name ?? "sees nothing")
-									: t.key === "runs"
-										? agent.runs
-										: undefined
-							}
-						>
-							{t.label}
-						</TabsTrigger>
-					))}
-				</TabsList>
-			</Tabs>
-			{open === "instructions" && <InstructionsTab agent={agent} />}
-			{open === "access" && <AccessTab agent={agent} />}
-			{open === "llm" && <LlmTab agent={agent} />}
-			{open === "runs" && <RunsView agent={agent.id} />}
+				tabs={TABS.map((t) => ({
+					key: t.key,
+					label: t.label,
+					count:
+						t.key === "access"
+							? (agent.job?.name ?? "sees nothing")
+							: t.key === "runs"
+								? agent.runs
+								: undefined,
+				}))}
+			/>
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					{open === "instructions" && <InstructionsTab agent={agent} />}
+					{open === "access" && <AccessTab agent={agent} />}
+					{open === "llm" && <LlmTab agent={agent} />}
+					{open === "runs" && <RunsView agent={agent.id} />}
+				</div>
+			</div>
 
 			{running && (
 				<RunItDialog agent={agent} onClose={() => setRunning(false)} />
@@ -214,11 +195,12 @@ function InstructionsTab({ agent }: { agent: Agent }) {
 					</AlertDescription>
 				</Alert>
 			)}
+			<Eyebrow>Instructions · saved {ago(agent.updated_at)}</Eyebrow>
 			<MarkdownEditorBlock
 				aria-label="Instructions"
 				value={draft}
 				onChange={setDraft}
-				version={`Instructions · saved ${ago(agent.updated_at)}`}
+				className="min-h-80 bg-background [&_.cm-editor]:min-h-80 [&_.cm-scroller]:min-h-80"
 			/>
 			<p className="text-muted-foreground text-sm">
 				Sent after Invana's rules, before the task. Nothing here lifts a policy:

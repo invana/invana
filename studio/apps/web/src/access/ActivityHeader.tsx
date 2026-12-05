@@ -15,10 +15,9 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@invana/forms";
-import { Tabs, TabsList, TabsTrigger } from "@invana/ui";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { PageTitle } from "@/app/PageTitle";
+import { PageHeader, StripTabs } from "@/app/pageParts";
 import { useSummary, WINDOWS, type Window } from "./activityQueries";
 import { accessPaths } from "./paths";
 
@@ -91,12 +90,12 @@ export function ActivityHeader({
 
 	return (
 		<>
-			<PageTitle
+			<PageHeader
+				icon={null}
 				title="Activity"
 				lead={lead}
 				actions={
 					<>
-						{actions}
 						<Select value={when} onValueChange={setWhen}>
 							<SelectTrigger aria-label="When" className="w-32">
 								<SelectValue />
@@ -109,23 +108,24 @@ export function ActivityHeader({
 								))}
 							</SelectContent>
 						</Select>
+						{actions}
 					</>
 				}
 			/>
-			<Tabs value={tab} onValueChange={open}>
-				<TabsList className="w-full justify-start">
-					<TabsTrigger value="dashboard">Dashboard</TabsTrigger>
-					<TabsTrigger
-						value="events"
-						count={
+			<StripTabs
+				value={tab}
+				onValueChange={open}
+				tabs={[
+					{ key: "dashboard", label: "Dashboard" },
+					{
+						key: "events",
+						label: "Events",
+						count:
 							summary.data &&
-							`${summary.data.totals.steps.toLocaleString()} ${windowWords(when)}`
-						}
-					>
-						Events
-					</TabsTrigger>
-				</TabsList>
-			</Tabs>
+							`${summary.data.totals.steps.toLocaleString()} ${windowWords(when)}`,
+					},
+				]}
+			/>
 		</>
 	);
 }

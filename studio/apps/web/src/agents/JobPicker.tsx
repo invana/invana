@@ -8,18 +8,11 @@
  *     <JobPicker agent={agent} />
  */
 
-import {
-	Badge,
-	Button,
-	PanelBox,
-	Table,
-	TableBody,
-	TableCell,
-	TableRow,
-} from "@invana/ui";
+import { Button } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { Plus, Shield } from "lucide-react";
+import { Eye } from "lucide-react";
 import { Link } from "react-router";
+import { ChoiceList } from "@/access/parts";
 import { accessPaths } from "@/access/paths";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
@@ -68,94 +61,73 @@ export function JobPicker({
 		attach.error &&
 		(attach.error as { code?: string }).code !== "auth.reauth_required";
 
+	const job = agent.job;
 	return (
-		<PanelBox
-			title={title}
-			aside={
-				<Button asChild size="sm" variant="outline">
-					<Link to={accessPaths.newPolicy(agent.id)}>
-						<Plus />
-						New policy from these instructions
-					</Link>
-				</Button>
-			}
-			flush
-		>
+		<section className="flex flex-col gap-1.5 rounded-control border bg-popover p-2.5 shadow-lg">
+			<span className="flex items-center gap-2 px-1 py-1 text-muted-foreground text-sm">
+				<Eye className="size-3 shrink-0" aria-hidden />
+				{title}
+			</span>
 			{fits.isPending ? (
 				<Loading />
 			) : fits.isError ? (
 				<ErrorAlert error={fits.error} />
-			) : fits.data.length === 0 ? (
-				<p className="p-3 text-muted-foreground text-sm">
-					You have no policies yet. Make one in Access, then pick it here.
-				</p>
 			) : (
-				<Table>
-					<TableBody>
-						{fits.data.map((fit) => {
-							const v = verdict(fit);
-							const current = agent.job?.policy_id === fit.policy_id;
-							return (
-								<TableRow key={fit.policy_id}>
-									<TableCell className="w-1/4">
-										<span className="flex items-center gap-1.5 font-semibold">
-											<Shield
-												className="size-3 text-muted-foreground"
-												aria-hidden
-											/>
-											{fit.policy}
-										</span>
-										<div className="text-muted-foreground text-sm">
-											{covers(fit) || "nothing"}
-										</div>
-									</TableCell>
-									<TableCell>
-										<span
-											className={
-												v.tone === "success" ? "text-success" : "text-warning"
-											}
-										>
-											{v.text}
-										</span>
-										{fit.refused.length > 0 && (
-											<div className="text-destructive text-sm">
-												refused: {fit.refused.join(", ")}
-											</div>
-										)}
-									</TableCell>
-									<TableCell className="w-28 text-right">
-										{current ? (
-											<Badge variant="soft" size="sm" tone="primary">
-												its job
-											</Badge>
-										) : (
-											<Button
-												size="sm"
-												variant="outline"
-												disabled={attach.isPending}
-												onClick={() =>
-													// The mutation holds and shows its own error.
-													fresh
-														.run(() => attach.mutateAsync(fit.policy_id))
-														.catch(() => undefined)
-												}
-											>
-												Pick
-											</Button>
-										)}
-									</TableCell>
-								</TableRow>
-							);
-						})}
-					</TableBody>
-				</Table>
+				<ChoiceList
+					empty="You have no policies yet. Make one in Access, then pick it here."
+					choices={fits.data.map((fit) => ({
+						id: fit.policy_id,
+						label: fit.policy,
+						hint: covers(fit) || "nothing",
+						checked: job?.policy_id === fit.policy_id,
+						aside: <Verdict fit={fit} />,
+					}))}
+					onToggle={(id, on) => {
+						if (!on || attach.isPending || job?.policy_id === id) return;
+						// The mutation holds and shows its own error.
+						fresh.run(() => attach.mutateAsync(id)).catch(() => undefined);
+					}}
+				/>
 			)}
 			{failed && (
-				<p role="alert" className="p-3 text-destructive text-sm">
+				<p role="alert" className="px-1 text-destructive text-sm">
 					{problemMessage(attach.error)}
 				</p>
 			)}
+			<div className="flex flex-wrap items-center gap-2 border-t px-1 pt-2.5">
+				{job && (
+					<Button asChild size="sm" variant="outline">
+						<Link to={accessPaths.policy(job.policy_id)}>
+							Open {job.name} in Access
+						</Link>
+					</Button>
+				)}
+				<Button asChild size="sm" variant={job ? "ghost" : "default"}>
+					<Link to={accessPaths.newPolicy(agent.id)}>
+						New policy from these instructions
+					</Link>
+				</Button>
+			</div>
 			{fresh.dialog}
-		</PanelBox>
+		</section>
+	);
+}
+
+/** The engine's verdict on a policy, short: `fits`, `can't read Hearing.date`, `reads Person.name: more than it needs`. */
+function Verdict({ fit }: { fit: Fit }) {
+	const v = verdict(fit);
+	const words =
+		fit.verdict === "fits"
+			? "fits"
+			: fit.short.length
+				? `can't read ${fit.short[0]}${fit.short.length > 1 ? " and more" : ""}`
+				: "more than it needs";
+	return (
+		<span
+			title={v.text}
+			className={`max-w-40 text-right text-sm ${v.tone === "success" ? "text-success" : "text-warning"}`}
+		>
+			{words}
+		</span>
 	);
 }

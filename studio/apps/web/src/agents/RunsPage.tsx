@@ -20,7 +20,9 @@ import {
 } from "@invana/ui";
 import { Bot } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
-import { count, PageTitle } from "@/app/PageTitle";
+import { accessPaths } from "@/access/paths";
+import { count } from "@/app/PageTitle";
+import { PageHeader } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { agentPaths } from "./paths";
 import {
@@ -86,12 +88,22 @@ export function started(iso: string): string {
 
 export function RunsPage() {
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
-			<PageTitle
+		<div className="flex h-full flex-col bg-card">
+			<PageHeader
+				icon={null}
 				title="Runs"
 				lead="every agent's runs; a conversation with the assistant is the assistant's runs, one per question"
+				actions={
+					<Button asChild size="sm" variant="ghost">
+						<Link to={accessPaths.activity()}>Activity in Access</Link>
+					</Button>
+				}
 			/>
-			<RunsView />
+			<div className="min-h-0 flex-1 overflow-auto">
+				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					<RunsView />
+				</div>
+			</div>
 		</div>
 	);
 }

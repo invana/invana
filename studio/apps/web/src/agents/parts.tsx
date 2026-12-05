@@ -9,13 +9,12 @@
  * | `gets` | what an LLM's cap lets an agent get, in words |
  * | `ownLlm` | the LLM an agent runs on, among its choices: its own, else the person's default |
  * | `STEP_KINDS` · `kindLabel` | a step's kind, in words: `LLM call`, `file read` |
+ * | `StepKind` | a step's kind drawn: icon and name in its colour, red when refused |
  * | `LIMITED_BY` | the side that limited a field, path or tool, in words |
  */
 
 import { RadioGroup, RadioGroupItem } from "@invana/forms";
 import {
-	Badge,
-	ResourceChip,
 	Table,
 	TableBody,
 	TableCell,
@@ -23,7 +22,18 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { EyeOff, Shield } from "lucide-react";
+import {
+	Ban,
+	Database,
+	FilePen,
+	FileText,
+	type LucideIcon,
+	Sparkles,
+	Undo2,
+	Wrench,
+} from "lucide-react";
+import { Named, PlaceTag, SeesNothingTag } from "@/access/parts";
+import { PolicyName } from "@/app/pageParts";
 import type { Agent, LlmChoice, RunStep } from "./queries";
 
 /** Every kind of step, in the order a filter lists them. */
@@ -38,6 +48,36 @@ export const STEP_KINDS: { value: RunStep["kind"]; label: string }[] = [
 
 export const kindLabel = (kind: RunStep["kind"]) =>
 	STEP_KINDS.find((k) => k.value === kind)?.label ?? kind;
+
+const KIND_LOOK: Record<RunStep["kind"], { icon: LucideIcon; color: string }> =
+	{
+		llm: { icon: Sparkles, color: "text-data-aqua" },
+		query: { icon: Database, color: "text-success" },
+		tool: { icon: Wrench, color: "text-info" },
+		file_read: { icon: FileText, color: "text-foreground" },
+		file_write: { icon: FilePen, color: "text-warning" },
+		file_undo: { icon: Undo2, color: "text-muted-foreground" },
+	};
+
+/** A step's kind as the boards draw it: its icon and name in the kind's colour; a refused step in red, as "refused". */
+export function StepKind({
+	kind,
+	refused,
+}: {
+	kind: RunStep["kind"];
+	refused?: boolean;
+}) {
+	const look = KIND_LOOK[kind] ?? KIND_LOOK.file_undo;
+	const Icon = refused ? Ban : look.icon;
+	return (
+		<span
+			className={`inline-flex items-center gap-1.5 whitespace-nowrap ${refused ? "text-destructive" : look.color}`}
+		>
+			<Icon className="size-3 shrink-0" aria-hidden />
+			{refused ? "refused" : kindLabel(kind)}
+		</span>
+	);
+}
 
 /** Which side limited what an agent gets: its job, the destination's cap, what people see, or Settings. */
 export const LIMITED_BY: Record<string, string> = {
@@ -55,21 +95,8 @@ export function JobChip({
 	job: Agent["job"];
 	onOpen?: () => void;
 }) {
-	if (!job)
-		return (
-			<Badge variant="soft" size="sm" tone="warning">
-				<EyeOff aria-hidden />
-				Sees nothing
-			</Badge>
-		);
-	return (
-		<ResourceChip
-			icon={<Shield className="size-3" aria-hidden />}
-			name={job.name}
-			kind="policy"
-			onOpen={onOpen}
-		/>
-	);
+	if (!job) return <SeesNothingTag />;
+	return <PolicyName name={job.name} onOpen={onOpen} />;
 }
 
 /** `ollama-home · llama3.1:70b`; an agent with none runs on the person's assistant default. */
@@ -149,8 +176,7 @@ export function LlmTable({
 						<TableRow>
 							<TableHead className="w-8" />
 							<TableHead>LLM</TableHead>
-							<TableHead>Where</TableHead>
-							<TableHead>Its cap: the most that may be sent there</TableHead>
+							<TableHead>Its cap</TableHead>
 							{showGets && (
 								<TableHead>What this agent would get there</TableHead>
 							)}
@@ -169,40 +195,30 @@ export function LlmTable({
 										<RadioGroupItem id={id} value={key} />
 									</TableCell>
 									<TableCell>
-										<label htmlFor={id} className="font-mono">
-											{llmLabel(c.connection, c.llm)}
+										<label htmlFor={id}>
+											<Named
+												icon={<Sparkles aria-hidden />}
+												name={llmLabel(c.connection, c.llm)}
+												kind={c.default ? "LLM · your default" : "LLM"}
+												tag={<PlaceTag isPrivate={c.private} />}
+											/>
 										</label>
-										{c.default && (
-											<span className="ml-2 text-muted-foreground text-xs">
-												your default
-											</span>
-										)}
 									</TableCell>
 									<TableCell>
-										<Badge
-											variant="soft"
-											size="sm"
-											tone={c.private ? "success" : "info"}
-										>
-											{c.private ? "Private" : "Cloud"}
-										</Badge>
-									</TableCell>
-									<TableCell>
-										{c.cap ?? (
-											<span className="text-warning">
-												Sees nothing · no cap yet: nothing may be sent
+										{c.cap ? (
+											<PolicyName name={c.cap} />
+										) : (
+											<span className="inline-flex items-center gap-2">
+												<SeesNothingTag />
+												<span className="text-muted-foreground text-sm">
+													no cap yet: nothing may be sent
+												</span>
 											</span>
 										)}
 									</TableCell>
 									{showGets && (
 										<TableCell
-											className={
-												c.gets === "all"
-													? undefined
-													: c.gets === "some"
-														? "text-warning"
-														: "text-destructive"
-											}
+											className={`text-sm ${c.gets === "all" ? "text-success" : "text-destructive"}`}
 										>
 											{job ? gets(c, job.name) : "nothing: it has no job"}
 										</TableCell>

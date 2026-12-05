@@ -17,12 +17,11 @@ import {
 	SelectValue,
 } from "@invana/forms";
 import {
-	AccessLevelBadge,
+	type AccessLevel,
 	Alert,
 	AlertDescription,
-	Badge,
-	PanelBox,
-	ResourceChip,
+	accessRung,
+	Button,
 	Table,
 	TableBody,
 	TableCell,
@@ -30,14 +29,16 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Ban, EyeOff, Server } from "lucide-react";
+import { Check, EyeOff, Server, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { Named, PlaceTag, SeesNothingTag } from "@/access/parts";
 import { accessPaths } from "@/access/paths";
+import { Note, PolicyName, TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import { JobPicker } from "./JobPicker";
-import { gets, JobChip, LIMITED_BY, ownLlm } from "./parts";
+import { gets, ownLlm } from "./parts";
 import {
 	type Agent,
 	useCheck,
@@ -76,176 +77,192 @@ function WithJob({ agent }: { agent: Agent }) {
 	const refused =
 		fits.data?.find((f) => f.policy_id === agent.job?.policy_id)?.refused ?? [];
 
+	const tools = check.data?.tools ?? [];
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center gap-3">
-				<span className="text-muted-foreground text-sm">Its job</span>
-				<JobChip
-					job={agent.job}
-					onOpen={() =>
-						agent.job && navigate(accessPaths.policy(agent.job.policy_id))
-					}
-				/>
-				{agent.job?.drafted_for_it && (
-					<span className="text-muted-foreground text-sm">
-						made from its instructions
+			{agent.job?.drafted_for_it && (
+				<div className="flex items-center gap-2.5 border border-success bg-success/8 px-3.5 py-2.5">
+					<Check className="size-3.5 shrink-0 text-success" aria-hidden />
+					<span>
+						<b>{agent.job.name}</b> is its job, made from its instructions.
 					</span>
-				)}
-				<span className="flex-1" />
-				<Select value={graph} onValueChange={setPicked}>
-					<SelectTrigger aria-label="Graph" className="w-56">
-						<SelectValue placeholder="Graph" />
-					</SelectTrigger>
-					<SelectContent>
-						{graphs.data?.map((g) => (
-							<SelectItem key={g.name} value={g.name}>
-								Graph: {g.name}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			</div>
-
-			{refused.length > 0 && (
-				<Alert tone="destructive">
-					<Ban aria-hidden />
-					<AlertDescription>
-						Its instructions ask for {refused.join(", ")}, which its job has
-						off: that step will be refused. Switch it on in the policy, or run
-						it and see.
-					</AlertDescription>
-				</Alert>
+					<span className="flex-1" />
+					<Button asChild size="sm" variant="outline">
+						<Link to={accessPaths.check(agent.id, own?.connection_id)}>
+							Check access
+						</Link>
+					</Button>
+				</div>
 			)}
-
-			<PanelBox title="What it may see and call" flush>
-				{!own ? (
-					<p className="p-3 text-muted-foreground text-sm">
-						Its LLM is not set up, so there is nothing to check against.
-					</p>
-				) : check.isPending ? (
-					<Loading />
-				) : check.isError ? (
-					<ErrorAlert error={check.error} />
-				) : (
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Field, file or tool</TableHead>
-								<TableHead>It gets</TableHead>
-								<TableHead>Limited by</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{check.data.fields.map((f) => (
-								<TableRow key={`f-${f.target}`}>
-									<TableCell className="font-mono">{f.target}</TableCell>
-									<TableCell>
-										<AccessLevelBadge level={f.gets} size="sm" />
-									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{f.limited_by ? LIMITED_BY[f.limited_by] : "—"}
-									</TableCell>
-								</TableRow>
-							))}
-							{check.data.paths.map((p) => (
-								<TableRow key={`p-${p.connection_id}-${p.path}`}>
-									<TableCell className="font-mono">{p.path}</TableCell>
-									<TableCell>
-										<AccessLevelBadge level={p.gets} size="sm" />
-									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{p.limited_by ? LIMITED_BY[p.limited_by] : "—"}
-									</TableCell>
-								</TableRow>
-							))}
-							{check.data.tools.map((t) => (
-								<TableRow key={`t-${t.connection_id}-${t.tool}`}>
-									<TableCell className="font-mono">{t.tool}</TableCell>
-									<TableCell>
-										<Badge
-											variant="soft"
-											size="sm"
-											tone={t.gets ? "success" : "muted"}
-										>
-											{t.gets ? "on" : "off"}
-										</Badge>
-									</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{t.limited_by ? LIMITED_BY[t.limited_by] : "—"}
-									</TableCell>
-								</TableRow>
-							))}
-							{check.data.fields.length +
-								check.data.paths.length +
-								check.data.tools.length ===
-								0 && (
-								<TableRow>
-									<TableCell colSpan={3} className="text-muted-foreground">
-										Nothing in {graph || "this install"}.
-									</TableCell>
-								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				)}
-			</PanelBox>
-
-			<PanelBox
-				title="Where it sends"
-				aside={
-					<span className="text-muted-foreground text-sm">
-						a destination's cap can only lower this
-					</span>
-				}
-				flush
-			>
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Sends to</TableHead>
-							<TableHead>Cap</TableHead>
-							<TableHead>Lets through</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{destinations.isError && (
-							<TableRow>
-								<TableCell colSpan={3}>
-									<ErrorAlert
-										error={destinations.error}
-										onRetry={() => destinations.refetch()}
-									/>
-								</TableCell>
-							</TableRow>
+			<div className="grid grid-cols-[minmax(0,1fr)_420px] items-start gap-5">
+				<div className="flex min-w-0 flex-col gap-4">
+					<TableSection
+						title="Its job"
+						aside={
+							<span className="inline-flex items-center gap-3">
+								<button
+									type="button"
+									className="hover:underline"
+									onClick={() =>
+										agent.job &&
+										navigate(accessPaths.policy(agent.job.policy_id))
+									}
+								>
+									{agent.job?.name}
+								</button>
+								<Select value={graph} onValueChange={setPicked}>
+									<SelectTrigger aria-label="Graph" className="h-7 w-auto">
+										<SelectValue placeholder="Graph" />
+									</SelectTrigger>
+									<SelectContent>
+										{graphs.data?.map((g) => (
+											<SelectItem key={g.name} value={g.name}>
+												Graph: {g.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</span>
+						}
+					>
+						{!own ? (
+							<p className="p-3 text-muted-foreground text-sm">
+								Its LLM is not set up, so there is nothing to check against.
+							</p>
+						) : check.isPending ? (
+							<Loading />
+						) : check.isError ? (
+							<ErrorAlert error={check.error} />
+						) : (
+							<Table>
+								<TableBody>
+									<TableRow>
+										<TableCell className="w-40 align-top text-muted-foreground">
+											What it may see and call
+										</TableCell>
+										<TableCell className="w-20 align-top font-semibold">
+											Models
+										</TableCell>
+										<TableCell>
+											{byLevel(
+												check.data.fields.map((f) => [f.target, f.gets]),
+											) || "none"}
+										</TableCell>
+									</TableRow>
+									<TableRow>
+										<TableCell />
+										<TableCell className="font-semibold">Files</TableCell>
+										<TableCell>
+											{byLevel(check.data.paths.map((p) => [p.path, p.gets])) ||
+												"none"}
+										</TableCell>
+									</TableRow>
+									<TableRow>
+										<TableCell />
+										<TableCell className="font-semibold">Tools</TableCell>
+										<TableCell>
+											{tools.length === 0
+												? "none"
+												: tools.map((t, i) => (
+														<span key={`${t.connection_id}-${t.tool}`}>
+															{i > 0 && " · "}
+															<span
+																className={t.gets ? undefined : "text-warning"}
+															>
+																{t.tool} {t.gets ? "on" : "off"}
+															</span>
+														</span>
+													))}
+										</TableCell>
+									</TableRow>
+								</TableBody>
+							</Table>
 						)}
-						{destinations.data?.map((d, i) => (
-							<TableRow key={d.destination_id}>
-								<TableCell>
-									<ResourceChip
-										icon={<Server className="size-3" aria-hidden />}
-										name={d.name}
-										kind={
-											d.kind === "mcp"
-												? "MCP server"
-												: i === 0
-													? "LLM provider"
-													: "fallback"
-										}
-										tag={{
-											label: d.private ? "Private" : "Cloud",
-											tone: d.private ? "success" : "info",
-										}}
-									/>
-								</TableCell>
-								<TableCell>{d.cap?.name ?? "Sees nothing"}</TableCell>
-								<TableCell>{gets(d, agent.job?.name)}</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</PanelBox>
+					</TableSection>
 
-			<JobPicker agent={agent} title="Change policy" />
+					<TableSection
+						title="Where it sends"
+						aside="a destination's cap can only lower this"
+					>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Sends to</TableHead>
+									<TableHead>Cap</TableHead>
+									<TableHead>Lets through</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{destinations.isError && (
+									<TableRow>
+										<TableCell colSpan={3}>
+											<ErrorAlert
+												error={destinations.error}
+												onRetry={() => destinations.refetch()}
+											/>
+										</TableCell>
+									</TableRow>
+								)}
+								{destinations.data?.map((d, i) => (
+									<TableRow key={d.destination_id}>
+										<TableCell>
+											<Named
+												icon={<Server aria-hidden />}
+												name={d.name}
+												kind={
+													d.kind === "mcp"
+														? "MCP server"
+														: i === 0
+															? "LLM provider"
+															: "fallback"
+												}
+												tag={<PlaceTag isPrivate={d.private} />}
+											/>
+										</TableCell>
+										<TableCell>
+											{d.cap ? (
+												<PolicyName name={d.cap.name} />
+											) : (
+												<SeesNothingTag />
+											)}
+										</TableCell>
+										<TableCell className="text-muted-foreground text-sm">
+											{gets(d, agent.job?.name)}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</TableSection>
+
+					{refused.length > 0 && (
+						<Note icon={<TriangleAlert className="text-warning" />}>
+							Its instructions ask for {refused.join(", ")}, which its job has
+							off: that step will be refused. Switch it on in the policy, or run
+							it and see.
+						</Note>
+					)}
+				</div>
+				<JobPicker agent={agent} title="Change policy" />
+			</div>
 		</div>
 	);
+}
+
+/** Targets grouped by the level they get, as one line: `a, b Readable · c Hidden · the rest Metadata only`. */
+function byLevel(rows: [string, AccessLevel][]): string {
+	const groups = new Map<AccessLevel, string[]>();
+	for (const [target, level] of rows)
+		groups.set(level, [...(groups.get(level) ?? []), target]);
+	const most = [...groups.entries()].sort(
+		(a, b) => b[1].length - a[1].length,
+	)[0];
+	const listed = [...groups.entries()]
+		.filter(([level]) => groups.size === 1 || level !== most?.[0])
+		.map(
+			([level, targets]) => `${targets.join(", ")} ${accessRung(level).label}`,
+		);
+	if (groups.size > 1 && most)
+		listed.push(`the rest ${accessRung(most[0]).label}`);
+	return listed.join(" · ");
 }

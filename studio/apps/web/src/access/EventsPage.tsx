@@ -7,7 +7,6 @@
  */
 
 import {
-	Badge,
 	Button,
 	EmptyState,
 	FilterChip,
@@ -21,9 +20,9 @@ import {
 } from "@invana/ui";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { kindLabel, STEP_KINDS } from "@/agents/parts";
+import { STEP_KINDS, StepKind } from "@/agents/parts";
 import { useAgents } from "@/agents/queries";
-import { Pager, started } from "@/agents/RunsPage";
+import { Pager } from "@/agents/RunsPage";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { ActivityEventSheet } from "./ActivityEventSheet";
@@ -49,11 +48,25 @@ const DURATIONS = [
 	{ value: "30000", label: "over 30 s" },
 ];
 const TONE = {
-	sent: "success",
-	refused: "destructive",
-	failed: "destructive",
-	open: "muted",
+	sent: "text-success",
+	refused: "text-destructive",
+	failed: "text-destructive",
+	open: "text-muted-foreground",
 } as const;
+
+/** An event's time as the boards write it: `09:02:18` today, else the date too. */
+function clock(iso: string): string {
+	const at = new Date(iso);
+	const time = at.toLocaleTimeString([], {
+		hourCycle: "h23",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+	});
+	return new Date().toDateString() === at.toDateString()
+		? time
+		: `${at.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+}
 
 type Key = Exclude<keyof EventFilters, "when" | "page"> | "page" | "event";
 
@@ -112,7 +125,7 @@ export function EventsPage() {
 	const one = (value: string) => (value ? [value] : []);
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
+		<div className="flex h-full flex-col bg-card">
 			<ActivityHeader
 				tab="events"
 				lead="every step of every run: LLM calls, tool calls, queries, file reads and writes, refusals"
@@ -128,141 +141,153 @@ export function EventsPage() {
 					</Button>
 				}
 			/>
-			{error != null && (
-				<ErrorAlert error={error} title="The events didn't export" />
-			)}
-			<div className="flex flex-wrap items-center gap-2">
-				<MultiFilterChip
-					label="Agent"
-					multiple={false}
-					options={(agents.data ?? []).map((a) => ({
-						value: a.id,
-						label: a.name,
-					}))}
-					value={one(filters.agent)}
-					onChange={(v) => set("agent", v[0] ?? "")}
-				/>
-				<MultiFilterChip
-					label="Kind"
-					multiple={false}
-					options={STEP_KINDS}
-					value={one(filters.kind)}
-					onChange={(v) => set("kind", v[0] ?? "")}
-				/>
-				<MultiFilterChip
-					label="State"
-					multiple={false}
-					options={STATES}
-					value={one(filters.state)}
-					onChange={(v) => set("state", v[0] ?? "")}
-				/>
-				{filters.field && (
-					<FilterChip
-						label="Field"
-						value={filters.field}
-						active
-						readOnly
-						onRemove={() => set("field", "")}
+			<div className="flex min-h-0 flex-1">
+				<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+					<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+						{error != null && (
+							<ErrorAlert error={error} title="The events didn't export" />
+						)}
+						<div className="flex flex-wrap items-center gap-2">
+							<MultiFilterChip
+								label="Agent"
+								multiple={false}
+								options={(agents.data ?? []).map((a) => ({
+									value: a.id,
+									label: a.name,
+								}))}
+								value={one(filters.agent)}
+								onChange={(v) => set("agent", v[0] ?? "")}
+							/>
+							<MultiFilterChip
+								label="Kind"
+								multiple={false}
+								options={STEP_KINDS}
+								value={one(filters.kind)}
+								onChange={(v) => set("kind", v[0] ?? "")}
+							/>
+							<MultiFilterChip
+								label="State"
+								multiple={false}
+								options={STATES}
+								value={one(filters.state)}
+								onChange={(v) => set("state", v[0] ?? "")}
+							/>
+							{filters.field && (
+								<FilterChip
+									label="Field"
+									value={filters.field}
+									active
+									readOnly
+									onRemove={() => set("field", "")}
+								/>
+							)}
+							<MultiFilterChip
+								label="Sent to"
+								multiple={false}
+								options={(destinations.data ?? []).map((d) => ({
+									value: d.id,
+									label: d.name,
+								}))}
+								value={one(filters.destination)}
+								onChange={(v) => set("destination", v[0] ?? "")}
+							/>
+							<MultiFilterChip
+								label="Took"
+								multiple={false}
+								options={DURATIONS}
+								value={one(filters.min_ms)}
+								onChange={(v) => set("min_ms", v[0] ?? "")}
+							/>
+							<span className="flex-1" />
+							{events.data && (
+								<span className="text-muted-foreground text-sm">
+									{count(events.data.total, "event")} in{" "}
+									{count(events.data.runs, "run")}
+								</span>
+							)}
+						</div>
+						{events.isPending ? (
+							<Loading />
+						) : events.isError ? (
+							<ErrorAlert
+								error={events.error}
+								onRetry={() => events.refetch()}
+							/>
+						) : events.data.events.length === 0 ? (
+							<EmptyState
+								title="No events"
+								description="Every step an agent takes shows here: what it sent, where, and whether it was allowed."
+							/>
+						) : (
+							<>
+								<div className="border">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Time</TableHead>
+												<TableHead>Kind</TableHead>
+												<TableHead>To</TableHead>
+												<TableHead>Carried</TableHead>
+												<TableHead />
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{events.data.events.map((e) => (
+												<TableRow
+													key={e.id}
+													data-state={open === e.id ? "selected" : undefined}
+													className="cursor-pointer"
+													onClick={() => set("event", e.id)}
+												>
+													<TableCell className="whitespace-nowrap tabular-nums">
+														<button
+															type="button"
+															className="text-muted-foreground text-sm hover:underline"
+															onClick={() => set("event", e.id)}
+														>
+															{clock(e.created_at)}
+														</button>
+													</TableCell>
+													<TableCell>
+														<StepKind
+															kind={e.kind}
+															refused={e.state === "refused"}
+														/>
+													</TableCell>
+													<TableCell className="whitespace-nowrap font-mono">
+														{e.destination ?? "—"}
+													</TableCell>
+													<TableCell className="w-full max-w-0 truncate">
+														{carried(e)}
+													</TableCell>
+													<TableCell
+														className={`whitespace-nowrap ${TONE[e.state]}`}
+													>
+														{STATES.find((s) => s.value === e.state)?.label}
+													</TableCell>
+												</TableRow>
+											))}
+										</TableBody>
+									</Table>
+								</div>
+								<Pager
+									page={filters.page}
+									total={events.data.total}
+									size={EVENTS_PAGE}
+									onPage={(p) => set("page", p ? String(p) : "")}
+								/>
+							</>
+						)}
+					</div>
+				</div>
+				{open && (
+					<ActivityEventSheet
+						key={open}
+						id={open}
+						onClose={() => set("event", "")}
 					/>
-				)}
-				<MultiFilterChip
-					label="Sent to"
-					multiple={false}
-					options={(destinations.data ?? []).map((d) => ({
-						value: d.id,
-						label: d.name,
-					}))}
-					value={one(filters.destination)}
-					onChange={(v) => set("destination", v[0] ?? "")}
-				/>
-				<MultiFilterChip
-					label="Took"
-					multiple={false}
-					options={DURATIONS}
-					value={one(filters.min_ms)}
-					onChange={(v) => set("min_ms", v[0] ?? "")}
-				/>
-				<span className="flex-1" />
-				{events.data && (
-					<span className="text-muted-foreground text-sm">
-						{count(events.data.total, "event")} in{" "}
-						{count(events.data.runs, "run")}
-					</span>
 				)}
 			</div>
-			{events.isPending ? (
-				<Loading />
-			) : events.isError ? (
-				<ErrorAlert error={events.error} onRetry={() => events.refetch()} />
-			) : events.data.events.length === 0 ? (
-				<EmptyState
-					title="No events"
-					description="Every step an agent takes shows here: what it sent, where, and whether it was allowed."
-				/>
-			) : (
-				<>
-					<div className="border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Time</TableHead>
-									<TableHead>Kind</TableHead>
-									<TableHead>To</TableHead>
-									<TableHead>Carried</TableHead>
-									<TableHead />
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{events.data.events.map((e) => (
-									<TableRow
-										key={e.id}
-										data-state={open === e.id ? "selected" : undefined}
-										className="cursor-pointer"
-										onClick={() => set("event", e.id)}
-									>
-										<TableCell className="whitespace-nowrap tabular-nums">
-											<button
-												type="button"
-												className="hover:underline"
-												onClick={() => set("event", e.id)}
-											>
-												{started(e.created_at)}
-											</button>
-										</TableCell>
-										<TableCell className="whitespace-nowrap">
-											{kindLabel(e.kind)}
-										</TableCell>
-										<TableCell className="whitespace-nowrap font-mono">
-											{e.destination ?? "—"}
-										</TableCell>
-										<TableCell className="w-full max-w-0 truncate">
-											{carried(e)}
-										</TableCell>
-										<TableCell className="whitespace-nowrap text-right">
-											<Badge variant="soft" size="sm" tone={TONE[e.state]}>
-												{STATES.find((s) => s.value === e.state)?.label}
-											</Badge>
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					</div>
-					<Pager
-						page={filters.page}
-						total={events.data.total}
-						size={EVENTS_PAGE}
-						onPage={(p) => set("page", p ? String(p) : "")}
-					/>
-				</>
-			)}
-			{open && (
-				<ActivityEventSheet
-					key={open}
-					id={open}
-					onClose={() => set("event", "")}
-				/>
-			)}
 		</div>
 	);
 }

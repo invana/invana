@@ -42,10 +42,10 @@ import { agentPaths } from "@/agents/paths";
 import { ago } from "@/app/ago";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
+import { PageHeader } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
 import {
-	AccessHeader,
 	AgentChip,
 	ChoiceDialog,
 	DestinationChip,
@@ -81,7 +81,7 @@ export function PoliciesPage() {
 	};
 	return (
 		<div className="flex h-full flex-col bg-card">
-			<AccessHeader
+			<PageHeader
 				title="Policies"
 				lead={
 					overview.data

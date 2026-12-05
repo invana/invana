@@ -6,13 +6,12 @@
  * | `KIND` | a destination's or sees-nothing item's kind in words |
  * | `DestinationChip` | an LLM provider or MCP server: its name, kind, and Private or Cloud |
  * | `AgentChip` | an agent, by name |
- * | `PolicyChip` | a policy, by name; opens it when `onOpen` is given |
+ * | `PlaceTag` | where a destination is: Private or Cloud |
+ * | `SeesNothingTag` | the dashed warning tag of something nothing reaches |
+ * | `Named` | a thing named inline: icon, mono name, muted kind, a tag |
  * | `Suggested` | the **suggested** mark on a drafted row, with the words it came from |
  * | `ChoiceList` | a checkbox card per thing a policy may cover: a model, a file store, an MCP server |
  * | `StepPanel` | one bordered part of an Access page: its eyebrow (`1 · Which models`), a hint, its body |
- * | `AccessHeader` | a page's header strip: its icon, name, one muted line, its actions |
- * | `StripTabs` | a page's tabs, underlined, each with a muted count (`Models 1 model`) |
- * | `Note` | one bordered line of help or warning, with its icon |
  * | `RemovableChip` | a thing a policy covers, with × to drop it: `Sees case-files › CaseFiles ×` |
  * | `ChoiceDialog` | a `ChoiceList` in a modal, for a policy tab's **+ Add** |
  * | `modelLabel` | `Graph › Model` |
@@ -30,15 +29,11 @@ import {
 	DialogHeader,
 	DialogTitle,
 	Eyebrow,
-	ResourceChip,
-	Tabs,
-	TabsList,
-	TabsTrigger,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@invana/ui";
-import { Bot, Server, Shield, X } from "lucide-react";
+import { Bot, Cloud, EyeOff, Server, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 export const KIND: Record<string, string> = {
@@ -50,6 +45,57 @@ export const KIND: Record<string, string> = {
 export const modelLabel = (graph: string, model: string) =>
 	`${graph} › ${model}`;
 
+/** Where a destination is: Private in green with a server, Cloud in amber with a cloud. */
+export function PlaceTag({ isPrivate }: { isPrivate: boolean }) {
+	const Icon = isPrivate ? Server : Cloud;
+	return (
+		<span
+			className={cn(
+				"inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-control border px-1.5 text-xs",
+				isPrivate
+					? "border-success text-success"
+					: "border-warning text-warning",
+			)}
+		>
+			<Icon className="size-3 shrink-0" aria-hidden />
+			{isPrivate ? "Private" : "Cloud"}
+		</span>
+	);
+}
+
+/** Nothing reaches it: no values, no field names, no files, no tools. A dashed warning tag. */
+export function SeesNothingTag() {
+	return (
+		<span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-control border border-warning border-dashed px-2 text-sm text-warning">
+			<EyeOff className="size-3 shrink-0" aria-hidden />
+			Sees nothing
+		</span>
+	);
+}
+
+/** A thing named inline, as a sentence names it: its icon, the name in mono, its kind small and muted, a tag. */
+export function Named({
+	icon,
+	name,
+	kind,
+	tag,
+}: {
+	icon: ReactNode;
+	name: string;
+	kind?: string;
+	tag?: ReactNode;
+}) {
+	return (
+		<span className="inline-flex items-center gap-1.5 whitespace-nowrap [&>svg]:size-3 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
+			{icon}
+			<span className="font-mono">{name}</span>
+			{kind && <span className="text-muted-foreground text-xs">{kind}</span>}
+			{tag}
+		</span>
+	);
+}
+
+/** An LLM provider or MCP server: its name, kind, and Private or Cloud. */
 export function DestinationChip({
 	name,
 	kind,
@@ -61,47 +107,17 @@ export function DestinationChip({
 	isPrivate?: boolean | null;
 }) {
 	return (
-		<ResourceChip
-			icon={<Server className="size-3" aria-hidden />}
+		<Named
+			icon={<Server aria-hidden />}
 			name={name}
 			kind={kind ? KIND[kind] : undefined}
-			tag={
-				isPrivate == null
-					? undefined
-					: {
-							label: isPrivate ? "Private" : "Cloud",
-							tone: isPrivate ? "success" : "info",
-						}
-			}
+			tag={isPrivate == null ? undefined : <PlaceTag isPrivate={isPrivate} />}
 		/>
 	);
 }
 
 export function AgentChip({ name }: { name: string }) {
-	return (
-		<ResourceChip
-			icon={<Bot className="size-3" aria-hidden />}
-			name={name}
-			kind="agent"
-		/>
-	);
-}
-
-export function PolicyChip({
-	name,
-	onOpen,
-}: {
-	name: string;
-	onOpen?: () => void;
-}) {
-	return (
-		<ResourceChip
-			icon={<Shield className="size-3" aria-hidden />}
-			name={name}
-			kind="policy"
-			onOpen={onOpen}
-		/>
-	);
+	return <Named icon={<Bot aria-hidden />} name={name} kind="agent" />;
 }
 
 /** A drafted row's mark, with the words in the instructions it came from. */
@@ -126,6 +142,8 @@ export interface Choice {
 	hint?: ReactNode;
 	/** The words a drafted choice came from; `undefined` when it was not suggested. */
 	why?: string;
+	/** At the card's right, in place of the suggested mark: a short verdict, `more than it needs`. */
+	aside?: ReactNode;
 	checked: boolean;
 }
 
@@ -169,7 +187,7 @@ export function ChoiceList({
 									</span>
 								)}
 							</span>
-							<Suggested why={c.why} />
+							{c.aside ?? <Suggested why={c.why} />}
 						</label>
 					</li>
 				);
@@ -245,96 +263,6 @@ export function ChoiceDialog({
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
-	);
-}
-
-/** A time the engine stored: the time alone today, else the date and time. */
-export function when(iso: string) {
-	const at = new Date(iso);
-	return at.toDateString() === new Date().toDateString()
-		? at.toLocaleTimeString(undefined, { timeStyle: "short" })
-		: at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
-
-/** A page's header strip: its icon, name, one muted line, and its actions at the right. */
-export function AccessHeader({
-	/** Left out: the shield; `null`: none. */
-	icon,
-	title,
-	lead,
-	actions,
-}: {
-	icon?: ReactNode;
-	title: ReactNode;
-	lead?: ReactNode;
-	actions?: ReactNode;
-}) {
-	return (
-		<header className="flex min-h-[52px] shrink-0 flex-wrap items-center gap-2.5 border-b bg-card px-6 py-2.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
-			{icon === undefined ? <Shield aria-hidden /> : icon}
-			<h1 className="font-semibold text-[22px]">{title}</h1>
-			{lead && <span className="text-muted-foreground text-sm">{lead}</span>}
-			<span className="flex-1" />
-			{actions && <span className="flex items-center gap-2">{actions}</span>}
-		</header>
-	);
-}
-
-export interface StripTab {
-	key: string;
-	label: ReactNode;
-	/** Muted after the label: `1 model`, `3 tools`. */
-	count?: ReactNode;
-}
-
-/**
- * A page's tabs, underlined, as the boards draw them. The kit's `Tabs` has no underline variant yet, so the
- * strip is styled here; it moves to the kit as `variant="underline"` once kit releases resume.
- */
-export function StripTabs({
-	tabs,
-	value,
-	onValueChange,
-}: {
-	tabs: StripTab[];
-	value: string;
-	onValueChange: (key: string) => void;
-}) {
-	return (
-		<Tabs value={value} onValueChange={onValueChange}>
-			<TabsList className="h-control-lg w-full shrink-0 justify-start rounded-none border-b bg-card p-0 px-4">
-				{tabs.map((t) => (
-					<TabsTrigger
-						key={t.key}
-						value={t.key}
-						className="h-control-lg gap-2 rounded-none px-3.5 data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_-2px_0_var(--color-primary)] data-[state=active]:ring-0"
-					>
-						<span>{t.label}</span>
-						{t.count !== undefined && (
-							<span className="font-normal text-muted-foreground text-sm">
-								{t.count}
-							</span>
-						)}
-					</TabsTrigger>
-				))}
-			</TabsList>
-		</Tabs>
-	);
-}
-
-/** One bordered line of help or warning, with its icon. */
-export function Note({
-	icon,
-	children,
-}: {
-	icon: ReactNode;
-	children: ReactNode;
-}) {
-	return (
-		<div className="flex items-start gap-2 border px-3 py-2 text-muted-foreground text-sm [&>svg]:size-3.5 [&>svg]:shrink-0">
-			{icon}
-			<span>{children}</span>
-		</div>
 	);
 }
 

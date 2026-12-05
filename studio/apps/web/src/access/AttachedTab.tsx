@@ -14,7 +14,6 @@
  */
 
 import {
-	Badge,
 	Button,
 	Table,
 	TableBody,
@@ -29,6 +28,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useAgents } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { PolicyName, TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	AgentChip,
@@ -36,7 +36,7 @@ import {
 	ChoiceList,
 	DestinationChip,
 	KIND,
-	StepPanel,
+	SeesNothingTag,
 } from "./parts";
 import { accessPaths } from "./paths";
 import {
@@ -74,65 +74,67 @@ export function AttachedTab({ policy }: { policy: Policy }) {
 
 	return (
 		<div className="flex flex-col gap-4">
-			<StepPanel title="As a job" hint="agents that work under this policy">
-				<div className="overflow-x-auto border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Agent</TableHead>
-								<TableHead>Sends to</TableHead>
-								<TableHead className="w-32" />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{jobs.map((a) => {
-								const sends =
-									limits.data?.filter((l) => l.agent_id === a.agent_id) ?? [];
-								return (
-									<TableRow key={a.agent_id}>
-										<TableCell>
-											<AgentChip name={a.name} />
-										</TableCell>
-										<TableCell>
-											<span className="flex flex-wrap gap-1">
-												{sends.map((l) => (
-													<DestinationChip
-														key={l.destination_id}
-														name={l.destination}
-														kind={kindOf(l.destination_id)}
-														isPrivate={l.private}
-													/>
-												))}
-											</span>
-										</TableCell>
-										<TableCell className="text-right">
-											<Button asChild size="sm" variant="outline">
-												<Link
-													to={accessPaths.check(
-														a.agent_id ?? undefined,
-														sends[0]?.destination_id,
-													)}
-												>
-													Check access
-												</Link>
-											</Button>
-										</TableCell>
-									</TableRow>
-								);
-							})}
-							{jobs.length === 0 && (
-								<TableRow>
-									<TableCell colSpan={3} className="text-muted-foreground">
-										No agent works under {policy.name}.
+			<TableSection title="As a job" aside="agents that work under this policy">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Agent</TableHead>
+							<TableHead>Sends to</TableHead>
+							<TableHead className="w-32" />
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{jobs.map((a) => {
+							const sends =
+								limits.data?.filter((l) => l.agent_id === a.agent_id) ?? [];
+							return (
+								<TableRow key={a.agent_id}>
+									<TableCell>
+										<AgentChip name={a.name} />
+									</TableCell>
+									<TableCell>
+										<span className="flex flex-wrap gap-1">
+											{sends.map((l) => (
+												<DestinationChip
+													key={l.destination_id}
+													name={l.destination}
+													kind={kindOf(l.destination_id)}
+													isPrivate={l.private}
+												/>
+											))}
+										</span>
+									</TableCell>
+									<TableCell className="text-right">
+										<Button asChild size="sm" variant="ghost">
+											<Link
+												to={accessPaths.check(
+													a.agent_id ?? undefined,
+													sends[0]?.destination_id,
+												)}
+											>
+												Check access
+											</Link>
+										</Button>
 									</TableCell>
 								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				</div>
-			</StepPanel>
+							);
+						})}
+						{jobs.length === 0 && (
+							<TableRow>
+								<TableCell colSpan={3} className="text-muted-foreground">
+									No agent works under {policy.name}.
+								</TableCell>
+							</TableRow>
+						)}
+					</TableBody>
+				</Table>
+			</TableSection>
 
-			<StepPanel title="As a cap" hint="LLM providers and MCP servers it holds">
+			<TableSection
+				title="As a cap"
+				aside={`LLM providers and MCP servers it holds${caps.length === 0 ? ": none" : ""}`}
+				body="plain"
+			>
 				{caps.length === 0 ? (
 					<p className="text-muted-foreground text-sm">
 						{policy.name} caps nothing.
@@ -149,62 +151,58 @@ export function AttachedTab({ policy }: { policy: Policy }) {
 						))}
 					</span>
 				)}
-			</StepPanel>
+			</TableSection>
 
-			<StepPanel
+			<TableSection
 				title="What limits it"
-				hint="the caps of where its agents send"
+				aside="the caps of where its agents send"
 			>
-				<div className="overflow-x-auto border">
-					{limits.isPending ? (
-						<Loading />
-					) : limits.isError ? (
-						<ErrorAlert error={limits.error} />
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Agent</TableHead>
-									<TableHead>Destination</TableHead>
-									<TableHead>Its cap</TableHead>
-									<TableHead>Holds back</TableHead>
+				{limits.isPending ? (
+					<Loading />
+				) : limits.isError ? (
+					<ErrorAlert error={limits.error} />
+				) : (
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Agent</TableHead>
+								<TableHead>Destination</TableHead>
+								<TableHead>Its cap</TableHead>
+								<TableHead>Holds back</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{limits.data.map((l) => (
+								<TableRow key={`${l.agent_id}-${l.destination_id}`}>
+									<TableCell>
+										<AgentChip name={l.agent} />
+									</TableCell>
+									<TableCell>
+										<DestinationChip
+											name={l.destination}
+											kind={kindOf(l.destination_id)}
+											isPrivate={l.private}
+										/>
+									</TableCell>
+									<TableCell>
+										{l.cap ? <PolicyName name={l.cap} /> : <SeesNothingTag />}
+									</TableCell>
+									<TableCell className="font-mono text-sm">
+										{heldBack(l)}
+									</TableCell>
 								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{limits.data.map((l) => (
-									<TableRow key={`${l.agent_id}-${l.destination_id}`}>
-										<TableCell>{l.agent}</TableCell>
-										<TableCell>
-											<DestinationChip
-												name={l.destination}
-												kind={kindOf(l.destination_id)}
-												isPrivate={l.private}
-											/>
-										</TableCell>
-										<TableCell>
-											{l.cap ?? (
-												<Badge variant="soft" size="sm" tone="warning">
-													sees nothing
-												</Badge>
-											)}
-										</TableCell>
-										<TableCell className="font-mono text-sm">
-											{heldBack(l)}
-										</TableCell>
-									</TableRow>
-								))}
-								{limits.data.length === 0 && (
-									<TableRow>
-										<TableCell colSpan={4} className="text-muted-foreground">
-											No agent of this policy sends anywhere yet.
-										</TableCell>
-									</TableRow>
-								)}
-							</TableBody>
-						</Table>
-					)}
-				</div>
-			</StepPanel>
+							))}
+							{limits.data.length === 0 && (
+								<TableRow>
+									<TableCell colSpan={4} className="text-muted-foreground">
+										No agent of this policy sends anywhere yet.
+									</TableCell>
+								</TableRow>
+							)}
+						</TableBody>
+					</Table>
+				)}
+			</TableSection>
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Button size="sm" onClick={() => setAttaching(true)}>

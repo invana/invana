@@ -1,5 +1,5 @@
 /**
- * One event of Access › Activity › Events, in the right sheet: exactly what was sent, each field it carried
+ * One event of Access › Activity › Events, docked at the right of the events (the table stays readable beside it): exactly what was sent, each field it carried
  * with its level and how it went, the job and the cap it was sent under, why it was refused, and its run:
  * the question and when it was asked, with **Open the run**. What was sent needs a fresh sign-in, so the sheet asks for one as it opens.
  * An agent's write to a file store has **Undo**, which puts back what the path held, while the engine keeps it.
@@ -14,11 +14,6 @@ import {
 	PropertyList,
 	PropertyRow,
 	RefusalCard,
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetHeader,
-	SheetTitle,
 	Table,
 	TableBody,
 	TableCell,
@@ -118,16 +113,19 @@ export function ActivityEventSheet({
 		event?.kind === "file_undo";
 
 	return (
-		<Sheet open onOpenChange={(next) => !next && onClose()}>
-			<SheetContent className="flex flex-col gap-4 overflow-auto sm:max-w-xl">
-				<SheetHeader>
-					<SheetTitle>
+		<aside
+			aria-label="Event"
+			className="flex w-[460px] shrink-0 flex-col border-l bg-popover shadow-[-16px_0_40px_hsl(220_10%_2%/0.12)]"
+		>
+			<div className="flex items-start gap-2 border-b px-4 py-3.5">
+				<div className="flex min-w-0 flex-1 flex-col gap-1">
+					<b>
 						{event
 							? `${event.state === "refused" ? "Refused" : kindLabel(event.kind)} · ${new Date(event.created_at).toLocaleTimeString()}`
 							: "Event"}
-					</SheetTitle>
+					</b>
 					{event && (
-						<SheetDescription>
+						<span className="text-muted-foreground text-sm">
 							{[
 								event.agent ?? "no agent",
 								event.destination,
@@ -136,9 +134,19 @@ export function ActivityEventSheet({
 							]
 								.filter(Boolean)
 								.join(" · ")}
-						</SheetDescription>
+						</span>
 					)}
-				</SheetHeader>
+				</div>
+				<button
+					type="button"
+					aria-label="Close"
+					className="text-muted-foreground text-sm hover:text-foreground"
+					onClick={onClose}
+				>
+					✕
+				</button>
+			</div>
+			<div className="flex flex-col gap-3.5 overflow-auto px-4 py-3.5">
 				{error != null ? (
 					<ErrorAlert error={error} onRetry={reveal} />
 				) : asked ? (
@@ -256,7 +264,7 @@ export function ActivityEventSheet({
 					</>
 				)}
 				{fresh.dialog}
-			</SheetContent>
-		</Sheet>
+			</div>
+		</aside>
 	);
 }
