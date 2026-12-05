@@ -165,7 +165,12 @@ export const router = createBrowserRouter([
 									{
 										path: "policies/:policy",
 										handle: {
-											crumb: (p) => ["Policies", p.policy ?? ""],
+											// The third crumb is the open tab, which PolicyPage names (`?tab=` is not a param).
+											crumb: (p) => [
+												"Policies",
+												p.policy ?? "",
+												`${p.policy}:tab`,
+											],
 										} satisfies ShellHandle,
 										element: <PolicyPage />,
 									},

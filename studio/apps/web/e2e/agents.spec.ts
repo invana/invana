@@ -50,7 +50,10 @@ test("make an agent, attach its job, run it, read the run's trace and open a ste
 	try {
 		// Pick a policy for its job; a fresh sign-in may be asked for.
 		await page
-			.getByRole("button", { name: "Pick", exact: true })
+			.getByRole("region", { name: /Pick a policy/ })
+			.or(page.locator("section").filter({ hasText: /Pick a policy/ }))
+			.first()
+			.getByRole("checkbox")
 			.first()
 			.click();
 		const again = page.getByRole("dialog", {

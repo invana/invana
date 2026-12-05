@@ -105,6 +105,7 @@ function Loaded({ policy }: { policy: Policy }) {
 	const [params, setParams] = useSearchParams();
 	const open = (TABS.find((t) => t.key === params.get("tab"))?.key ??
 		"models") as PolicyTab;
+	useCrumbName(`${policy.id}:tab`, TABS.find((t) => t.key === open)?.label);
 	const saved = policyIn(policy);
 	const [draft, setDraft] = useState<PolicyIn>(saved);
 	const [deleting, setDeleting] = useState(false);

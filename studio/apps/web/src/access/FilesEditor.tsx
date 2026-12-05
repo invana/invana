@@ -217,7 +217,7 @@ function StoreSeen({
 					{store.name} holds no folder yet.
 				</span>
 			) : (
-				<ul className="flex flex-col">
+				<ul className="flex max-h-80 flex-col overflow-y-auto">
 					{view.data.folders.map((f) => (
 						<li
 							key={f.folder}
@@ -228,7 +228,7 @@ function StoreSeen({
 								aria-hidden
 							/>
 							<span className="min-w-0 flex-1 truncate font-mono text-sm">
-								{f.folder}
+								{f.folder ? `${f.folder}/` : "/ (the top)"}
 							</span>
 							<AccessLevelBadge level={f.access} />
 						</li>

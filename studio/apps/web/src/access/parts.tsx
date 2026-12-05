@@ -208,7 +208,7 @@ export function ChoiceList({
 							<span className="flex min-w-0 flex-col gap-0.5">
 								<span className="truncate font-semibold">{c.label}</span>
 								{c.hint && (
-									<span className="truncate text-muted-foreground text-sm">
+									<span className="text-muted-foreground text-sm">
 										{c.hint}
 									</span>
 								)}

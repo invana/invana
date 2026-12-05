@@ -337,11 +337,17 @@ function Checked({
 				{side ? LIMITED_BY[side] : "—"}
 			</span>
 		);
-	// `airport.city`, as the board names a field: the Graph only when the job covers more than one.
+	// `airport.city`, as the board names a field; its model when two models share the name, its Graph when the
+	// job covers more than one.
 	const graphs = new Set(c.fields.map((f) => f.graph));
+	const shortOf = (target: string) =>
+		target.split(".").slice(1).join(".") || target;
+	const shorts = c.fields.map((f) => `${f.graph} ${shortOf(f.target)}`);
 	const fieldName = (f: Check["fields"][number]) => {
-		const short = f.target.split(".").slice(1).join(".") || f.target;
-		return graph || graphs.size < 2 ? short : `${f.graph} › ${short}`;
+		const short = shortOf(f.target);
+		const twice = shorts.filter((x) => x === `${f.graph} ${short}`).length > 1;
+		const name = twice ? f.target : short;
+		return graph || graphs.size < 2 ? name : `${f.graph} › ${name}`;
 	};
 	const muted = (text: string, cols: number) => (
 		<TableRow>

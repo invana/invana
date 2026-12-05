@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { agentPaths } from "@/agents/paths";
-import { useSummary } from "./activityQueries";
+import { useRunsToday } from "@/agents/queries";
 import { KIND } from "./parts";
 import { accessPaths } from "./paths";
 import { usePolicies, useSeesNothing } from "./queries";
@@ -34,7 +34,7 @@ export function useAccessNavVertical(): NavVerticalProps {
 		navigate(graph ? `${path}?graph=${encodeURIComponent(graph)}` : path);
 	const policies = usePolicies(graph ?? "");
 	const blind = useSeesNothing();
-	const today = useSummary("today", graph ?? "");
+	const today = useRunsToday(); // the runs since the person's midnight, as Agents counts them
 	const active = pathname.startsWith(accessPaths.check())
 		? "check"
 		: pathname.startsWith(accessPaths.activity())
@@ -80,10 +80,7 @@ export function useAccessNavVertical(): NavVerticalProps {
 						key: "activity",
 						name: "Activity",
 						icon: Activity,
-						count:
-							today.data !== undefined
-								? `${today.data.totals.runs} today`
-								: undefined,
+						count: today.data !== undefined ? `${today.data} today` : undefined,
 						onClick: () => go(accessPaths.activity()),
 					},
 				],

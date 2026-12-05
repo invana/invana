@@ -102,7 +102,7 @@ export function CheckSendDialog({
 
 	return (
 		<Dialog open onOpenChange={(next) => !next && onClose()}>
-			<DialogContent className="sm:max-w-[680px] [&>*]:min-w-0">
+			<DialogContent className="sm:max-w-[820px] [&>*]:min-w-0">
 				<DialogHeader>
 					<DialogTitle>
 						Send {agent.name} to {to.connection}?
@@ -117,10 +117,10 @@ export function CheckSendDialog({
 					<Loading />
 				) : (
 					<div className="overflow-x-auto border">
-						<Table className="table-fixed [&_td]:whitespace-normal [&_td]:break-words">
+						<Table className="table-fixed [&_td]:whitespace-normal">
 							<TableHeader>
 								<TableRow>
-									<TableHead className="w-[28%]" />
+									<TableHead className="w-[22%]" />
 									<TableHead>Now</TableHead>
 									<TableHead>After</TableHead>
 								</TableRow>

@@ -237,7 +237,9 @@ export function CheckRaiseDialog({
 								<TableHeader>
 									<TableRow>
 										<TableHead>Destination</TableHead>
-										<TableHead>Agents that send there</TableHead>
+										<TableHead className="whitespace-nowrap">
+											Agents that send there
+										</TableHead>
 										<TableHead>Gain</TableHead>
 									</TableRow>
 								</TableHeader>
@@ -265,7 +267,9 @@ export function CheckRaiseDialog({
 												/>
 											</TableCell>
 											<TableCell>
-												<span className="font-mono">{g.agent}</span>
+												<span className="whitespace-nowrap font-mono">
+													{g.agent}
+												</span>
 											</TableCell>
 											<TableCell
 												className={
