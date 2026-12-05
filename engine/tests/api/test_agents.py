@@ -146,6 +146,7 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
     }
     assert stopped.status_code == 204 and timed["state"] == "stopped" and timed["took_ms"] >= 3000
     assert [(s["state"], s["refusal"]) for s in one["run_steps"]] == [("sent", None), ("refused", "access.tool_off")]
+    assert [s["line"] for s in one["run_steps"]] == ["the Graph · m · 10 tokens", "the Graph · m · refused by a policy"]
     assert (one["tokens"], one["by_kind"]["llm"], one["fell_back_to"], one["turns"]) == (20, 2, None, [])
     assert next(a for a in today if a["id"] == agent)["runs_since"] == 1
     assert later["total"] == 0  # nothing started after the window opens

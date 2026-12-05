@@ -66,6 +66,8 @@ const OVERVIEW: Overview = {
 		{ id: "d1", name: "cloud-llm", kind: "llm", private: false, cap_id: "p2" },
 		{ id: "d2", name: "local-llm", kind: "llm", private: true, cap_id: null },
 	],
+	graphs: [],
+	total: 2,
 };
 
 const types = (map: ReturnType<typeof overviewMap>) =>

@@ -27,16 +27,20 @@ from invana.backend.policies.overview import (
     Limit,
     Overview,
     SeesNothing,
+    StoreView,
     impact,
     limits,
     overview,
     sees_nothing,
+    store_view,
 )
 from invana.backend.policies.records import CountIn, Matched, Preview, PreviewIn, count_matching, preview
 from invana.backend.policies.store import (
     HistoryRow,
     PolicyIn,
     PolicyOut,
+    SwitchedOn,
+    ToolSwitch,
     attach,
     delete_policy,
     detach,
@@ -44,6 +48,7 @@ from invana.backend.policies.store import (
     list_policies,
     policy_history,
     save_policy,
+    switch_on,
 )
 from invana.backend.policies.suggest import AgentFit, Drafting, Fit, Suggestion, fit, fits_of_policy, suggest
 
@@ -57,6 +62,15 @@ class AttachIn(BaseModel):
 
     agent_id: uuid.UUID | None = None
     connection_id: uuid.UUID | None = None
+
+
+class ToolOnIn(BaseModel):
+    """One MCP tool to switch on in a policy."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    connection_id: uuid.UUID
+    tool: str
 
 
 class SuggestIn(BaseModel):
@@ -210,6 +224,28 @@ async def who_gains(
     saved."""
     async with database.session() as session:
         return await impact(session, request.app.state.connector_pool, principal, policy_id, body)
+
+
+@router.get("/{policy_id}/stores/{connection_id}")
+async def as_it_sees_it(
+    policy_id: uuid.UUID, connection_id: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> StoreView:
+    """A file store's folders, from its first files, with what the policy gives the files in each."""
+    async with database.session() as session:
+        return await store_view(session, request.app.state.connector_pool, principal, policy_id, connection_id)
+
+
+@router.post("/{policy_id}/tools")
+async def tool_on(
+    policy_id: uuid.UUID,
+    body: ToolOnIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    context: AccessContextDep,
+) -> SwitchedOn:
+    """Switch one MCP tool on in a policy, a fresh sign-in; and how many agents have it as their job."""
+    async with database.session() as session:
+        return await switch_on(session, principal, context, policy_id, ToolSwitch(**body.model_dump(), on=True))
 
 
 @router.put("/{policy_id}")

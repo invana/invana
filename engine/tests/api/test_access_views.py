@@ -273,6 +273,11 @@ def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gi
     assert "Pager" not in {a["name"] for a in airways["agents"]}  # its job reaches no model in airways
     assert len(airways["destinations"]) == len(everything["destinations"])
     assert nowhere.status_code == 404
+    # the Graph chips count every policy, whatever the filter: the built-in covers every Graph
+    assert everything["graphs"] == airways["graphs"] == [{"graph": "airways", "policies": 3}]
+    assert (everything["total"], airways["total"]) == (4, 4)
+    models = client.get("/api/graphs/airways/models", headers=admin).json()
+    assert all(m["fields"] > 0 for m in models)
 
 
 def test_check_access_reads_every_graph_of_the_job_and_a_write_is_the_agents_alone(

@@ -218,6 +218,7 @@ class ModelSummaryOut(BaseModel):
     draft: int | None  # the draft's number
     node_types: int  # in the active version, else the draft
     edge_types: int
+    fields: int  # properties across its node and edge types
     staged: int  # changes in the draft against the active version
     drift: int | None  # findings at the last drift check
     updated_at: datetime
@@ -405,6 +406,7 @@ async def _model_out(session: AsyncSession, model: Model) -> ModelOut:
         draft=draft.number if draft else None,
         node_types=len(shown.node_types),
         edge_types=len(shown.edge_types),
+        fields=sum(len(t.properties) for t in [*shown.node_types, *shown.edge_types]),
         staged=len(diff(active_content, draft_content)) if draft_content else 0,
         drift=model.drift,
         updated_at=model.updated_at,

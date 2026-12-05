@@ -514,6 +514,32 @@ async def save_policy(
     return await _out(session, principal, row)
 
 
+class SwitchedOn(BaseModel):
+    """A tool switched on in a policy, and how many agents have that policy as their job and gain it too."""
+
+    policy: PolicyOut
+    agents: int  # agents whose job is this policy
+
+
+async def switch_on(
+    session: AsyncSession, principal: Principal, context: AccessContext, policy_id: uuid.UUID, tool: ToolSwitch
+) -> SwitchedOn:
+    """Switch one MCP tool on in one of the caller's policies, as a whole save of its tabs: a fresh sign-in, one
+    ``policy_changed`` event. A tool already on changes nothing and asks for no sign-in."""
+    before = await get_policy(session, principal, policy_id)
+    tabs = PolicyIn.model_validate(before.model_dump())
+    rest = [t for t in tabs.tools if (t.connection_id, t.tool) != (tool.connection_id, tool.tool)]
+    tabs.tools = [*rest, ToolSwitch(connection_id=tool.connection_id, tool=tool.tool, on=True)]
+    saved = await save_policy(session, principal, context, tabs, policy_id)
+    agents = await session.scalar(
+        select(func.count()).where(
+            PolicyAttachment.policy_id == policy_id,
+            PolicyAttachment.kind == AttachedAs.JOB,
+        )
+    )
+    return SwitchedOn(policy=saved, agents=agents or 0)
+
+
 async def delete_policy(
     session: AsyncSession, principal: Principal, context: AccessContext, policy_id: uuid.UUID
 ) -> None:

@@ -263,6 +263,25 @@ async def _flight(gate: Gateway, pool: Any, principal: Principal) -> tuple[Any, 
     return offers["flights__find_flight"], {"code": "BA1"}
 
 
+def test_a_store_as_a_policy_sees_it_names_each_folder_and_none_wins(
+    bucket: Any, client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    owner = _bearer(client, add_user("grace"))
+    ids = _setup(client, owner, [])
+    job = next(p for p in client.get("/api/policies", headers=owner).json() if p["name"] == "Clerk job")["id"]
+
+    seen = client.get(f"/api/policies/{job}/stores/{ids['store']}", headers=owner).json()
+    not_a_store = client.get(f"/api/policies/{job}/stores/{ids['llm']}", headers=owner).json()
+
+    assert seen["listed"] is True and seen["more"] is False
+    assert {f["folder"]: f["access"] for f in seen["folders"]} == {
+        "": "none",
+        "cases": "read_write",
+        "cases/sealed": "none",
+    }
+    assert (not_a_store["listed"], not_a_store["folders"]) == (False, [])
+
+
 def test_a_star_stays_in_its_folder_and_two_stars_cross_folders() -> None:
     assert matches("cases/a.md", "cases/*")
     assert not matches("cases/sealed/b.md", "cases/*")

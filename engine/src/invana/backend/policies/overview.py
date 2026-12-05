@@ -299,12 +299,22 @@ class MapDestination(BaseModel):
     cap_id: uuid.UUID | None
 
 
+class GraphCount(BaseModel):
+    """One of the person's Graphs and how many of their policies cover it."""
+
+    graph: str
+    policies: int  # with a model in it; the built-in covers every Graph
+
+
 class Overview(BaseModel):
-    """The map: agents → their jobs → what those reach; caps → the destinations they hold."""
+    """The map: agents → their jobs → what those reach; caps → the destinations they hold. ``graphs`` and ``total``
+    count every policy the person may read, whatever the Graph filter."""
 
     agents: list[MapAgent]
     policies: list[MapPolicy]
     destinations: list[MapDestination]
+    graphs: list[GraphCount]
+    total: int  # policies the person may read
 
 
 async def sends_since(
@@ -389,11 +399,17 @@ async def overview(session: AsyncSession, principal: Principal, graph: Graph | N
     graphs = {g.id: (g, models) for g, models in scope.graphs}
     since = utcnow() - BLOCKED_OVER
     policies = []
+    covering = dict.fromkeys(graphs, 0)
+    total = 0
     for row in await session.scalars(
         select(AccessPolicy).where(visible(principal)).order_by(AccessPolicy.builtin.desc(), AccessPolicy.name)
     ):
         p = await load_policy(session, row.id)
         assert p is not None
+        total += 1
+        for graph_id in covering:
+            if p.builtin or any(m.graph_id == graph_id for m in p.models):
+                covering[graph_id] += 1
         if graph is not None and not p.builtin and not any(m.graph_id == graph.id for m in p.models):
             continue
         policies.append(
@@ -469,7 +485,9 @@ async def overview(session: AsyncSession, principal: Principal, graph: Graph | N
         for c in await list_connections(session, principal.user_id)
         if c.id in scope.private
     ]
-    return Overview(agents=agents, policies=policies, destinations=destinations)
+    counts = [GraphCount(graph=g.name, policies=covering[g.id]) for g, _ in graphs.values()]
+    counts.sort(key=lambda c: c.graph)
+    return Overview(agents=agents, policies=policies, destinations=destinations, graphs=counts, total=total)
 
 
 class Limit(BaseModel):
@@ -799,3 +817,52 @@ async def agent_destinations(
             )
         )
     return out
+
+
+class FolderAccess(BaseModel):
+    """One folder of a store and what the policy gives the files directly in it."""
+
+    folder: str  # "" for the store's top
+    access: FileAccess  # the least any of its files gets: None always wins
+
+
+class StoreView(BaseModel):
+    """A store's folders as a policy sees them; ``listed`` false when the store can't be listed."""
+
+    connection_id: uuid.UUID
+    store: str
+    listed: bool
+    more: bool  # the store holds more files than were listed
+    folders: list[FolderAccess]
+
+
+async def store_view(
+    session: AsyncSession, pool: ConnectorPool, principal: Principal, policy_id: uuid.UUID, connection_id: uuid.UUID
+) -> StoreView:
+    """Every folder of the caller's file store, from its first files, with the access the policy gives the files
+    directly in it; a folder holding only folders takes what a new file in it would get."""
+    await own_policy(session, principal, policy_id)
+    policy = await load_policy(session, policy_id)
+    connection = await session.get(Connection, connection_id)
+    if policy is None or connection is None or connection.owner_id != principal.user_id:
+        raise PolicyNotFound("No such store.")
+    names: list[str] | None = None
+    more = False
+    if issubclass(connector_kind(connection.kind), FileConnector):
+        try:
+            names, more = await (await pool.guarded(connection, principal)).file_names()
+        except InvanaError, OSError:
+            names = None
+    if names is None:
+        return StoreView(connection_id=connection_id, store=connection.name, listed=False, more=False, folders=[])
+    order = list(FileAccess)
+    direct: dict[str, FileAccess] = {}  # folders holding a file: the least of their files
+    above: set[str] = set()  # every folder on a file's path
+    for name in names:
+        parts = name.split("/")[:-1]
+        above |= {"/".join(parts[:i]) for i in range(len(parts) + 1)}
+        folder, got = "/".join(parts), policy.path(connection_id, name)
+        direct[folder] = min(direct.get(folder, got), got, key=order.index)
+    seen = {f: direct.get(f) or policy.path(connection_id, f"{f}/\x00" if f else "\x00") for f in above}
+    folders = [FolderAccess(folder=f, access=a) for f, a in sorted(seen.items())]
+    return StoreView(connection_id=connection_id, store=connection.name, listed=True, more=more, folders=folders)

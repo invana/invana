@@ -12162,6 +12162,120 @@
 				}
 			}
 		},
+		"/api/policies/{policy_id}/stores/{connection_id}": {
+			"get": {
+				"tags": ["policies"],
+				"summary": "As It Sees It",
+				"description": "A file store's folders, from its first files, with what the policy gives the files in each.",
+				"operationId": "as_it_sees_it_api_policies__policy_id__stores__connection_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "policy_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Policy Id"
+						}
+					},
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StoreView"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/policies/{policy_id}/tools": {
+			"post": {
+				"tags": ["policies"],
+				"summary": "Tool On",
+				"description": "Switch one MCP tool on in a policy, a fresh sign-in; and how many agents have it as their job.",
+				"operationId": "tool_on_api_policies__policy_id__tools_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "policy_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Policy Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ToolOnIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SwitchedOn"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/policies/{policy_id}/attachments": {
 			"post": {
 				"tags": ["policies"],
@@ -18270,6 +18384,21 @@
 				"title": "Focus",
 				"description": "The records lit: 1-based positions in the order the panel's read answers them."
 			},
+			"FolderAccess": {
+				"properties": {
+					"folder": {
+						"type": "string",
+						"title": "Folder"
+					},
+					"access": {
+						"$ref": "#/components/schemas/FileAccess"
+					}
+				},
+				"type": "object",
+				"required": ["folder", "access"],
+				"title": "FolderAccess",
+				"description": "One folder of a store and what the policy gives the files directly in it."
+			},
 			"ForkIn": {
 				"properties": {
 					"turn": {
@@ -18545,6 +18674,22 @@
 				"required": ["kind", "count"],
 				"title": "GoesWith",
 				"description": "One kind the deleted thing owns, which goes with it."
+			},
+			"GraphCount": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"policies": {
+						"type": "integer",
+						"title": "Policies"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "policies"],
+				"title": "GraphCount",
+				"description": "One of the person's Graphs and how many of their policies cover it."
 			},
 			"GraphIn": {
 				"properties": {
@@ -21224,6 +21369,10 @@
 						"type": "integer",
 						"title": "Edge Types"
 					},
+					"fields": {
+						"type": "integer",
+						"title": "Fields"
+					},
 					"staged": {
 						"type": "integer",
 						"title": "Staged"
@@ -21274,6 +21423,7 @@
 					"draft",
 					"node_types",
 					"edge_types",
+					"fields",
 					"staged",
 					"drift",
 					"updated_at",
@@ -21467,6 +21617,10 @@
 						"type": "integer",
 						"title": "Edge Types"
 					},
+					"fields": {
+						"type": "integer",
+						"title": "Fields"
+					},
 					"staged": {
 						"type": "integer",
 						"title": "Staged"
@@ -21497,6 +21651,7 @@
 					"draft",
 					"node_types",
 					"edge_types",
+					"fields",
 					"staged",
 					"drift",
 					"updated_at"
@@ -22167,12 +22322,23 @@
 						},
 						"type": "array",
 						"title": "Destinations"
+					},
+					"graphs": {
+						"items": {
+							"$ref": "#/components/schemas/GraphCount"
+						},
+						"type": "array",
+						"title": "Graphs"
+					},
+					"total": {
+						"type": "integer",
+						"title": "Total"
 					}
 				},
 				"type": "object",
-				"required": ["agents", "policies", "destinations"],
+				"required": ["agents", "policies", "destinations", "graphs", "total"],
 				"title": "Overview",
-				"description": "The map: agents \u2192 their jobs \u2192 what those reach; caps \u2192 the destinations they hold."
+				"description": "The map: agents \u2192 their jobs \u2192 what those reach; caps \u2192 the destinations they hold. ``graphs`` and ``total``\ncount every policy the person may read, whatever the Graph filter."
 			},
 			"Panel": {
 				"properties": {
@@ -25073,6 +25239,14 @@
 						"type": "string",
 						"format": "date-time",
 						"title": "Created At"
+					},
+					"stand_ins": {
+						"type": "integer",
+						"title": "Stand Ins"
+					},
+					"answer_line": {
+						"type": "string",
+						"title": "Answer Line"
 					}
 				},
 				"type": "object",
@@ -25084,7 +25258,9 @@
 					"limit",
 					"limit_at",
 					"took_ms",
-					"created_at"
+					"created_at",
+					"stand_ins",
+					"answer_line"
 				],
 				"title": "RunTurn",
 				"description": "One question of a run and where it ended."
@@ -26905,6 +27081,38 @@
 				"title": "StorageOut",
 				"description": "The storage connection, or null, and the connections they may pick."
 			},
+			"StoreView": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"store": {
+						"type": "string",
+						"title": "Store"
+					},
+					"listed": {
+						"type": "boolean",
+						"title": "Listed"
+					},
+					"more": {
+						"type": "boolean",
+						"title": "More"
+					},
+					"folders": {
+						"items": {
+							"$ref": "#/components/schemas/FolderAccess"
+						},
+						"type": "array",
+						"title": "Folders"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "store", "listed", "more", "folders"],
+				"title": "StoreView",
+				"description": "A store's folders as a policy sees them; ``listed`` false when the store can't be listed."
+			},
 			"StoredCheck": {
 				"properties": {
 					"ok": {
@@ -27119,6 +27327,21 @@
 				],
 				"title": "Summary",
 				"description": "The Dashboard for a window of days."
+			},
+			"SwitchedOn": {
+				"properties": {
+					"policy": {
+						"$ref": "#/components/schemas/PolicyOut"
+					},
+					"agents": {
+						"type": "integer",
+						"title": "Agents"
+					}
+				},
+				"type": "object",
+				"required": ["policy", "agents"],
+				"title": "SwitchedOn",
+				"description": "A tool switched on in a policy, and how many agents have that policy as their job and gain it too."
 			},
 			"Syntax": {
 				"type": "string",
@@ -27659,6 +27882,24 @@
 				"required": ["name", "outcome", "writes", "rows", "took_ms"],
 				"title": "ToolMade",
 				"description": "One tool the LLM ran."
+			},
+			"ToolOnIn": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"tool": {
+						"type": "string",
+						"title": "Tool"
+					}
+				},
+				"additionalProperties": false,
+				"type": "object",
+				"required": ["connection_id", "tool"],
+				"title": "ToolOnIn",
+				"description": "One MCP tool to switch on in a policy."
 			},
 			"ToolOut": {
 				"properties": {
@@ -29732,6 +29973,18 @@
 						"type": "string",
 						"title": "Name"
 					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
 					"connection": {
 						"anyOf": [
 							{
@@ -29811,6 +30064,10 @@
 						"type": "string",
 						"format": "date-time",
 						"title": "Created At"
+					},
+					"line": {
+						"type": "string",
+						"title": "Line"
 					}
 				},
 				"type": "object",
@@ -29819,6 +30076,7 @@
 					"turn_n",
 					"kind",
 					"name",
+					"connection_id",
 					"connection",
 					"private",
 					"state",
@@ -29829,7 +30087,8 @@
 					"tokens_in",
 					"tokens_out",
 					"took_ms",
-					"created_at"
+					"created_at",
+					"line"
 				],
 				"title": "StepOut",
 				"description": "One step of a run, as the gateway wrote it."

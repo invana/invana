@@ -3343,6 +3343,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/policies/{policy_id}/stores/{connection_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * As It Sees It
+		 * @description A file store's folders, from its first files, with what the policy gives the files in each.
+		 */
+		get: operations["as_it_sees_it_api_policies__policy_id__stores__connection_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/{policy_id}/tools": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Tool On
+		 * @description Switch one MCP tool on in a policy, a fresh sign-in; and how many agents have it as their job.
+		 */
+		post: operations["tool_on_api_policies__policy_id__tools_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/policies/{policy_id}/attachments": {
 		parameters: {
 			query?: never;
@@ -5680,6 +5720,15 @@ export interface components {
 			rows: number[];
 		};
 		/**
+		 * FolderAccess
+		 * @description One folder of a store and what the policy gives the files directly in it.
+		 */
+		FolderAccess: {
+			/** Folder */
+			folder: string;
+			access: components["schemas"]["FileAccess"];
+		};
+		/**
 		 * ForkIn
 		 * @description Where to fork from: a settled turn of the board's conversation; left out, its last.
 		 */
@@ -5812,6 +5861,16 @@ export interface components {
 			 * @default []
 			 */
 			names: string[];
+		};
+		/**
+		 * GraphCount
+		 * @description One of the person's Graphs and how many of their policies cover it.
+		 */
+		GraphCount: {
+			/** Graph */
+			graph: string;
+			/** Policies */
+			policies: number;
 		};
 		/**
 		 * GraphIn
@@ -7093,6 +7152,8 @@ export interface components {
 			node_types: number;
 			/** Edge Types */
 			edge_types: number;
+			/** Fields */
+			fields: number;
 			/** Staged */
 			staged: number;
 			/** Drift */
@@ -7175,6 +7236,8 @@ export interface components {
 			node_types: number;
 			/** Edge Types */
 			edge_types: number;
+			/** Fields */
+			fields: number;
 			/** Staged */
 			staged: number;
 			/** Drift */
@@ -7433,7 +7496,8 @@ export interface components {
 		Outcome: "allowed" | "denied";
 		/**
 		 * Overview
-		 * @description The map: agents → their jobs → what those reach; caps → the destinations they hold.
+		 * @description The map: agents → their jobs → what those reach; caps → the destinations they hold. ``graphs`` and ``total``
+		 *     count every policy the person may read, whatever the Graph filter.
 		 */
 		Overview: {
 			/** Agents */
@@ -7442,6 +7506,10 @@ export interface components {
 			policies: components["schemas"]["MapPolicy"][];
 			/** Destinations */
 			destinations: components["schemas"]["MapDestination"][];
+			/** Graphs */
+			graphs: components["schemas"]["GraphCount"][];
+			/** Total */
+			total: number;
 		};
 		/**
 		 * Panel
@@ -8802,6 +8870,10 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/** Stand Ins */
+			stand_ins: number;
+			/** Answer Line */
+			answer_line: string;
 		};
 		/**
 		 * RunVersion
@@ -9597,6 +9669,25 @@ export interface components {
 			choices: components["schemas"]["StorageConnection"][];
 		};
 		/**
+		 * StoreView
+		 * @description A store's folders as a policy sees them; ``listed`` false when the store can't be listed.
+		 */
+		StoreView: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Store */
+			store: string;
+			/** Listed */
+			listed: boolean;
+			/** More */
+			more: boolean;
+			/** Folders */
+			folders: components["schemas"]["FolderAccess"][];
+		};
+		/**
 		 * StoredCheck
 		 * @description A check of a saved connection, and when it ran.
 		 */
@@ -9704,6 +9795,15 @@ export interface components {
 			fields: components["schemas"]["FieldCount"][];
 			/** Agents */
 			agents: components["schemas"]["AgentCount"][];
+		};
+		/**
+		 * SwitchedOn
+		 * @description A tool switched on in a policy, and how many agents have that policy as their job and gain it too.
+		 */
+		SwitchedOn: {
+			policy: components["schemas"]["PolicyOut"];
+			/** Agents */
+			agents: number;
 		};
 		/**
 		 * Syntax
@@ -9926,6 +10026,19 @@ export interface components {
 			rows: number;
 			/** Took Ms */
 			took_ms: number;
+		};
+		/**
+		 * ToolOnIn
+		 * @description One MCP tool to switch on in a policy.
+		 */
+		ToolOnIn: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Tool */
+			tool: string;
 		};
 		/**
 		 * ToolOut
@@ -10773,6 +10886,8 @@ export interface components {
 			kind: components["schemas"]["StepKind"];
 			/** Name */
 			name: string;
+			/** Connection Id */
+			connection_id: string | null;
 			/** Connection */
 			connection: string | null;
 			/** Private */
@@ -10799,6 +10914,8 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/** Line */
+			line: string;
 		};
 		/**
 		 * StepOut
@@ -17649,6 +17766,73 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Gain"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	as_it_sees_it_api_policies__policy_id__stores__connection_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["StoreView"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	tool_on_api_policies__policy_id__tools_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				policy_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ToolOnIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SwitchedOn"];
 				};
 			};
 			/** @description Validation Error */

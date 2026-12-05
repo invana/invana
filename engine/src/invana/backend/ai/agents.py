@@ -380,6 +380,7 @@ class StepOut(BaseModel):
     turn_n: int | None
     kind: StepKind
     name: str
+    connection_id: uuid.UUID | None
     connection: str | None
     private: bool | None
     state: StepState
@@ -391,6 +392,7 @@ class StepOut(BaseModel):
     tokens_out: int
     took_ms: float
     created_at: datetime
+    line: str  # the step in one line, the engine's words: "anthropic-main · claude-sonnet-5-5 · 1,180 tokens"
 
 
 class RunTurn(BaseModel):
@@ -404,6 +406,8 @@ class RunTurn(BaseModel):
     limit_at: int | None  # that limit's value then
     took_ms: float
     created_at: datetime
+    stand_ins: int  # values its queries sent the LLM as stand-ins, swapped back in the answer for the person
+    answer_line: str  # the answer in one line: "answered · 3 stand-ins swapped back for you"
 
 
 class ByKind(BaseModel):
@@ -588,6 +592,41 @@ async def _policy_ref(session: AsyncSession, policy_id: uuid.UUID | None) -> Pol
     return PolicyRef(policy_id=policy.id, name=policy.name) if policy else None
 
 
+def step_line(kind: StepKind, name: str, connection: str | None, state: StepState, **n: Any) -> str:
+    """One step in one line: where it went, what it did and its figures, then how it ended when not sent."""
+    took = f"{round(n['took_ms']):,} ms"
+    where = connection or "the Graph"
+    match kind:
+        case StepKind.LLM:
+            parts = [where, name, f"{n['tokens_in'] + n['tokens_out']:,} tokens"]
+        case StepKind.QUERY:
+            parts = [where, name] + ([f"{n['rows']:,} rows"] if n["rows"] is not None else []) + [took]
+        case StepKind.TOOL:
+            parts = [f"{where} \u203a {name}", took]
+        case StepKind.FILE_READ if n["rows"] is not None:
+            parts = [where, f"listed {name or 'the store'}", f"{n['rows']:,} files"]
+        case StepKind.FILE_READ:
+            parts = [where, f"read {name}", took]
+        case StepKind.FILE_WRITE:
+            parts = [where, f"wrote {name}", took]
+        case _:
+            parts = [where, f"put back {name}", took]
+    if state is StepState.REFUSED:
+        detail = n["refusal_detail"] or {}
+        by = detail.get("policy") or detail.get("side") or "a policy"
+        parts = [*parts[:2], f"refused by {by}"]
+    elif state is not StepState.SENT:
+        parts.append(state.value)
+    return " · ".join(parts)
+
+
+def answer_line(state: str, stand_ins: int) -> str:
+    """A turn's answer in one line."""
+    if state != "answered":
+        return state
+    return f"answered · {stand_ins:,} stand-ins swapped back for you" if stand_ins else "answered"
+
+
 async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID) -> RunDetail:
     """One of the person's runs with its steps, oldest first."""
     page = await list_runs(session, principal, run_id=run_id, limit=1)
@@ -613,6 +652,16 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
     from invana.backend.ai.sessions import Turn  # noqa: PLC0415 — sessions reads agents
 
     turns = list(await session.scalars(select(Turn).where(Turn.session_id == run_id).order_by(Turn.n)))
+    swapped = dict(
+        (
+            await session.execute(
+                select(RunStep.turn_n, func.sum(StepField.stand_ins))
+                .join(StepField, StepField.step_id == RunStep.id)
+                .where(RunStep.session_id == run_id, RunStep.kind == StepKind.QUERY, RunStep.state == StepState.SENT)
+                .group_by(RunStep.turn_n)
+            )
+        ).all()
+    )
     steps = steps.all()
     first_llm = next((s for s, _ in steps if s.kind is StepKind.LLM), None)
     by_kind = ByKind()
@@ -634,6 +683,8 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
                 limit_at=t.limit_at,
                 took_ms=t.took_ms,
                 created_at=t.created_at,
+                stand_ins=int(swapped.get(t.n) or 0),
+                answer_line=answer_line(t.state.value, int(swapped.get(t.n) or 0)),
             )
             for t in turns
         ],
@@ -643,6 +694,7 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
                 turn_n=s.turn_n,
                 kind=s.kind,
                 name=s.name,
+                connection_id=s.connection_id,
                 connection=names.get(s.connection_id) if s.connection_id else None,
                 private=s.private,
                 state=s.state,
@@ -654,6 +706,17 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
                 tokens_out=s.tokens_out,
                 took_ms=s.took_ms,
                 created_at=s.created_at,
+                line=step_line(
+                    s.kind,
+                    s.name,
+                    names.get(s.connection_id) if s.connection_id else None,
+                    s.state,
+                    rows=s.rows,
+                    tokens_in=s.tokens_in,
+                    tokens_out=s.tokens_out,
+                    took_ms=s.took_ms,
+                    refusal_detail=s.refusal_detail,
+                ),
             )
             for s, n in steps
         ],
