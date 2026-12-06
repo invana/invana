@@ -149,11 +149,11 @@ def test_each_person_starts_with_default_storage_and_a_choice_of_none_is_kept(
         }
     )
 
-    def start() -> str | None:
-        async def go() -> str | None:
+    def start() -> tuple[str, str] | None:
+        async def go() -> tuple[str, str] | None:
             async with state.database.session() as session:
                 made = await ensure_default_storage(session, state.secret_box, bundled, user_id)
-            return made.name if made else None
+            return (made.name, made.config["prefix"]) if made else None
 
         return client.portal.call(go)  # type: ignore[union-attr]
 
@@ -163,5 +163,5 @@ def test_each_person_starts_with_default_storage_and_a_choice_of_none_is_kept(
     after_none = start()
     kept = client.get("/api/storage", headers=owner).json()
 
-    assert (first, again, after_none) == ("invana-storage", None, None)
+    assert (first, again, after_none) == (("invana-storage", f"users/{user_id}"), None, None)
     assert picked["connection"]["name"] == "invana-storage" and kept["connection"] is None

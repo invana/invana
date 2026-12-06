@@ -280,6 +280,7 @@ export function EdgeTypeCard({
 				graph={graph}
 				owner={found.name}
 				initial={editing ?? null}
+				taken={found.properties.map((x) => x.name)}
 				open={editing !== undefined}
 				onOpenChange={(o) => !o && setEditing(undefined)}
 				onSave={saveProperty}

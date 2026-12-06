@@ -3,7 +3,7 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | Invana, the Graph picker, the product dropdown, the World picker and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
+ * | header | Invana, the Graph picker, the product dropdown (Explore and Model on a Graph; Agents and Access anywhere), the World picker and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
  * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
@@ -61,6 +61,8 @@ import {
 	useNavigate,
 	useParams,
 } from "react-router";
+import { accessPaths } from "@/access/paths";
+import { agentPaths } from "@/agents/paths";
 import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
 import { NewGraphDialog } from "@/model/NewGraphDialog";
@@ -148,7 +150,7 @@ function useTreeHidden(): [boolean, (next: boolean) => void] {
 	return [hidden, set];
 }
 
-/** The products on the open Graph, and which one the route is in; none outside a Graph. */
+/** The products, and which one the route is in: Explore and Model on the open Graph; Agents is install-wide, so it is always there. */
 function useProduct() {
 	const { pathname } = useLocation();
 	const { graph } = useParams();
@@ -157,25 +159,48 @@ function useProduct() {
 		? "model"
 		: /^\/g\/[^/]+\/explore/.test(pathname)
 			? "explore"
-			: "";
+			: pathname.startsWith(agentPaths.agents())
+				? "agents"
+				: pathname.startsWith(accessPaths.home())
+					? "access"
+					: "";
 	const options = [
+		...(graph
+			? [
+					{
+						value: "explore",
+						label: "Explore",
+						description: "Query and see the graph on boards",
+					},
+					{
+						value: "model",
+						label: "Model",
+						description: "Shape the ontology: models, links, rules",
+					},
+				]
+			: []),
 		{
-			value: "explore",
-			label: "Explore",
-			description: "Query and see the graph on boards",
+			value: "agents",
+			label: "Agents",
+			description: "Your agents in every Graph, and every run",
 		},
 		{
-			value: "model",
-			label: "Model",
-			description: "Shape the ontology: models, links, rules",
+			value: "access",
+			label: "Access",
+			description:
+				"What your agents may see, change and call, and where it goes",
 		},
 	];
 	return {
 		current,
 		name: options.find((o) => o.value === current)?.label,
 		options,
-		visible: !!graph,
-		open: (key: string) => graph && navigate(`/g/${graph}/${key}`),
+		open: (key: string) =>
+			key === "agents"
+				? navigate(agentPaths.agents())
+				: key === "access"
+					? navigate(accessPaths.home())
+					: graph && navigate(`/g/${graph}/${key}`),
 	};
 }
 
@@ -196,20 +221,16 @@ function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 			</Link>
 			<Separator orientation="vertical" className="h-4" />
 			<GraphSwitcher />
-			{product.visible && (
-				<>
-					<Separator orientation="vertical" className="h-4" />
-					<RichSelect
-						appearance="inline"
-						triggerAriaLabel="Product"
-						triggerClassName="h-control-sm font-semibold"
-						value={product.current}
-						placeholder="Product"
-						options={product.options}
-						onChange={(next) => product.open(next as string)}
-					/>
-				</>
-			)}
+			<Separator orientation="vertical" className="h-4" />
+			<RichSelect
+				appearance="inline"
+				triggerAriaLabel="Product"
+				triggerClassName="h-control-sm font-semibold"
+				value={product.current}
+				placeholder="Product"
+				options={product.options}
+				onChange={(next) => product.open(next as string)}
+			/>
 			{graph && <WorldPicker graph={graph} />}
 			{shown.length > 0 && (
 				<Breadcrumb className="min-w-0">

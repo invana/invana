@@ -1,0 +1,277 @@
+"""The compiled policy: what one agent may carry to one destination, resolved once and read per field.
+
+A policy's rows are resolved against a Graph's active versions into a ``GraphView``: per ``Model.Type``, each
+property's level. A policy's rows are cached by its ``version``, so a change rebuilds them; once a run's ``Reach``
+is made, the gateway's check reads dicts, never the database::
+
+    reach = await compile_reach(session, agent_id=agent.id, destination=provider, graph=graph)
+    reach.field("Care.Patient", "name")       # Resolved(level=Level.MASKED, limited_by="cap")
+    reach.path(store.id, "notes/a.md")        # Resolved(access=FileAccess.READ, limited_by="job")
+    reach.tool(server.id, "post_message", in_settings=True)  # Resolved(on=False, limited_by="job")
+
+What a call carries is the lowest of the agent's **job**, the destination's **cap** and what **people** see (the
+Graph's guardrails). A field's level in one policy: a ``Model.Type.field`` row, else a ``Model.Type`` row, else a
+``*.field`` row, else the strictest ``tag:`` row that reaches it, else its model's default; a model the policy does
+not cover is Hidden. The built-in **Metadata only** covers every model at Metadata only.
+
+A path: ``*`` matches within one folder and ``**`` across folders (``matches``); the most specific glob that matches
+wins, and a ``none`` that matches always wins; a store or path not listed is None. A cap limits reading only; writing
+is the job's alone. A tool: its switch in Settings, then in the job; the cap must be attached, and limits only what
+the call carries.
+"""
+
+import functools
+import glob
+import re
+import uuid
+from dataclasses import dataclass
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.backend.connectors.connections import Connection
+from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.models.base import Content, Model
+from invana.backend.ontology.models.store import actives
+from invana.backend.ontology.scope.guardrails import TAG_TARGET, Guarded, GuardrailRule, guarded, resolve_target
+from invana.backend.policies.models import (
+    LEVELS,
+    AccessPolicy,
+    AttachedAs,
+    FileAccess,
+    Level,
+    PolicyAttachment,
+    PolicyField,
+    PolicyModel,
+    PolicyPath,
+    PolicyRecords,
+    PolicyTool,
+)
+
+type Side = Literal["job", "cap", "people", "settings"]
+
+
+@dataclass(frozen=True)
+class GraphView:
+    """One policy resolved against one Graph's active versions."""
+
+    models: dict[str, Level]  # covered model name → the level of its fields not listed
+    fields: dict[str, dict[str, Level]]  # Model.Type → property → level
+    records: dict[str, list[dict]]  # Model.Type → its QueryPlan filters, every one holding
+
+    def level(self, type_name: str, prop: str) -> Level:
+        """The level this policy gives ``prop`` of ``type_name`` (``Model.Type``)."""
+        model = type_name.split(".", 1)[0]
+        if model not in self.models:
+            return Level.HIDDEN
+        return self.fields.get(type_name, {}).get(prop, self.models[model])
+
+
+@functools.cache
+def _pattern(path_glob: str) -> re.Pattern[str]:
+    return re.compile(glob.translate(path_glob, recursive=True, include_hidden=True, seps="/"))
+
+
+def matches(path: str, path_glob: str) -> bool:
+    """Whether ``path`` is under ``path_glob``: ``*`` matches within one folder, ``**`` across folders
+    (``cases/*`` holds ``cases/a.md``, not ``cases/sealed/b.md``; ``cases/**`` holds both)."""
+    return _pattern(path_glob).fullmatch(path) is not None
+
+
+@dataclass(frozen=True)
+class Policy:
+    """One policy's rows, as loaded."""
+
+    id: uuid.UUID
+    name: str
+    version: int
+    builtin: bool
+    models: tuple[PolicyModel, ...]
+    fields: tuple[PolicyField, ...]
+    records: tuple[PolicyRecords, ...]
+    paths: dict[uuid.UUID, tuple[tuple[str, FileAccess], ...]]
+    tools: dict[uuid.UUID, dict[str, bool]]
+
+    def path(self, connection_id: uuid.UUID, path: str) -> FileAccess:
+        """How much of ``path`` on the store ``connection_id`` this policy gives."""
+        matched = [(g, access) for g, access in self.paths.get(connection_id, ()) if matches(path, g)]
+        if not matched:
+            return FileAccess.NONE
+        if any(access is FileAccess.NONE for _, access in matched):
+            return FileAccess.NONE
+        return max(matched, key=lambda m: len(m[0].replace("*", "")))[1]
+
+    def tool(self, connection_id: uuid.UUID, tool: str) -> bool:
+        """Whether this policy switches ``tool`` of the server ``connection_id`` on."""
+        return self.tools.get(connection_id, {}).get(tool, False)
+
+
+_POLICIES: dict[tuple[uuid.UUID, int], Policy] = {}
+
+
+async def load_policy(session: AsyncSession, policy_id: uuid.UUID) -> Policy | None:
+    """The policy ``policy_id`` with its rows, from the cache while its ``version`` holds; None when it is gone."""
+    row = await session.get(AccessPolicy, policy_id)
+    if row is None:
+        return None
+    key = (row.id, row.version)
+    if (cached := _POLICIES.get(key)) is not None:
+        return cached
+
+    def rows[T](kind: type[T]) -> object:
+        return select(kind).where(kind.policy_id == row.id)  # type: ignore[attr-defined]
+
+    paths: dict[uuid.UUID, list[tuple[str, FileAccess]]] = {}
+    for p in await session.scalars(rows(PolicyPath)):  # type: ignore[call-overload]
+        paths.setdefault(p.connection_id, []).append((p.path, p.access))
+    tools: dict[uuid.UUID, dict[str, bool]] = {}
+    for t in await session.scalars(rows(PolicyTool)):  # type: ignore[call-overload]
+        tools.setdefault(t.connection_id, {})[t.tool] = t.on
+    policy = Policy(
+        id=row.id,
+        name=row.name,
+        version=row.version,
+        builtin=row.builtin,
+        models=tuple(await session.scalars(rows(PolicyModel))),  # type: ignore[call-overload]
+        fields=tuple(await session.scalars(rows(PolicyField))),  # type: ignore[call-overload]
+        records=tuple(await session.scalars(rows(PolicyRecords))),  # type: ignore[call-overload]
+        paths={k: tuple(v) for k, v in paths.items()},
+        tools=tools,
+    )
+    for stale in [k for k in _POLICIES if k[0] == row.id]:
+        del _POLICIES[stale]
+    _POLICIES[key] = policy
+    return policy
+
+
+def _specificity(target: str) -> int:
+    """How specific a target is: ``Model.Type.field`` 3, ``Model.Type`` 2, ``*.field`` 1, ``tag:`` 0."""
+    if target.startswith(TAG_TARGET):
+        return 0
+    parts = target.split(".")
+    if parts[0] == "*":
+        return 1
+    return 3 if len(parts) == 3 else 2
+
+
+def graph_view(policy: Policy, graph_id: uuid.UUID, models: list[tuple[Model, Content]]) -> GraphView:
+    """``policy`` resolved against one Graph's active ``models``."""
+    if policy.builtin:
+        covered = {m.name: Level.METADATA_ONLY for m, _ in models}
+    else:
+        names = {m.id: m.name for m, _ in models}
+        covered = {
+            names[r.model_id]: r.default_level for r in policy.models if r.graph_id == graph_id and r.model_id in names
+        }
+    chosen: dict[str, dict[str, tuple[int, Level]]] = {}
+    for row in sorted((f for f in policy.fields if f.graph_id == graph_id), key=lambda f: _specificity(f.target)):
+        rank = _specificity(row.target)
+        for type_name, prop, _ in resolve_target(row.target, models):
+            held = chosen.setdefault(type_name, {}).get(prop)
+            if held is None or rank > held[0] or (rank == held[0] and LEVELS.index(row.level) < LEVELS.index(held[1])):
+                chosen[type_name][prop] = (rank, row.level)
+    return GraphView(
+        models=covered,
+        fields={t: {p: lv for p, (_, lv) in props.items()} for t, props in chosen.items()},
+        records={r.type: r.filter for r in policy.records if r.graph_id == graph_id},
+    )
+
+
+@dataclass(frozen=True)
+class Resolved:
+    """What one field, path or tool gets, and which side limited it (None when nothing did)."""
+
+    level: Level | None = None
+    access: FileAccess | None = None
+    on: bool | None = None
+    job: Level | FileAccess | bool | None = None
+    cap: Level | FileAccess | bool | None = None
+    limited_by: Side | None = None
+
+
+_PEOPLE = {None: Level.READABLE, GuardrailRule.MASKED: Level.MASKED, GuardrailRule.NEVER_LEAVES: Level.HIDDEN}
+
+
+def people_level(people: Guarded, type_name: str, prop: str) -> Level:
+    """The most the Graph's people rules let ``prop`` of ``type_name`` (``Model.Type``) through at."""
+    return Level.HIDDEN if type_name in people.types else _PEOPLE[people.rule(type_name, prop)]
+
+
+@dataclass
+class Reach:
+    """What one agent may carry to one destination, in one Graph or none."""
+
+    job: Policy | None
+    cap: Policy | None
+    job_view: GraphView | None = None
+    cap_view: GraphView | None = None
+    people: Guarded | None = None
+    lower: Level = Level.READABLE  # a session's own lower limit
+
+    def field(self, type_name: str, prop: str) -> Resolved:
+        """The level ``prop`` of ``type_name`` is carried at: the lowest of job, cap, people and the session."""
+        job = self.job_view.level(type_name, prop) if self.job_view else Level.HIDDEN
+        cap = self.cap_view.level(type_name, prop) if self.cap_view else Level.HIDDEN
+        people = Level.READABLE
+        if self.people is not None:
+            people = people_level(self.people, type_name, prop)
+        sides: list[tuple[Side | None, Level]] = [("job", job), ("cap", cap), ("people", people), (None, self.lower)]
+        side, level = min(sides, key=lambda s: LEVELS.index(s[1]))
+        limited = side if LEVELS.index(level) < LEVELS.index(Level.READABLE) else None
+        return Resolved(level=level, job=job, cap=cap, limited_by=limited)
+
+    def path(self, connection_id: uuid.UUID, path: str, *, write: bool = False) -> Resolved:
+        """How much of ``path`` the agent gets; a write needs Read and write in the job, whatever the cap says."""
+        job = self.job.path(connection_id, path) if self.job else FileAccess.NONE
+        if write:
+            ok = job is FileAccess.READ_WRITE
+            return Resolved(access=job, job=job, limited_by=None if ok else "job")
+        cap = self.cap.path(connection_id, path) if self.cap else FileAccess.NONE
+        if job is FileAccess.NONE:
+            return Resolved(access=FileAccess.NONE, job=job, cap=cap, limited_by="job")
+        if cap is FileAccess.NONE:
+            return Resolved(access=FileAccess.NONE, job=job, cap=cap, limited_by="cap")
+        return Resolved(access=FileAccess.READ, job=job, cap=cap)
+
+    def tool(self, server_id: uuid.UUID, tool: str, *, in_settings: bool) -> Resolved:
+        """Whether the agent may call ``tool`` of a server: on in Settings (``in_settings``, the guard's switch) and in
+        the job, with a cap attached."""
+        if not in_settings:
+            return Resolved(on=False, limited_by="settings")
+        job = self.job.tool(server_id, tool) if self.job else False
+        if not job:
+            return Resolved(on=False, job=job, limited_by="job")
+        if self.cap is None:
+            return Resolved(on=False, job=job, limited_by="cap")
+        return Resolved(on=True, job=job, cap=True)
+
+
+async def attached(
+    session: AsyncSession, *, agent_id: uuid.UUID | None = None, connection_id: uuid.UUID | None = None
+) -> uuid.UUID | None:
+    """The policy attached to an agent as its job, or to a connection as its cap; None when none is."""
+    if agent_id is not None:
+        where = (PolicyAttachment.agent_id == agent_id, PolicyAttachment.kind == AttachedAs.JOB)
+    else:
+        where = (PolicyAttachment.connection_id == connection_id, PolicyAttachment.kind == AttachedAs.CAP)
+    return await session.scalar(select(PolicyAttachment.policy_id).where(*where))
+
+
+async def compile_reach(
+    session: AsyncSession, *, agent_id: uuid.UUID | None, destination: Connection | None, graph: Graph | None
+) -> Reach:
+    """What ``agent_id`` may carry to ``destination`` in ``graph``: its job, the destination's cap and the people
+    ceiling, each resolved against the Graph's active versions."""
+    job_id = await attached(session, agent_id=agent_id) if agent_id else None
+    cap_id = await attached(session, connection_id=destination.id) if destination else None
+    reach = Reach(
+        job=await load_policy(session, job_id) if job_id else None,
+        cap=await load_policy(session, cap_id) if cap_id else None,
+    )
+    if graph is not None:
+        models = await actives(session, graph)
+        reach.job_view = graph_view(reach.job, graph.id, models) if reach.job else None
+        reach.cap_view = graph_view(reach.cap, graph.id, models) if reach.cap else None
+        reach.people = await guarded(session, graph)
+    return reach

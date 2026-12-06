@@ -66,4 +66,17 @@ describe("problemMessage", () => {
 
 		expect(message).toBe("Something went wrong (reference r42). Try again.");
 	});
+
+	it("words the engine's detail from inside an error that carries it", () => {
+		const taken = {
+			code: "agent.name_taken",
+			detail: "You already have an agent named 'A'.",
+			request_id: "r1",
+		};
+		const wrapped = Object.assign(new Error("wrapped"), { problem: taken });
+
+		expect(problemMessage(wrapped)).toBe(
+			"You already have an agent named 'A'.",
+		);
+	});
 });

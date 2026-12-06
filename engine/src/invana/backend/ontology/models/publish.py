@@ -44,7 +44,12 @@ from invana.backend.connectors.sources.graph.tools import CHANGE_INDEXES, LIST_I
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import Conflict, ValidationFailed
-from invana.backend.ontology.errors import PublishChangeFailed, PublishPrecheckFailed, VersionInvalid
+from invana.backend.ontology.errors import (
+    PublishChangeFailed,
+    PublishPrecheckFailed,
+    VersionInvalid,
+    VersionNothingStaged,
+)
 from invana.backend.ontology.models.base import (
     Content,
     IndexChoice,
@@ -312,6 +317,10 @@ async def publish(
     if issues:
         raise VersionInvalid(" ".join(i.message for i in issues))
     active_content = await version_content(session, active) if active else None
+    if active_content is not None and not diff(active_content, draft_content):
+        raise VersionNothingStaged(
+            f"v{draft.number} stages nothing against v{active.number}; change something, or discard the draft."
+        )
     plan = await plan_indexes(draft_content, active_content, connector)
     refusals = [c.message for c in await precheck(draft_content, active_content, plan, connector) if c.refuses]
     if refusals:

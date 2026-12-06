@@ -13,5 +13,14 @@ export default defineConfig({
 	resolve: {
 		alias: { "@": src("./src") },
 	},
+	// The ELK layout loads `elk-worker.min.js` from beside its own bundle; pre-bundled, that URL points into
+	// `.vite/deps` where the worker is not, so it is served as is. Its CommonJS elkjs imports are still pre-bundled.
+	optimizeDeps: {
+		exclude: ["@invana/graph-layout-elkjs"],
+		include: [
+			"@invana/graph-layout-elkjs > elkjs/lib/elk-api.js",
+			"@invana/graph-layout-elkjs > elkjs/lib/elk.bundled.js",
+		],
+	},
 	server: { host: "localhost", port: 8300, strictPort: true },
 });

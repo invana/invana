@@ -1,0 +1,95 @@
+id: https://invana.io/models/UsAirTraffic
+name: UsAirTraffic
+description: Carriers, the airports they fly between and how much they flew, for US-reported scheduled passenger service in one year.
+prefixes:
+  linkml: https://w3id.org/linkml/
+imports:
+  - linkml:types
+default_range: string
+classes:
+  carrier:
+    description: An airline, keyed by its BTS carrier code.
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: BTS unique carrier code.
+      name:
+        range: string
+  airport:
+    description: An airport, keyed by its IATA code.
+    annotations:
+      invana_label: bts_airport
+    attributes:
+      code:
+        range: string
+        identifier: true
+        required: true
+        description: IATA code.
+      city:
+        range: string
+        description: City and state, as BTS names it.
+      country:
+        range: string
+        description: Two-letter country code.
+  service:
+    description: One carrier on one ordered airport pair for one calendar year.
+    attributes:
+      id:
+        range: string
+        identifier: true
+        required: true
+        description: Year, carrier, origin and destination, joined by dashes.
+      year:
+        range: integer
+        required: true
+      departures:
+        range: integer
+        description: Departures performed.
+      distance:
+        range: integer
+        description: Distance between the airports, in miles.
+      seats:
+        range: integer
+        annotations:
+          invana_tags: [commercial]
+      passengers:
+        range: integer
+        annotations:
+          invana_tags: [commercial]
+      freight:
+        range: integer
+        description: Freight carried, in pounds.
+        annotations:
+          invana_tags: [commercial]
+  operates:
+    description: A carrier operates a service.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: carrier
+        required: true
+      object:
+        range: service
+        required: true
+  departs_from:
+    description: A service leaves from an airport.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: service
+        required: true
+      object:
+        range: airport
+        required: true
+  arrives_at:
+    description: A service arrives at an airport.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: service
+        required: true
+      object:
+        range: airport
+        required: true

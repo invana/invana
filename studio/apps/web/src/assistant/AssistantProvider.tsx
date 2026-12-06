@@ -50,7 +50,7 @@ import {
 	assistantKeys,
 	readSession,
 	type SessionDetail,
-	stopTurn,
+	stopRun,
 	type ToolCall,
 	type TurnDone,
 	useStartSession,
@@ -473,6 +473,8 @@ export function AssistantProvider({
 							tokens_in: done.tokens_in,
 							tokens_out: done.tokens_out,
 							took_ms: done.took_ms,
+							limit: done.limit,
+							limit_at: done.limit_at,
 						};
 						log.push(settle(settled));
 						setLive((now) => (now ? { ...now, ...settled } : now));
@@ -521,7 +523,7 @@ export function AssistantProvider({
 
 	const stop = useCallback(() => {
 		if (!graph || !sessionId || !live || live.state !== "running") return;
-		void stopTurn(graph, sessionId, live.n).catch(() => undefined);
+		void stopRun(sessionId).catch(() => undefined);
 	}, [graph, sessionId, live]);
 
 	const value = useMemo<AssistantState>(

@@ -217,7 +217,8 @@ export function useCreateModel(graph: string) {
 export type FromData = components["schemas"]["FromDataOut"];
 export type StitchInfo = components["schemas"]["StitchOut"];
 export type StitchInput = components["schemas"]["StitchIn"];
-export type StitchSuggestion = components["schemas"]["Suggestion"];
+export type StitchSuggestion =
+	components["schemas"]["invana__backend__ontology__stitches__Suggestion"];
 
 /** A new model drafted from picked labels; each choice comes back with a reason, shown once. */
 export function useDraftFromData(graph: string) {
@@ -375,10 +376,8 @@ export function useDraft(graph: string, model: string) {
 		},
 		onSuccess: (changed) => {
 			if (changed) settle(queries, graph, changed);
-			else
-				void queries.invalidateQueries({
-					queryKey: modelKeys.model(graph, model),
-				});
+			// A discard: the Graph's own counts (its drafts open) change too, and the Graph's key holds the model's.
+			else void queries.invalidateQueries({ queryKey: modelKeys.graph(graph) });
 			void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
 			void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
 		},

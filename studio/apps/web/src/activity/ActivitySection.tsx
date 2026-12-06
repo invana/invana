@@ -35,6 +35,7 @@ export const ACTIONS: Record<Action, string> = {
 	user_changed: "Profile changed",
 	password_changed: "Password changed",
 	access_denied: "Access denied",
+	policy_changed: "Policy changed",
 	connection_created: "Connection added",
 	connection_updated: "Connection changed",
 	connection_deleted: "Connection deleted",

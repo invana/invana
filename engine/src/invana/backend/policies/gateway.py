@@ -1,0 +1,609 @@
+"""The gateway: the one path every step of a run takes before it reaches an LLM, a tool, a query or a file.
+
+One ``Gateway`` serves one run (an assistant turn, an agent's run, or an API call with no agent). Each step is
+written as a ``run_steps`` row before it is sent, with one ``step_fields`` row per field it carries and the text it
+sends, encrypted; a step that cannot be written is refused (``access.log_unavailable``). An agent's step needs a
+job and its destination a cap, else it is refused and the refusal is a step too::
+
+    gate = Gateway(database, box, user_id=me.id, agent_id=agent.id, graph=graph, session_id=s.id, turn_n=3)
+    reach = await gate.reach(provider)                    # job, cap and people, resolved for this destination
+    step = await gate.open(StepKind.LLM, provider, "qwen2.5", fields={"Care.Patient.name": Level.METADATA_ONLY},
+                           text=prompt)
+    ...                                                   # send it
+    await gate.settle(step, StepState.SENT, tokens_in=812, tokens_out=64, took_ms=930.0)
+
+A Masked value is sent as a stand-in (``PERSON_NAME_1``), one per value per session, kept encrypted in
+``stand_ins`` with its field and swapped back in the answer for the person, after the full answer. The leak check
+refuses a step whose text holds a real value the session has a stand-in for::
+
+    token = gate.stand_ins.token("Care.Person.name", "Aisha Khan")  # PERSON_NAME_1, the same all session
+    answer, flagged = gate.stand_ins.swap_back(text)      # real values back; unknown or altered stand-ins flagged
+    args = gate.stand_ins.swap_in(text, readable)          # real values in, for the fields ``readable`` lets through
+
+Once a query has sent the LLM a Readable value of a field (``settle(..., values=)``), every later LLM or tool step
+of the session must be allowed that field Readable too, else it is refused ``access.field``.
+
+A file step names its store as the destination; a read is checked against the LLM it goes to (``via``). Once a
+session has read a file, every later LLM or tool step in it must be allowed to read that path too, else it is refused
+``access.path`` on the side that holds it back, and so is a write to a path any cap of the person's reads while it
+does not read a file the session has read::
+
+    step = await gate.open(StepKind.FILE_READ, store, "cases/a.md", via=provider)
+    await gate.settle(step, StepState.SENT)              # the session now holds cases/a.md
+    await gate.open(StepKind.FILE_WRITE, store, "shared/a.md")  # refused when a cap reads shared/* but not cases/*
+
+``step_fields`` is partitioned by day: ``ensure_partitions`` makes the coming days' partitions and
+``drop_old_partitions`` drops the days past their keep, both from the daily sweep.
+"""
+
+import hashlib
+import hmac
+import json
+import re
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import delete, select, text, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from invana.backend.connectors.connections import Connection
+from invana.backend.core.db import Database
+from invana.backend.core.logging import get_logger
+from invana.backend.core.secrets import SecretBox
+from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.scope.scope import MASK
+from invana.backend.policies.compiled import FileAccess, Reach, compile_reach, load_policy
+from invana.backend.policies.destinations import is_private, private_networks
+from invana.backend.policies.errors import FieldRefused, Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
+from invana.backend.policies.models import (
+    AttachedAs,
+    Level,
+    PolicyAttachment,
+    RunStep,
+    StandIn,
+    StepField,
+    StepFieldDaily,
+    StepKind,
+    StepState,
+    StepText,
+)
+
+log = get_logger(__name__)
+
+STAND_IN = re.compile(r"\b([A-Z][A-Z0-9_]*)_(\d+)\b")
+SENDS = frozenset({StepKind.LLM, StepKind.TOOL})  # steps that leave the engine for a destination
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+def _held(value: str) -> bool:
+    """Whether ``value`` is one a stand-in hides: a real value of two characters or more."""
+    return len(value) > 1 and value != MASK
+
+
+def _word(value: str) -> re.Pattern[str]:
+    """``value`` as a whole word, so ``42`` is not found inside ``1427``."""
+    return re.compile(rf"(?<!\w){re.escape(value)}(?!\w)")
+
+
+def stand_in_kind(target: str) -> str:
+    """A field's stand-in name, its type and field upper-snake: ``Air.Passenger.fullName`` → ``PASSENGER_FULL_NAME``."""
+    type_name, prop = target.split(".")[-2:]
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", f"{type_name}_{prop}")
+    return re.sub(r"[^A-Za-z0-9]+", "_", words).strip("_").upper()
+
+
+@dataclass
+class StandIns:
+    """One session's stand-ins: a token per value, the same for the whole session; the values stay here.
+
+    A value people see as ``•••`` (a guardrail masks it) has no real value to hold: it gets a stand-in per record,
+    swapped back to ``•••``.
+    """
+
+    box: SecretBox
+    key: bytes
+    session_id: uuid.UUID | None
+    values: dict[str, str] = field(default_factory=dict)  # token → what it swaps back to
+    targets: dict[str, str] = field(default_factory=dict)  # token → Model.Type.field
+    tokens: dict[str, str] = field(default_factory=dict)  # digest → token
+    digests: dict[str, str] = field(default_factory=dict)  # token → digest
+    new: list[str] = field(default_factory=list)  # tokens made in this run, not yet saved
+
+    def _digest(self, value: str) -> str:
+        return hmac.new(self.key, f"{self.session_id}:{value}".encode(), hashlib.sha256).hexdigest()
+
+    async def load(self, session: AsyncSession) -> None:
+        """Read the session's stand-ins saved by earlier runs."""
+        if self.session_id is None:
+            return
+        for row in await session.scalars(select(StandIn).where(StandIn.session_id == self.session_id)):
+            self.values[row.token] = self.box.decrypt(row.value)["value"]
+            self.targets[row.token], self.digests[row.token] = row.target, row.digest
+            self.tokens[row.digest] = row.token
+
+    def token(self, target: str, value: str, *, record: str | None = None) -> str:
+        """The stand-in for ``value`` of ``target``: its own if it has one, else the next ``TYPE_FIELD_n``. With
+        ``record``, ``value`` is what people see (``•••``) and the stand-in is that record's."""
+        digest = self._digest(f"{target}#{record}" if record is not None else value)
+        if (found := self.tokens.get(digest)) is not None:
+            return found
+        kind = stand_in_kind(target)
+        n = 1 + sum(1 for t in self.targets if t.rsplit("_", 1)[0] == kind)
+        made = f"{kind}_{n}"
+        self.values[made], self.targets[made], self.tokens[digest], self.digests[made] = value, target, made, digest
+        self.new.append(made)
+        return made
+
+    async def save(self, session: AsyncSession) -> None:
+        """Write the stand-ins made in this run."""
+        if self.session_id is None or not self.new:
+            self.new.clear()
+            return
+        rows = [
+            {
+                "session_id": self.session_id,
+                "token": t,
+                "target": self.targets[t],
+                "digest": self.digests[t],
+                "value": self.box.encrypt({"value": self.values[t]}),
+            }
+            for t in self.new
+        ]
+        await session.execute(insert(StandIn).values(rows).on_conflict_do_nothing())
+        self.new.clear()
+
+    def leaked(self, sent: str) -> str | None:
+        """A stand-in whose real value is in ``sent``; None when none is."""
+        return next((t for t, v in self.values.items() if _held(v) and _word(v).search(sent)), None)
+
+    def swap_back(self, answer: str) -> tuple[str, list[str]]:
+        """``answer`` with each stand-in swapped for its value, and the stand-ins the map does not hold, flagged."""
+        flagged: list[str] = []
+
+        def back(match: re.Match[str]) -> str:
+            token = match.group(0)
+            if token in self.values:
+                return self.values[token]
+            if any(t.startswith(f"{match.group(1)}_") for t in self.values):
+                flagged.append(token)  # looks like one of ours, but this session never made it
+            return token
+
+        return STAND_IN.sub(back, answer), flagged
+
+    def swap_out(self, text: str) -> str:
+        """``text`` with each value the session holds a stand-in for swapped for it, longest first: an earlier
+        answer, swapped back for the person, goes to the LLM again as it was sent."""
+        for token, value in sorted(self.values.items(), key=lambda tv: -len(tv[1])):
+            if _held(value):
+                text = _word(value).sub(token, text)
+        return text
+
+    def swap_in(self, text: str, allowed: Callable[[str], bool]) -> str:
+        """``text`` with each stand-in whose field ``allowed`` lets through swapped for its real value; the rest, and
+        every stand-in for a value people see as ``•••``, stay."""
+
+        def into(match: re.Match[str]) -> str:
+            token = match.group(0)
+            value = self.values.get(token)
+            return value if value is not None and value != MASK and allowed(self.targets[token]) else token
+
+        return STAND_IN.sub(into, text)
+
+
+class Gateway:
+    """The steps of one run, each checked and written before it is sent."""
+
+    def __init__(
+        self,
+        database: Database,
+        box: SecretBox,
+        key: str,
+        *,
+        user_id: uuid.UUID,
+        agent_id: uuid.UUID | None,
+        graph: Graph | None,
+        session_id: uuid.UUID | None = None,
+        turn_n: int | None = None,
+        board_id: uuid.UUID | None = None,
+    ) -> None:
+        self.database = database
+        self.box = box
+        self.user_id = user_id
+        self.agent_id = agent_id
+        self.graph = graph
+        self.session_id = session_id
+        self.turn_n = turn_n
+        self.board_id = board_id
+        self.stand_ins = StandIns(box, key.encode(), session_id)
+        self._reaches: dict[uuid.UUID | None, Reach] = {}
+        self._private: dict[uuid.UUID, bool] = {}
+        self._fields: dict[uuid.UUID, tuple[uuid.UUID | None, dict[str, Level]]] = {}  # open steps' fields
+        self._reading: dict[uuid.UUID, tuple[uuid.UUID, str]] = {}  # open file reads: the store and the path
+        self.read: set[tuple[uuid.UUID, str]] = set()  # every file this session has read: the store and the path
+        self.held: set[str] = set()  # every field this session was sent a Readable value of: Model.Type.field
+        self.sent_stand_ins: dict[str, int] = {}  # Model.Type.field → the stand-ins this run's queries answered
+
+    async def begin(self) -> None:
+        """Read the session's stand-ins and the files it has read; call once before the first step."""
+        async with self.database.session() as session:
+            await self.stand_ins.load(session)
+            if self.session_id is not None:
+                found = await session.execute(
+                    select(RunStep.connection_id, RunStep.name).where(
+                        RunStep.session_id == self.session_id,
+                        RunStep.kind == StepKind.FILE_READ,
+                        RunStep.state == StepState.SENT,
+                        RunStep.rows.is_(None),  # a list answers its files in rows; only a read holds a file
+                        RunStep.connection_id.is_not(None),
+                    )
+                )
+                self.read |= {(c, n) for c, n in found}
+                held = await session.scalars(
+                    select(StepField.target)
+                    .join(RunStep, RunStep.id == StepField.step_id)
+                    .where(
+                        RunStep.session_id == self.session_id,
+                        RunStep.kind == StepKind.QUERY,
+                        RunStep.state == StepState.SENT,
+                        StepField.level == Level.READABLE,
+                    )
+                )
+                self.held |= set(held)
+
+    async def reach(self, destination: Connection | None) -> Reach:
+        """What this run's agent may carry to ``destination`` (None: the engine itself, for a query)."""
+        key = destination.id if destination else None
+        if key not in self._reaches:
+            async with self.database.session() as session:
+                self._reaches[key] = await compile_reach(
+                    session, agent_id=self.agent_id, destination=destination, graph=self.graph
+                )
+                if destination is not None:
+                    self._private[destination.id] = await is_private(destination, await private_networks(session))
+        return self._reaches[key]
+
+    async def open(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        *,
+        fields: dict[str, Level] | None = None,
+        stand_ins: dict[str, int] | None = None,
+        sent: str = "",
+        via: Connection | None = None,
+    ) -> uuid.UUID:
+        """Check the step and write it as ``open``; refused steps are written as ``refused`` and raised. ``via``: the
+        LLM a file read goes to, whose cap and label the step takes."""
+        reach = await self.reach(via or destination)
+        if self.agent_id is not None and reach.job is None:
+            await self._refuse(
+                kind, destination, name, NoJob("This agent has no job, so it sees nothing."), sent, via=via
+            )
+        if (
+            kind in SENDS
+            and destination is not None
+            and reach.cap is None
+            and (self.agent_id is not None or fields)  # with no agent, only the person's own words go uncapped
+        ):
+            await self._refuse(
+                kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there."), sent
+            )
+        if kind in SENDS and destination is not None:
+            await self._held_files(kind, destination, name, reach, sent)
+            await self._held_fields(kind, destination, name, reach, sent)
+        if kind is StepKind.FILE_WRITE and destination is not None and self.read:
+            await self._spread_files(destination, name)
+        if (token := self.stand_ins.leaked(sent)) is not None:
+            await self._refuse(
+                kind, destination, name, Leak(f"The step holds the real value behind {token}; it is not sent.")
+            )
+        step_id = await self._write(kind, destination, name, reach, fields or {}, stand_ins or {}, sent, via=via)
+        if kind is StepKind.FILE_READ and destination is not None:
+            self._reading[step_id] = (destination.id, name)
+        return step_id
+
+    async def _held_files(self, kind: StepKind, destination: Connection, name: str, reach: Reach, sent: str) -> None:
+        """Refuse a step to a destination that may not read a file this session has read: the LLM holds its text."""
+        for store_id, path in sorted(self.read, key=str):
+            found = reach.path(store_id, path)
+            if found.access is FileAccess.NONE:
+                side = found.limited_by or "cap"
+                policy = reach.cap if side == "cap" else reach.job
+                error = PathRefused(
+                    f"This conversation has read {path}, and {destination.name} may not read it, so nothing more is "
+                    "sent there.",
+                    side=side,
+                    policy=policy.name if policy else None,
+                    target=path,
+                )
+                await self._refuse(kind, destination, name, error, sent)
+
+    async def _held_fields(self, kind: StepKind, destination: Connection, name: str, reach: Reach, sent: str) -> None:
+        """Refuse a step to a destination that may not read a field this session was sent the value of: the LLM holds
+        it."""
+        for target in sorted(self.held):
+            type_name, prop = target.rsplit(".", 1)
+            found = reach.field(type_name, prop)
+            if found.level is not Level.READABLE:
+                side = found.limited_by or "cap"
+                policy = reach.cap if side == "cap" else reach.job
+                error = FieldRefused(
+                    f"This conversation was sent {target}, and {destination.name} may not read it, so nothing more is "
+                    "sent there.",
+                    side=side,
+                    policy=policy.name if policy else None,
+                    target=target,
+                )
+                await self._refuse(kind, destination, name, error, sent)
+
+    async def _spread_files(self, store: Connection, path: str) -> None:
+        """Refuse a write that a cap of the person's would read but a file this session has read it would not: the
+        written text may carry that file's."""
+        async with self.database.session() as session:
+            caps = (
+                await session.execute(
+                    select(PolicyAttachment.policy_id, Connection.name)
+                    .join(Connection, Connection.id == PolicyAttachment.connection_id)
+                    .where(Connection.owner_id == self.user_id, PolicyAttachment.kind == AttachedAs.CAP)
+                    .order_by(Connection.name)
+                )
+            ).all()
+            policies = [(await load_policy(session, policy_id), reader) for policy_id, reader in caps]
+        for cap, reader in policies:
+            if cap is None or cap.path(store.id, path) is FileAccess.NONE:
+                continue
+            for store_id, held in sorted(self.read, key=str):
+                if cap.path(store_id, held) is FileAccess.NONE:
+                    error = PathRefused(
+                        f"This conversation has read {held}, and {reader} may read {path} but not {held}, so {path} "
+                        "is not written.",
+                        side="cap",
+                        policy=cap.name,
+                        target=held,
+                    )
+                    await self._refuse(StepKind.FILE_WRITE, store, path, error)
+
+    async def _write(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        reach: Reach,
+        fields: dict[str, Level],
+        stand_ins: dict[str, int],
+        sent: str,
+        *,
+        refused: Refused | None = None,
+        via: Connection | None = None,
+    ) -> uuid.UUID:
+        step_id = uuid.uuid7()
+        day = _today()
+        try:
+            async with self.database.session() as session:
+                session.add(
+                    RunStep(
+                        id=step_id,
+                        session_id=self.session_id,
+                        turn_n=self.turn_n,
+                        board_id=self.board_id,
+                        user_id=self.user_id,
+                        agent_id=self.agent_id,
+                        graph_id=self.graph.id if self.graph else None,
+                        kind=kind,
+                        connection_id=destination.id if destination else None,
+                        name=name,
+                        job_policy_id=reach.job.id if reach.job else None,
+                        cap_policy_id=reach.cap.id if reach.cap else None,
+                        private=self._private.get((via or destination).id) if destination else None,
+                        state=StepState.REFUSED if refused else StepState.OPEN,
+                        refusal=refused.code if refused else None,
+                        refusal_detail={"detail": refused.detail, **refused.extra} if refused else None,
+                    )
+                )
+                await session.flush()
+                if fields:
+                    await session.execute(
+                        insert(StepField).values(
+                            [
+                                {
+                                    "step_id": step_id,
+                                    "day": day,
+                                    "target": t,
+                                    "graph_id": self.graph.id if self.graph else None,
+                                    "level": lv,
+                                    "stand_ins": stand_ins.get(t, 0),
+                                }
+                                for t, lv in fields.items()
+                            ]
+                        )
+                    )
+                if sent:
+                    session.add(
+                        StepText(step_id=step_id, session_id=self.session_id, text=self.box.encrypt({"text": sent}))
+                    )
+                await self.stand_ins.save(session)
+        except SQLAlchemyError as error:
+            log.warning("step_not_written", error=str(error))
+            raise LogUnavailable("The step could not be written, so it was not sent.") from error
+        self._fields[step_id] = (destination.id if destination else None, fields)
+        return step_id
+
+    async def _refuse(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        error: Refused,
+        sent: str = "",
+        *,
+        via: Connection | None = None,
+    ) -> None:
+        await self.record_refusal(kind, destination, name, error, sent, via=via)
+        raise error
+
+    async def record_refusal(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        error: Refused,
+        sent: str = "",
+        *,
+        via: Connection | None = None,
+    ) -> None:
+        """Write ``error`` as a refused step without raising it: part of a call was refused, and the rest goes on."""
+        reach = await self.reach(via or destination)
+        if not error.extra.get("side"):
+            side = {"access.no_job": "job", "access.no_cap": "cap"}.get(error.code)
+            policy = reach.cap if side == "cap" else reach.job
+            error.extra |= {k: v for k, v in {"side": side, "policy": policy.name if policy else None}.items() if v}
+        await self._write(kind, destination, name, reach, {}, {}, sent, refused=error, via=via)  # what it tried
+        error.recorded = True
+
+    async def refuse(
+        self,
+        kind: StepKind,
+        destination: Connection | None,
+        name: str,
+        error: Refused,
+        sent: str = "",
+        *,
+        via: Connection | None = None,
+    ) -> None:
+        """Write ``error`` as a refused step, with what it tried to send, then raise it."""
+        await self._refuse(kind, destination, name, error, sent, via=via)
+
+    async def settle(
+        self,
+        step_id: uuid.UUID,
+        state: StepState,
+        *,
+        tokens_in: int = 0,
+        tokens_out: int = 0,
+        took_ms: float = 0.0,
+        rows: int | None = None,
+        values: dict[str, Level] | None = None,
+        stand_ins: dict[str, int] | None = None,
+    ) -> None:
+        """Close a step: sent or failed, with its tokens, time and, for a query or a list, its rows; a sent step adds
+        to the day's roll-up, and a sent file read to what the session holds. ``values``: the fields a query sent the
+        LLM values of, at their level, with ``stand_ins`` the values sent as stand-ins; a Readable one the session
+        holds from then on."""
+        connection_id, fields = self._fields.pop(step_id, (None, {}))
+        fields = fields | (values or {})
+        reading = self._reading.pop(step_id, None)
+        if reading is not None and state is StepState.SENT and rows is None:
+            self.read.add(reading)
+        if state is StepState.SENT:
+            self.held |= {t for t, lv in (values or {}).items() if lv is Level.READABLE}
+            for t, n in (stand_ins or {}).items():
+                self.sent_stand_ins[t] = self.sent_stand_ins.get(t, 0) + n
+        async with self.database.session() as session:
+            await session.execute(
+                update(RunStep)
+                .where(RunStep.id == step_id)
+                .values(state=state, tokens_in=tokens_in, tokens_out=tokens_out, took_ms=took_ms, rows=rows)
+            )
+            if values:
+                sent = insert(StepField).values(
+                    [
+                        {
+                            "step_id": step_id,
+                            "day": _today(),
+                            "target": t,
+                            "graph_id": self.graph.id if self.graph else None,
+                            "level": lv,
+                            "stand_ins": (stand_ins or {}).get(t, 0),
+                        }
+                        for t, lv in values.items()
+                    ]
+                )
+                await session.execute(
+                    sent.on_conflict_do_update(
+                        index_elements=["step_id", "day", "target"],
+                        set_={"level": sent.excluded.level, "stand_ins": sent.excluded.stand_ins},
+                    )
+                )
+                await self.stand_ins.save(session)
+            if state is StepState.SENT and fields:
+                rows = [
+                    {
+                        "id": uuid.uuid7(),
+                        "day": _today(),
+                        "graph_id": self.graph.id if self.graph else None,
+                        "agent_id": self.agent_id,
+                        "connection_id": connection_id,
+                        "private": self._private.get(connection_id) if connection_id else None,
+                        "target": t,
+                        "level": lv,
+                        "steps": 1,
+                    }
+                    for t, lv in fields.items()
+                ]
+                stmt = insert(StepFieldDaily).values(rows)
+                await session.execute(
+                    stmt.on_conflict_do_update(
+                        constraint="uq_step_fields_daily_key", set_={"steps": StepFieldDaily.steps + 1}
+                    )
+                )
+
+
+async def clear_texts(session: AsyncSession, session_ids: list[uuid.UUID]) -> None:
+    """Clear what the steps of these conversations sent, for a conversation kept without its text; deleting a
+    conversation clears it too. The steps themselves stay for Activity."""
+    await session.execute(delete(StepText).where(StepText.session_id.in_(session_ids)))
+
+
+def _partition(day: date) -> str:
+    return f"step_fields_{day:%Y%m%d}"
+
+
+async def ensure_partitions(session: AsyncSession, *, ahead: int = 7) -> int:
+    """Make ``step_fields``' partitions for tomorrow and the ``ahead`` days after; the number made."""
+    made = 0
+    for n in range(1, ahead + 2):
+        day = _today() + timedelta(days=n)
+        exists = await session.scalar(text("SELECT to_regclass(:name)"), {"name": _partition(day)})
+        if exists is None:
+            await session.execute(
+                text(
+                    f'CREATE TABLE "{_partition(day)}" PARTITION OF step_fields '
+                    f"FOR VALUES FROM ('{day.isoformat()}') TO ('{(day + timedelta(days=1)).isoformat()}')"
+                )
+            )
+            made += 1
+    return made
+
+
+async def drop_old_partitions(session: AsyncSession, keep_days: int) -> int:
+    """Drop the days of ``step_fields`` older than ``keep_days`` (-1 keeps every day); the number dropped."""
+    if keep_days < 0:
+        return 0
+    cutoff = _today() - timedelta(days=keep_days)
+    names = await session.scalars(
+        text(
+            "SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid "
+            "JOIN pg_class p ON p.oid = i.inhparent "
+            "WHERE p.relname = 'step_fields' AND c.relname ~ '^step_fields_[0-9]{8}$'"
+        )
+    )
+    dropped = 0
+    for name in list(names):
+        if datetime.strptime(name.removeprefix("step_fields_"), "%Y%m%d").date() < cutoff:
+            await session.execute(text(f'DROP TABLE "{name}"'))
+            dropped += 1
+    await session.execute(delete(StepField).where(StepField.day < cutoff))  # what the default partition holds
+    return dropped
+
+
+def as_text(messages: list[dict[str, object]]) -> str:
+    """Messages as one text, the way a step keeps what it sent."""
+    return json.dumps(messages, ensure_ascii=False, default=str)

@@ -2,7 +2,7 @@
 
 The prompt names the Graph, lists its models by type name (each drawn as its draft
 when it has one), the stitches between them and the page the person is on, then the
-rules: it reads, it proposes and never writes, and it never sees a record's values::
+rules: it reads, it proposes and never writes, and it reads a record's values only at the levels its access gives::
 
     text = system_prompt(graph_name, overview, page="Global model, airport selected")
     messages = [Message(role="system", text=text), *history(turns), Message(role="user", text=question)]
@@ -22,7 +22,9 @@ properties, and the stitches that join models.
 - You read through tools and answer briefly, in Markdown. Call a tool rather than guess.
 - You never change anything yourself. To change a model or add a stitch, call propose; the person accepts or \
 rejects each step.
-- You never see record values. find_records answers how many records match; the person sees the rows.
+- find_records answers how many records match and the first rows, each value at the level your access gives: \
+the value, a stand-in such as PASSENGER_NAME_1, or nothing. Write a stand-in as it is; the person reads the real \
+value. The person sees every matching row.
 - Name types as Model.type when two models share a type name.
 - Do not build a plan or a board on a deprecated type or property; if asked for one, say it is deprecated and \
 offer another way.

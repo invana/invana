@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.record.recorder import fold_graph_usage
 from invana.backend.connectors.connections import Connection, get_connection
 from invana.backend.connectors.manifest import Category
 from invana.backend.connectors.registry import connector_registry
@@ -124,6 +125,7 @@ async def update_graph(
 async def delete_graph(session: AsyncSession, name: str, owner_id: uuid.UUID) -> Graph:
     """Delete a Graph and, with it, its models; the connection stays."""
     graph = await get_graph(session, name, owner_id)
+    await fold_graph_usage(session, graph.id)
     await session.delete(graph)
     return graph
 

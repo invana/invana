@@ -11,7 +11,8 @@ uploading, downloading and discarding::
 
 A connection deleted while it is storage leaves none picked. Every user has a
 default from their first sign-in, the bundled RustFS unless ``INVANA_STORAGE_*``
-names another store; it is made once, and the user's later pick is kept::
+names another store, under their own prefix ``users/<user id>`` of the shared
+bucket; it is made once, and the user's later pick is kept::
 
     await ensure_default_storage(session, box, settings, user.id)   # None when nothing needed doing
 """
@@ -91,6 +92,11 @@ async def storage(
     return await pool.guarded(connection, principal, record)
 
 
+def default_prefix(user_id: uuid.UUID) -> str:
+    """The user's own prefix in the shared default bucket, so no two people's default storage lists the same files."""
+    return f"users/{user_id}"
+
+
 async def ensure_default_storage(
     session: AsyncSession, box: SecretBox, settings: Settings, user_id: uuid.UUID
 ) -> Connection | None:
@@ -105,6 +111,7 @@ async def ensure_default_storage(
         return None
     values = {
         "bucket": settings.storage_bucket,
+        "prefix": default_prefix(user_id),
         "endpoint_url": settings.storage_url or None,
         "access_key_id": settings.storage_access_key,
         "secret_access_key": settings.storage_secret_key.get_secret_value(),

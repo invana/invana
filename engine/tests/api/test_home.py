@@ -59,6 +59,8 @@ def test_a_returning_user_sees_their_place_boards_drafts_and_what_was_published_
         client.post(f"{graph}/models/Ports/draft", headers=owner)
         client.post(f"{graph}/models/Ports/draft/node-types", json={"name": "Dock", "properties": []}, headers=owner)
         client.post(f"{graph}/models/Hubs/draft", headers=owner)
+        gate = {"name": "Gate", "properties": [{"name": "code", "key": True}]}
+        client.post(f"{graph}/models/Hubs/draft/node-types", json=gate, headers=owner)  # v2 stages a change
         client.post(f"{graph}/models/Hubs/publish", json={"note": "same"}, headers=owner)
         place = client.get(f"{graph}/place", headers=owner).json()
         home = client.get("/api/me/home", headers=owner).json()

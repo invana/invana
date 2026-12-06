@@ -17,6 +17,13 @@ class VersionNotDraft(Conflict):
     title = "Not a draft"
 
 
+class VersionNothingStaged(Conflict):
+    """A draft that changes nothing against the active version is not published."""
+
+    code = "version.nothing_staged"
+    title = "Nothing staged"
+
+
 class PublishChangeFailed(InvanaError):
     """The database refused an index or constraint change; the version stays a draft."""
 

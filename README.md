@@ -123,7 +123,7 @@ make dev                  # the engine on :8200 and Studio on :8300
 | Graph database | Neo4j (Cypher) and ArcadeDB (Gremlin) start by default. Memgraph and JanusGraph are Compose profiles, for example `docker compose --profile memgraph up -d`, or both with `--profile extra-dbs` |
 | Storage | S3-compatible (RustFS) on <http://localhost:9000>, bucket `invana-storage`, keys `invana` / `change_this_password`; add it as an S3 connection with that endpoint |
 | Telemetry | HyperDX, with `docker compose --profile telemetry up -d` |
-| Demo data | [The airways demo](demos/airways/README.md): models, records, links between models and guardrails, step by step |
+| Demo data | [Three demos](demos/README.md): air routes, US air traffic and World Bank indicators, step by step, with stitches between them and a guardrail |
 
 > **This is the development stack.** Before anyone else can reach it, set `INVANA_SECRET_KEY` and
 > `INVANA_ENCRYPTION_KEY` ([CONTRIBUTING.md › Environment variables](CONTRIBUTING.md#environment-variables))

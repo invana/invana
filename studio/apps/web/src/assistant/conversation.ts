@@ -49,6 +49,9 @@ export interface PanelTurn {
 	tokens_out?: number;
 	/** The turn in counters, the engine's; none while it streams. */
 	report?: TurnOut["report"];
+	/** The limit it ended at, and that limit's value then. */
+	limit?: TurnOut["limit"];
+	limit_at?: number | null;
 	error?: { code: string; detail: string };
 }
 
@@ -469,8 +472,22 @@ export function toSpec(
 	};
 }
 
-/** One turn as the thread draws it: the person's question, then the answer. */
+/** Why an answer may be incomplete: the turn ended at its limit; nothing when it answered on its own. */
+export function limitNote(
+	limit: TurnOut["limit"] | undefined,
+	at: number | null | undefined,
+): string | undefined {
+	if (!limit || at == null) return undefined;
+	const what =
+		limit === "steps"
+			? `${at.toLocaleString()} ${at === 1 ? "tool call" : "tool calls"}`
+			: `${at.toLocaleString()} tokens`;
+	return `Ended at its limit of ${what}, so this answer may be incomplete.`;
+}
+
+/** One turn as the thread draws it: the person's question, the answer, and a note when it ended at its limit. */
 export function exchange(t: PanelTurn, live: LiveState = NO_LIVE): Turn[] {
+	const limited = limitNote(t.limit, t.limit_at);
 	return [
 		{
 			id: `q${t.n}`,
@@ -480,5 +497,8 @@ export function exchange(t: PanelTurn, live: LiveState = NO_LIVE): Turn[] {
 			at: t.created_at,
 		},
 		answer(t, live),
+		...(limited
+			? [{ id: `limit${t.n}`, role: "note" as const, text: limited }]
+			: []),
 	];
 }

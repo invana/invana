@@ -48,13 +48,7 @@ import { PropertyDialog } from "./PropertyDialog";
 import { PublishDialog } from "./PublishDialog";
 import { modelPaths } from "./paths";
 import { type Property, useDraft, useDraftCheck, useModel } from "./queries";
-import {
-	DeprecatedNote,
-	StatusBadge,
-	StatusMenu,
-	TagChips,
-	TagsPopover,
-} from "./standing";
+import { StatusBadge, StatusMenu, TagChips, TagsPopover } from "./standing";
 import { TypeHistory } from "./TypeHistory";
 import { InheritedProperties, TypeGeo, TypeKind } from "./TypeKind";
 
@@ -308,7 +302,6 @@ export function TypePage() {
 						</>
 					}
 				/>
-				{node.status === "deprecated" && <DeprecatedNote />}
 				{node.iri && (
 					<a
 						href={node.iri}
@@ -444,6 +437,7 @@ export function TypePage() {
 				graph={graph}
 				owner={node.name}
 				initial={editing ?? null}
+				taken={node.properties.map((x) => x.name)}
 				open={editing !== undefined}
 				onOpenChange={(o) => !o && setEditing(undefined)}
 				onSave={saveProperty}

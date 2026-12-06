@@ -24,6 +24,7 @@ const USER_FACING = new Set([
 	"source_refused",
 	"version.invalid",
 	"version.not_draft",
+	"version.nothing_staged",
 	"publish.change_failed",
 	"publish.precheck_failed",
 	"world.invalid",
@@ -33,10 +34,11 @@ const USER_FACING = new Set([
 	"username_taken",
 	"email_taken",
 	"username_rename_limit",
+	"auth.reauth_required",
 ]);
 
-/** Families whose every code is worded for the user: a board's spec check and a plan's issues. */
-const USER_FACING_FAMILIES = ["board.", "plan."];
+/** Families whose every code is worded for the user: a board's spec check, a plan's issues, an agent's and a policy's. */
+const USER_FACING_FAMILIES = ["board.", "plan.", "agent.", "policy."];
 
 function isProblem(value: unknown): value is Problem {
 	return (
@@ -47,8 +49,16 @@ function isProblem(value: unknown): value is Problem {
 	);
 }
 
-/** The sentence to show for an error body the engine returned. */
-export function problemMessage(error: unknown): string {
+/** The engine's body, also from inside an error that carries it as `problem`. */
+function bodyOf(error: unknown): unknown {
+	return typeof error === "object" && error !== null && "problem" in error
+		? error.problem
+		: error;
+}
+
+/** The sentence to show for an error body the engine returned, or an error that carries one. */
+export function problemMessage(failure: unknown): string {
+	const error = bodyOf(failure);
 	if (
 		isProblem(error) &&
 		(USER_FACING.has(error.code) ||

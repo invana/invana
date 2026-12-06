@@ -4,10 +4,14 @@ No graph database is read: the Graph's connection points nowhere and AirRoutes i
 """
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from invana.backend.access.identity.models import User
+from invana.backend.access.record.recorder import UsageDaily
 from invana.backend.core.config import Settings
 from tests.api.test_connections import _bearer
 from tests.api.test_model_health import _airroutes
@@ -69,3 +73,43 @@ def test_a_connection_is_blocked_by_its_graph_and_the_graph_takes_everything_in_
     assert client.delete(GRAPH, headers=owner).status_code == 204
     assert client.get(f"/api/connections/{connection}/delete-impact", headers=owner).json()["can_delete"] is True
     assert client.delete(f"/api/connections/{connection}", headers=owner).status_code == 204
+
+
+def test_deleting_a_graph_folds_its_worlds_usage_onto_the_rows_with_no_world(
+    client: TestClient, settings: Settings, owner: dict[str, str]
+) -> None:
+    _airroutes(client, settings, owner, "grace")
+    connection = client.get("/api/connections", headers=owner).json()[0]["id"]
+    assert client.post(f"{GRAPH}/worlds", json={"name": "ports", "models": ["AirRoutes"]}, headers=owner).is_success
+    world = client.get(f"{GRAPH}/worlds/ports", headers=owner).json()["id"]
+    today = datetime.now(UTC).date()
+
+    async def seed() -> None:
+        async with client.app.state.database.session() as session:
+            grace = await session.scalar(select(User.id).where(User.username == "grace"))
+            for world_id, calls in ((None, 3), (world, 4)):  # the same key, but for the World
+                session.add(
+                    UsageDaily(
+                        day=today,
+                        connection_id=connection,
+                        tool="read_schema",
+                        user_id=grace,
+                        world_id=world_id,
+                        calls=calls,
+                        refused=0,
+                        failed=0,
+                        duration_buckets=[0] * 15,
+                        tokens_in=0,
+                        tokens_out=0,
+                    )
+                )
+
+    async def rows() -> list[tuple[object, int]]:
+        async with client.app.state.database.session() as session:
+            return [(r.world_id, r.calls) for r in await session.scalars(select(UsageDaily))]
+
+    client.portal.call(seed)
+    deleted = client.delete(GRAPH, headers=owner)
+
+    assert deleted.status_code == 204, deleted.text
+    assert client.portal.call(rows) == [(None, 7)]

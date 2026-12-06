@@ -133,7 +133,7 @@ def reach(models: list[tuple[Model, Content]]) -> list[tuple[str, Property, set[
     return found
 
 
-def _matches(target: str, models: list[tuple[Model, Content]]) -> list[tuple[str, str, str]]:
+def resolve_target(target: str, models: list[tuple[Model, Content]]) -> list[tuple[str, str, str]]:
     """The (``Model.Type``, property, reason) ``target`` names; a type named covers its subtypes."""
     if target.startswith(TAG_TARGET):
         tag = target.removeprefix(TAG_TARGET)
@@ -191,7 +191,7 @@ async def _out(session: AsyncSession, graph: Graph, rail: Guardrail) -> Guardrai
         name=rail.name,
         rule=rail.rule,
         target=rail.target,
-        matches=len(_matches(rail.target, await actives(session, graph))),
+        matches=len(resolve_target(rail.target, await actives(session, graph))),
         updated_at=rail.updated_at,
     )
 
@@ -201,7 +201,8 @@ async def target_matches(session: AsyncSession, graph: Graph, target: str) -> Ta
     malformed = _malformed(target)
     if malformed:
         return TargetMatches(target=target, matches=[], problem=malformed)
-    found = [Match(property=f"{t}.{p}", reason=why) for t, p, why in _matches(target, await actives(session, graph))]
+    models = await actives(session, graph)
+    found = [Match(property=f"{t}.{p}", reason=why) for t, p, why in resolve_target(target, models)]
     problem = None if found else f"{target} matches no property in {graph.name}'s active versions."
     return TargetMatches(target=target, matches=found, problem=problem)
 
@@ -272,7 +273,7 @@ async def guarded(session: AsyncSession, graph: Graph) -> Guarded:
     for rail in await session.scalars(select(Guardrail).where(Guardrail.graph_id == graph.id)):
         if rail.rule is GuardrailRule.NEVER_LEAVES and _whole_type(rail.target):
             out.types |= _types_under(rail.target, models)
-        for type_name, prop, _ in _matches(rail.target, models):
+        for type_name, prop, _ in resolve_target(rail.target, models):
             rules = out.properties.setdefault(type_name, {})
             if rules.get(prop) is not GuardrailRule.NEVER_LEAVES:
                 rules[prop] = rail.rule

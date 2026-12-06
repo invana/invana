@@ -22,6 +22,8 @@ from invana.api.errors import install_error_handlers
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from invana.api.routers import (
     access,
+    activity,
+    agents,
     assistant,
     boards,
     connections,
@@ -31,6 +33,7 @@ from invana.api.routers import (
     home,
     llms,
     ontology,
+    policies,
     sign_in,
     storage,
     users,
@@ -39,6 +42,7 @@ from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.access.record.recorder import AccessRecorder, delete_expired_events
+from invana.backend.ai.file_tools import drop_old_undo
 from invana.backend.ai.preferences import delete_expired
 from invana.backend.ai.sessions import fail_stale_turns
 from invana.backend.boards.boards import prune_versions
@@ -49,6 +53,7 @@ from invana.backend.core.logging import configure_logging, get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.core.telemetry import configure_telemetry
 from invana.backend.graphdata.run import stop_loads, sweep_interrupted
+from invana.backend.policies.gateway import drop_old_partitions, ensure_partitions
 
 log = get_logger(__name__)
 
@@ -68,7 +73,8 @@ SWEEP_EVERY_SECONDS = 24 * 3600
 
 
 async def _sweep_sessions(database: Database, settings: Settings) -> None:
-    """Settle stale turns, delete sessions and access events past their keep days, and prune board versions.
+    """Settle stale turns, delete sessions and access events past their keep days, prune board versions, and keep the
+    step log's day partitions: the coming days made, the days past the access events' keep dropped.
 
     At start, then daily.
     """
@@ -79,6 +85,9 @@ async def _sweep_sessions(database: Database, settings: Settings) -> None:
                 gone = await delete_expired(session, settings)
                 await prune_versions(session)  # the board versions no fork can take
                 old = await delete_expired_events(session, settings.access_events_keep_days)
+                await ensure_partitions(session)  # the step log's coming days
+                await drop_old_partitions(session, settings.access_events_keep_days)
+                await drop_old_undo(session)  # what agents' writes replaced, past its keep
             if failed:
                 log.warning("turns_interrupted", turns=failed)
             if gone:
@@ -155,5 +164,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(boards.router)
     app.include_router(home.router)
     app.include_router(users.router)
+    app.include_router(policies.router)
+    app.include_router(agents.router)
+    app.include_router(activity.router)
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

@@ -32,7 +32,13 @@ from itertools import islice
 from typing import Any, BinaryIO
 
 from invana.backend.connectors.sources.datasets.base import BATCH, Dataset, DatasetConnector, DatasetField
-from invana.backend.connectors.sources.datasets.tools import CREATE_FILES, DELETE_FILES, READ_ROWS, UPDATE_FILES
+from invana.backend.connectors.sources.datasets.tools import (
+    CREATE_FILES,
+    DELETE_FILES,
+    LIST_DATASETS,
+    READ_ROWS,
+    UPDATE_FILES,
+)
 from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import tool
 from invana.backend.core.errors import Conflict, NotFound, SourceRefused, ValidationFailed
@@ -149,7 +155,7 @@ class FileConnector(DatasetConnector):
 
     @abstractmethod
     async def _list(self, limit: int) -> list[StoredFile]:
-        """Up to ``limit`` readable files under the prefix, in the store's order."""
+        """Up to ``limit`` files of any kind under the prefix, in the store's order."""
 
     @abstractmethod
     async def _read(self, file: StoredFile, limit: int) -> bytes:
@@ -237,6 +243,12 @@ class FileConnector(DatasetConnector):
         file = await self._held(path)
         await self._remove(file.name)
 
+    @tool(LIST_DATASETS)
+    async def file_names(self) -> tuple[list[str], bool]:
+        """The paths of the first ``MAX_FILES`` files of any kind, and whether the store holds more; never read."""
+        files, more = await self._listing()
+        return [f.name for f in files], more
+
     async def _listing(self) -> tuple[list[StoredFile], bool]:
         """The first ``MAX_FILES`` files, and whether the store holds more."""
         files = await self._list(MAX_FILES + 1)
@@ -254,7 +266,7 @@ class FileConnector(DatasetConnector):
             return []
 
     async def datasets(self) -> list[Dataset]:
-        files, _ = await self._listing()
+        files = [f for f in (await self._listing())[0] if readable(f.name)]
         reads = asyncio.Semaphore(READS_AT_ONCE)
 
         async def one(file: StoredFile) -> Dataset:
@@ -266,7 +278,7 @@ class FileConnector(DatasetConnector):
 
     async def rows(self, dataset: str, limit: int) -> list[dict[str, Any]]:
         files, _ = await self._listing()
-        file = next((f for f in files if f.name == dataset), None)
+        file = next((f for f in files if f.name == dataset and readable(f.name)), None)
         if file is None:
             raise NotFound(f"{self.manifest.title} holds no file {dataset!r}.")
         data = b"" if file.name.lower().endswith(".json") and file.size > MAX_READ else await self._read(file, MAX_READ)
@@ -276,8 +288,9 @@ class FileConnector(DatasetConnector):
             raise SourceRefused(f"{self.manifest.title} cannot read {dataset!r} as rows: {error}") from error
 
     async def stats(self) -> Stats:
-        """How many files, and their size added up; listed, never read."""
-        files, more = await self._listing()
+        """How many files read as datasets, and their size added up; listed, never read."""
+        listed, more = await self._listing()
+        files = [f for f in listed if readable(f.name)]
         return Stats(
             figures=[
                 Figure(

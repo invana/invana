@@ -28,7 +28,7 @@ from invana.backend.ai.preferences import (
     set_preferences,
 )
 from invana.backend.ai.proposals import ProposalOut, get_proposal
-from invana.backend.ai.runtime import Context, Event, begin, run, stop
+from invana.backend.ai.runtime import Context, Event, begin, run
 from invana.backend.ai.sessions import (
     AssistantLlm,
     SessionDetail,
@@ -182,14 +182,6 @@ async def ask(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
-
-
-@router.post("/sessions/{session_id}/turns/{n}/stop", status_code=status.HTTP_204_NO_CONTENT)
-async def stop_turn(
-    graph: str, session_id: uuid.UUID, n: int, request: Request, principal: CurrentPrincipal, database: DatabaseDep
-) -> None:
-    """Stop a running turn; it ends before its next step, and what it read is kept."""
-    await stop(await _context(request, database, graph, principal), session_id, n)
 
 
 @router.get("/proposals/{proposal_id}")

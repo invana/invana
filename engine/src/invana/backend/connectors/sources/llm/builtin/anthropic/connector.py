@@ -119,7 +119,8 @@ class AnthropicConnector(LlmProvider):
 
 
 def _messages(turns: list[Message]) -> list[dict[str, Any]]:
-    """The API's messages: an assistant's tool calls as ``tool_use`` blocks, a run of tool answers as one user turn."""
+    """The API's messages: an assistant's tool calls as ``tool_use`` blocks, a run of tool answers (and words after
+    them) as one user turn."""
     sent: list[dict[str, Any]] = []
     for m in turns:
         if m.role == "tool":
@@ -132,6 +133,8 @@ def _messages(turns: list[Message]) -> list[dict[str, Any]]:
             blocks: list[dict[str, Any]] = [{"type": "text", "text": m.text}] if m.text else []
             blocks += [{"type": "tool_use", "id": c.id, "name": c.name, "input": c.arguments} for c in m.tool_calls]
             sent.append({"role": "assistant", "content": blocks})
+        elif m.role == "user" and sent and sent[-1]["role"] == "user" and isinstance(sent[-1]["content"], list):
+            sent[-1]["content"].append({"type": "text", "text": m.text})  # words after tool answers: the same turn
         else:
             sent.append({"role": m.role, "content": m.text})
     return sent

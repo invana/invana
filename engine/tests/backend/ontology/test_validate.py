@@ -1,4 +1,5 @@
-"""A version is valid only when no property is stored under a provenance key, and each type's geo names two numbers."""
+"""A version is valid only when no property is stored under a provenance key, each type's geo names two numbers and no
+two concrete types share a database label."""
 
 from invana.backend.ontology.models.base import Content, Geo, NodeTypeShape, Property, Range
 from invana.backend.ontology.models.hierarchy import effective
@@ -35,3 +36,21 @@ def test_a_geo_on_two_numbers_passes_is_inherited_and_suggested_and_a_text_or_ha
     )
     assert [(i.code, i.where) for i in validate_content(text)] == [("geo.bad_range", "airport.geo.lon")]
     assert [i.code for i in validate_content(half)] == ["geo.half"]
+
+
+def test_two_concrete_types_on_one_label_are_refused_and_an_abstract_parent_shares_none() -> None:
+    key = Property(name="id", key=True)
+    shared = Content(
+        node_types=[
+            NodeTypeShape(name="aircraft", label="plane", properties=[key]),
+            NodeTypeShape(name="plane", properties=[key]),
+        ]
+    )
+    vehicle = NodeTypeShape(name="vehicle", label="Plane", abstract=True, properties=[key])
+    apart = Content(node_types=[vehicle, NodeTypeShape(name="Plane", extends=vehicle.key)])
+
+    assert [(i.code, i.where) for i in validate_content(shared)] == [
+        ("type.label_shared", "aircraft"),
+        ("type.label_shared", "plane"),
+    ]
+    assert validate_content(apart) == []

@@ -7,6 +7,7 @@ must be in use, and each call is recorded with its LLM and tokens. A person sets
 their default LLM per job, recorded as ``llm_defaults_changed``.
 """
 
+import time
 import uuid
 from typing import Annotated, Any, Literal
 
@@ -37,6 +38,8 @@ from invana.backend.connectors.sources.llm.base import (
     Message,
 )
 from invana.backend.core.errors import ValidationFailed
+from invana.backend.policies.gateway import Gateway, as_text
+from invana.backend.policies.models import StepKind, StepState
 
 router = APIRouter(tags=["llms"])
 
@@ -174,10 +177,34 @@ async def set_llms(
 async def generate(
     connection_id: uuid.UUID, body: GenerateIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> Generated:
-    """One answer from an LLM in use; recorded with its tokens."""
-    _, provider = await _provider(request, database, connection_id, principal)
+    """One answer from an LLM in use, through the gateway as a step with no agent; recorded with its tokens."""
+    connection, provider = await _provider(request, database, connection_id, principal)
     messages = [Message(role=m.role, text=m.text) for m in body.messages]
-    return await provider.generate(llm=body.llm, messages=messages, max_tokens=body.max_tokens)
+    settings = request.app.state.settings
+    gate = Gateway(
+        database,
+        request.app.state.secret_box,
+        settings.encryption_key,
+        user_id=principal.user_id,
+        agent_id=None,
+        graph=None,
+    )
+    sent = as_text([m.model_dump() for m in messages])
+    step = await gate.open(StepKind.LLM, connection, body.llm, sent=sent)
+    began = time.perf_counter()
+    try:
+        answer = await provider.generate(llm=body.llm, messages=messages, max_tokens=body.max_tokens)
+    except BaseException:
+        await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
+        raise
+    await gate.settle(
+        step,
+        StepState.SENT,
+        tokens_in=answer.tokens_in,
+        tokens_out=answer.tokens_out,
+        took_ms=(time.perf_counter() - began) * 1000,
+    )
+    return answer
 
 
 @router.get("/api/llm-defaults")

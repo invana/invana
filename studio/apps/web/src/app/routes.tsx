@@ -5,7 +5,20 @@
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
 import { createBrowserRouter, Navigate, useParams } from "react-router";
+import { ActivityPage } from "@/access/ActivityPage";
+import { CheckPage } from "@/access/CheckPage";
+import { EventsPage } from "@/access/EventsPage";
+import { NewPolicyPage } from "@/access/NewPolicyPage";
+import { useAccessNavVertical } from "@/access/nav";
+import { OverviewPage } from "@/access/OverviewPage";
+import { PoliciesPage } from "@/access/PoliciesPage";
+import { PolicyPage } from "@/access/PolicyPage";
 import { AdminPage } from "@/admin/AdminPage";
+import { AgentPage } from "@/agents/AgentPage";
+import { AgentsPage } from "@/agents/AgentsPage";
+import { useAgentsNavVertical } from "@/agents/nav";
+import { RunPage } from "@/agents/RunPage";
+import { RunsPage } from "@/agents/RunsPage";
 import { ExplorePage } from "@/explore/ExplorePage";
 import { useExploreNavVertical } from "@/explore/nav";
 import { explorePaths } from "@/explore/paths";
@@ -91,6 +104,90 @@ export const router = createBrowserRouter([
 										path: "access",
 										handle: crumb("Access record"),
 										element: <AdminPage tab="access" />,
+									},
+								],
+							},
+							{
+								// Agents is install-wide: the person's own agents and runs, in every Graph.
+								path: "agents",
+								handle: {
+									navVertical: useAgentsNavVertical,
+								} satisfies ShellHandle,
+								children: [
+									{
+										index: true,
+										handle: crumb("Agents"),
+										element: <AgentsPage />,
+									},
+									{
+										path: "runs",
+										handle: crumb("Runs"),
+										element: <RunsPage />,
+									},
+									{
+										path: "runs/:run",
+										handle: {
+											crumb: (p) => ["Runs", p.run ?? ""],
+										} satisfies ShellHandle,
+										element: <RunPage />,
+									},
+									{
+										path: ":agent",
+										handle: {
+											crumb: (p) => ["Agents", p.agent ?? ""],
+										} satisfies ShellHandle,
+										element: <AgentPage />,
+									},
+								],
+							},
+							{
+								// Access is install-wide: the person's own policies, what they let through, and every step.
+								path: "access",
+								handle: {
+									navVertical: useAccessNavVertical,
+								} satisfies ShellHandle,
+								children: [
+									{
+										index: true,
+										handle: crumb("Overview"),
+										element: <OverviewPage />,
+									},
+									{
+										path: "policies",
+										handle: crumb("Policies"),
+										element: <PoliciesPage />,
+									},
+									{
+										path: "policies/new",
+										handle: crumb("Policies", "New policy"),
+										element: <NewPolicyPage />,
+									},
+									{
+										path: "policies/:policy",
+										handle: {
+											// The third crumb is the open tab, which PolicyPage names (`?tab=` is not a param).
+											crumb: (p) => [
+												"Policies",
+												p.policy ?? "",
+												`${p.policy}:tab`,
+											],
+										} satisfies ShellHandle,
+										element: <PolicyPage />,
+									},
+									{
+										path: "check",
+										handle: crumb("Check access"),
+										element: <CheckPage />,
+									},
+									{
+										path: "activity",
+										handle: crumb("Activity"),
+										element: <ActivityPage />,
+									},
+									{
+										path: "activity/events",
+										handle: crumb("Activity", "Events"),
+										element: <EventsPage />,
 									},
 								],
 							},

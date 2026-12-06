@@ -62,7 +62,10 @@ export function PublishDialog({
 	const prechecks = check.data?.prechecks ?? [];
 	const refusals = prechecks.filter((c) => c.refuses);
 	const warnings = prechecks.filter((c) => !c.refuses);
-	const blocked = (check.data?.issues.length ?? 0) > 0 || refusals.length > 0;
+	// A draft that stages nothing against the active version is refused (version.nothing_staged).
+	const empty = model.active != null && check.data?.staged.length === 0;
+	const blocked =
+		(check.data?.issues.length ?? 0) > 0 || refusals.length > 0 || empty;
 	// The note is required: why this version, kept on it and in History.
 	const unnoted = note.trim() === "";
 
@@ -283,6 +286,12 @@ export function PublishDialog({
 						<Button variant="outline" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
+						{empty && (
+							<span className="text-muted-foreground mr-auto self-center text-sm">
+								Nothing is staged against v{model.active}: change something, or
+								discard the draft.
+							</span>
+						)}
 						{unnoted && !blocked && (
 							<span className="text-muted-foreground mr-auto self-center text-sm">
 								Write why this version, to publish: it goes into History.

@@ -29,7 +29,8 @@ export type Story = S["Story"];
 export type StoryRead = S["StoryRead"];
 export type StepRead = S["StepRead"];
 export type RefRead = S["RefRead"];
-export type RunDetail = S["RunDetail"];
+export type RunDetail =
+	S["invana__backend__ontology__queryplan__log__RunDetail"];
 
 async function unwrap<T>(
 	call: Promise<{ data?: T; error?: unknown }>,

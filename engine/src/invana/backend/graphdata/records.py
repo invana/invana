@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import User
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.sources.graph.base import Search
+from invana.backend.connectors.sources.graph.base import MatchFilter, Scope, ScopeRule, Search
 from invana.backend.connectors.tools import feature
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import ValidationFailed
@@ -39,6 +39,7 @@ from invana.backend.graphdata.loads import How, Load, LoadChange, LoadRecord, Re
 from invana.backend.graphdata.run import Acting, guarded_graph
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Property, Range, is_provenance
+from invana.backend.ontology.queryplan.ir import Filter
 from invana.backend.ontology.scope.guardrails import GuardrailRule
 from invana.backend.ontology.scope.scope import MASK, ScopedType, WorldScope, world_scope
 
@@ -226,6 +227,22 @@ def _search(ws: WorldScope, t: _Type, q: str | None) -> Search | None:
     return Search(keys=picked, text=q)
 
 
+def _narrowed(scope: Scope, t: _Type, within: list[Filter] | None) -> Scope:
+    """``scope`` with ``within`` added to ``t``'s rule, so the database keeps only the records they hold for."""
+    if not within:
+        return scope
+    extra = []
+    for f in within:
+        prop = next((p for p in t.scoped.properties if p.name == f.property), None)
+        if prop is None:
+            raise ValidationFailed(f"{t.scoped.name} has no property {f.property}.")
+        extra.append(MatchFilter(key=prop.db_key, op=f.op, value=f.value))
+    nodes = [ScopeRule(name=r.name, where=[*r.where, *extra]) if r.name == t.scoped.db else r for r in scope.nodes]
+    if not any(r.name == t.scoped.db for r in scope.nodes):
+        nodes.append(ScopeRule(name=t.scoped.db, where=extra))
+    return Scope(nodes=nodes, edges=scope.edges)
+
+
 def _where(ws: WorldScope, t: _Type, where: dict[str, str] | None) -> dict[str, Any] | None:
     """Filters by property name, read as their ranges and keyed by database key; a guarded one is refused."""
     found: dict[str, Any] = {}
@@ -253,12 +270,13 @@ async def _list(
     after: str | None,
     before: str | None,
     limit: int,
+    within: list[Filter] | None = None,
 ) -> RecordPage:
     ws = await world_scope(acting.session, graph, world, acting.principal)
     ws.require_whole()
     t = _node_type(ws, model, type_)
     g = connector.within(ws.world.id if ws.world else None)
-    filters, search, scope = _where(ws, t, where), _search(ws, t, q), ws.scope()
+    filters, search, scope = _where(ws, t, where), _search(ws, t, q), _narrowed(ws.scope(), t, within)
     found = await g.list_records(
         t.scoped.db,
         t.key.db_key,
@@ -307,10 +325,12 @@ async def list_records(
     after: str | None = None,
     before: str | None = None,
     limit: int = 50,
+    within: list[Filter] | None = None,
 ) -> RecordPage:
     """A page of ``model.type``'s records inside ``world``, in key order, after or before a key, with the total.
 
-    ``where`` is property name → value, all equal; ``q`` is text the key or the first string property contains.
+    ``where`` is property name → value, all equal; ``q`` is text the key or the first string property contains;
+    ``within`` are a policy's Which records filters, added to the World's scope for the type.
     """
     connector = await guarded_graph(acting, graph.id)
     return await _list(
@@ -325,6 +345,7 @@ async def list_records(
         after=after,
         before=before,
         limit=limit,
+        within=within,
     )
 
 
