@@ -89,8 +89,14 @@ test("make an agent, attach its job, run it, read the run's trace and open a ste
 		await expect(page.getByText(/^Steps · \d+/)).toBeVisible();
 		await expect(page.getByText(/^Steps · [1-9]/)).toBeVisible();
 
-		// Open the last step: the panel docked beside the trace names the step and what it was.
-		await page.locator(".font-mono").filter({ hasText: /\S/ }).last().click();
+		// Open the last step (the trace's question and answer rows are not steps): the panel docked beside the
+		// trace names the step and what it was.
+		await page
+			.getByRole("button", {
+				name: /^(?!question|answer).*· (succeeded|refused|failed)/,
+			})
+			.last()
+			.click();
 		const panel = page.getByRole("complementary", { name: "Step" });
 		await expect(panel.getByText("Kind", { exact: true })).toBeVisible();
 	} finally {
