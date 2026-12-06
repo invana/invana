@@ -40,24 +40,24 @@
 		"@invana/tables": "^0.0.40",
 		"@invana/themes": "^0.0.40",
 		"@invana/ui": "^0.0.40",
-		"@tanstack/react-query": "^5.108.2",
-		"lucide-react": "^1.77.0",
+		"@tanstack/react-query": "^5.108.4",
+		"lucide-react": "^1.87.0",
 		"react": "^19.2.0",
 		"react-dom": "^19.2.0",
 		"react-hook-form": "^7.92.0",
-		"react-router": "^8.5.2"
+		"react-router": "^8.5.3"
 	},
 	"devDependencies": {
 		"@invana-studio/config": "workspace:*",
-		"@playwright/test": "^1.65.1",
+		"@playwright/test": "^1.65.2",
 		"@tailwindcss/vite": "^4.0.0",
-		"@types/node": "^25.6.0",
-		"@types/react": "^19.0.0",
+		"@types/node": "^26.6.11",
+		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.0.0",
-		"@vitejs/plugin-react": "^5.0.0",
+		"@vitejs/plugin-react": "^6.3.1",
 		"tailwindcss": "^4.0.0",
-		"typescript": "^6.0.0",
-		"vite": "^7.0.0",
-		"vitest": "^5.0.2"
+		"typescript": "^7.0.2",
+		"vite": "^8.4.1",
+		"vitest": "^5.1.2"
 	}
 }
