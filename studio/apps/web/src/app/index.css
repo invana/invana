@@ -11,6 +11,10 @@
 @import "@invana/styling/themes/presets.css";
 @import "@invana/styling/themes/data-palette.css";
 
+/* This app's own sources, named so an app that composes Studio and imports this file
+   (Tailwind detects only its own project) generates them too. */
+@source "..";
+
 /* Studio's own packages live outside this app, so Tailwind is told to scan them.
    A plain directory: a glob here matched nothing. */
 @source "../../../../packages";

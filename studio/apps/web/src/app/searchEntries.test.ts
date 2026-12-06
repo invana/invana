@@ -5,6 +5,7 @@ import {
 	jumpBackIn,
 	previewOf,
 	type SearchItemInfo,
+	settingsEntries,
 	views,
 } from "./searchEntries";
 
@@ -79,5 +80,14 @@ describe("search", () => {
 			},
 		});
 		expect(previewOf({ ...property, kind: "board" })).toBeUndefined();
+	});
+
+	it("lists a provided Settings section after Invana's", () => {
+		const found = settingsEntries([{ key: "billing", label: "Billing" }]);
+		expect(found.at(-1)).toMatchObject({
+			name: "Billing",
+			settings: "billing",
+		});
+		expect(found.at(0)?.settings).toBe("profile");
 	});
 });

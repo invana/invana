@@ -10,7 +10,8 @@
 		"./index.css": "./src/app/index.css",
 		"./audit": "./src/audit/AuditTable.tsx",
 		"./account": "./src/account/AccountItems.tsx",
-		"./page": "./src/app/page.ts"
+		"./page": "./src/app/page.ts",
+		"./settings": "./src/settings/SettingsSections.tsx"
 	},
 	"scripts": {
 		"dev": "vite --port 8300",

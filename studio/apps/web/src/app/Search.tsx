@@ -24,6 +24,7 @@ import {
 	type SearchPaletteRow,
 	SearchPreview,
 } from "@invana/ui";
+import { useAuth } from "@invana-studio/auth";
 import {
 	keepPreviousData,
 	useMutation,
@@ -51,7 +52,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { extraSections } from "@/settings/extraSections";
 import { useSettingsRoute } from "@/settings/route";
+import { useSettingsSections } from "@/settings/SettingsSections";
+import { SETTINGS_SECTIONS } from "@/settings/sections";
 import { ago } from "./ago";
 import {
 	byName,
@@ -166,6 +170,8 @@ export function Search() {
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
 	const settings = useSettingsRoute();
+	const provided = useSettingsSections();
+	const { user } = useAuth();
 	const queries = useQueryClient();
 	const q = useSettled(text.trim(), TYPED_AFTER_MS);
 	const found = useSearch(open, q, filter, graph);
@@ -184,8 +190,19 @@ export function Search() {
 	});
 
 	const statics = useMemo(
-		() => [...(graph ? views(graph) : []), ...settingsEntries()],
-		[graph],
+		() => [
+			...(graph ? views(graph) : []),
+			...settingsEntries(
+				user
+					? extraSections(
+							SETTINGS_SECTIONS.map((s) => s.key),
+							provided,
+							user,
+						)
+					: [],
+			),
+		],
+		[graph, provided, user],
 	);
 	const recentMode = q === "" && filter === "all";
 
