@@ -7,7 +7,7 @@
  * | Password | the current one, a new one and a confirmation; other sign-ins end, API keys keep working |
  * | API keys | the user's own: create (the key shows once), pick the agent each acts as over MCP (**Acts as**), and revoke; the `/mcp` address to paste into a client |
  * | Sign-in activity | the user's own sign-ins and failed attempts, from the access record, newest first |
- * | Danger zone | Deactivate my account asks in place, for the username; disabled for the last active platform admin, as the engine says |
+ * | Danger zone | Deactivate my account asks in place, for the username; an extension may refuse it, and its reason shows |
  */
 
 import {
@@ -47,7 +47,6 @@ import {
 	useChangePassword,
 	useCreateApiKey,
 	useDeactivate,
-	useProfile,
 	useRevokeApiKey,
 	useSignIns,
 	useUpdateProfile,
@@ -528,7 +527,6 @@ function SignInActivity() {
 function DangerZone() {
 	const { user, signOut } = useAuth();
 	const deactivate = useDeactivate();
-	const lastAdmin = useProfile().data?.last_admin ?? false;
 	const [asking, setAsking] = useState(false);
 	const form = useForm<FieldValues>({
 		defaultValues: { deactivate: { confirm: "" } },
@@ -551,17 +549,10 @@ function DangerZone() {
 								stays in the access record, and whoever runs this install can
 								bring you back.
 							</span>
-							{lastAdmin && (
-								<span className="text-destructive">
-									You are the last active platform admin. Make another person a
-									platform admin first.
-								</span>
-							)}
 						</div>
 						<Button
 							variant="outline"
 							className="text-destructive"
-							disabled={lastAdmin}
 							onClick={() => setAsking(true)}
 						>
 							Deactivate my account

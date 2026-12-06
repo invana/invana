@@ -102,7 +102,7 @@ def test_a_refused_call_is_recorded_once_counted_and_shown_with_why(
 
     refused = client.get(f"{url}/schema", headers=owner)
     calls = client.get("/api/access/tool-calls", headers=owner).json()["calls"]
-    denied = client.get("/api/access/activity", params={"action": "access_denied"}, headers=owner).json()["events"]
+    denied = client.get("/api/access/audit", params={"action": "access_denied"}, headers=owner).json()["events"]
     usage = client.get(f"{url}/usage", headers=owner).json()
     board = client.get(f"{url}/board", params={"tab": "usage"}, headers=owner).json()
 

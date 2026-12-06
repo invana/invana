@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { E2E_PASSWORD, E2E_USER } from "./account";
 
-test("a person sees their own sign-in in Activity, and Back and a reload reopen it", async ({
+test("a person sees their own sign-in in Audit, and Back and a reload reopen it", async ({
 	page,
 }) => {
 	await page.goto("/sign-in");
@@ -11,9 +11,9 @@ test("a person sees their own sign-in in Activity, and Back and a reload reopen 
 
 	await page.getByRole("button", { name: E2E_USER }).click();
 	const settings = page.getByRole("dialog", { name: "Settings" });
-	await settings.getByRole("button", { name: "Activity" }).click();
+	await settings.getByRole("button", { name: "Audit" }).click();
 
-	await expect(page).toHaveURL(/[?&]settings=activity$/);
+	await expect(page).toHaveURL(/[?&]settings=audit$/);
 	const signedIn = settings
 		.getByRole("row")
 		.filter({ hasText: "Signed in" })
@@ -23,15 +23,17 @@ test("a person sees their own sign-in in Activity, and Back and a reload reopen 
 	await page.keyboard.press("Escape");
 	await expect(settings).toBeHidden();
 	await page.goBack();
-	await expect(page).toHaveURL(/[?&]settings=activity$/);
-	await expect(
-		settings.getByRole("button", { name: "Activity" }),
-	).toHaveAttribute("aria-current", "page");
+	await expect(page).toHaveURL(/[?&]settings=audit$/);
+	await expect(settings.getByRole("button", { name: "Audit" })).toHaveAttribute(
+		"aria-current",
+		"page",
+	);
 
 	await page.reload();
-	await expect(
-		settings.getByRole("button", { name: "Activity" }),
-	).toHaveAttribute("aria-current", "page");
+	await expect(settings.getByRole("button", { name: "Audit" })).toHaveAttribute(
+		"aria-current",
+		"page",
+	);
 	await expect(
 		settings.getByRole("row").filter({ hasText: "Signed in" }).first(),
 	).toBeVisible();

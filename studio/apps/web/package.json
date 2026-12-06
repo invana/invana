@@ -3,6 +3,15 @@
 	"version": "0.0.0",
 	"type": "module",
 	"private": true,
+	"exports": {
+		"./routes": "./src/app/routes.tsx",
+		"./session": "./src/app/session.ts",
+		"./query": "./src/app/query.ts",
+		"./index.css": "./src/app/index.css",
+		"./audit": "./src/audit/AuditTable.tsx",
+		"./account": "./src/account/AccountItems.tsx",
+		"./page": "./src/app/page.ts"
+	},
 	"scripts": {
 		"dev": "vite --port 8300",
 		"build": "tsc -b && vite build",

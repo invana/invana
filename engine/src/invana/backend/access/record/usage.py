@@ -1,6 +1,6 @@
 """What each person called over the last days, summed from ``usage_daily``.
 
-The platform admin's Users list reads these figures: a count of calls, refusals, failures and tokens per
+An extension's list of users reads these figures: a count of calls, refusals, failures and tokens per
 person, never a call's content::
 
     totals = await usage_by_user(session, [user.id], days=30)

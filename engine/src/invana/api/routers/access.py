@@ -1,4 +1,4 @@
-"""``/api/access``: the install's access record for platform admins, and each person's own activity and tool calls."""
+"""``/api/access``: each person's own audit and tool calls."""
 
 import uuid
 from datetime import datetime
@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict
 
-from invana.api.auth.deps import CurrentPrincipal, PlatformAdminPrincipal
+from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep
 from invana.backend.access.record.recorder import AccessAction, Outcome, list_events
 from invana.backend.access.record.tool_calls import (
@@ -59,39 +59,8 @@ class AccessEventsOut(BaseModel):
     until: uuid.UUID | None
 
 
-@router.get("/events")
-async def events(
-    _: PlatformAdminPrincipal,
-    database: DatabaseDep,
-    action: Annotated[list[AccessAction] | None, Query()] = None,
-    outcome: Outcome | None = None,
-    user_id: uuid.UUID | None = None,
-    username: str | None = None,
-    connection_id: uuid.UUID | None = None,
-    until: uuid.UUID | None = None,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> AccessEventsOut:
-    """List every access event, newest first, a page at a time."""
-    async with database.session() as session:
-        page = await list_events(
-            session,
-            actions=action or (),
-            outcome=outcome,
-            user_id=user_id,
-            username=username,
-            connection_id=connection_id,
-            until=until,
-            offset=offset,
-            limit=limit,
-        )
-    return AccessEventsOut(
-        events=[AccessEventOut.model_validate(e) for e in page.events], total=page.total, until=page.until
-    )
-
-
-@router.get("/activity")
-async def activity(
+@router.get("/audit")
+async def audit(
     principal: CurrentPrincipal,
     database: DatabaseDep,
     action: Annotated[list[AccessAction] | None, Query()] = None,
@@ -100,7 +69,7 @@ async def activity(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> AccessEventsOut:
-    """The caller's own events, newest first, a page at a time; tool calls are read in Tool calls."""
+    """The caller's own security and change events, newest first, a page at a time; tool calls are in Tool calls."""
     actions = [a for a in (action or list(AccessAction)) if a is not AccessAction.TOOL_CALLED]
     if not actions:
         return AccessEventsOut(events=[], total=0, until=until)

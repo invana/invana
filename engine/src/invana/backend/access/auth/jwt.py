@@ -1,7 +1,7 @@
 """``JWTAuth``: bearer access tokens.
 
-The token proves the user id; whether they are active and a platform admin are read
-from the database on every request, so a deactivation or a demotion takes effect at once.
+The token proves the user id; whether they are active is read from the database on
+every request, so a deactivation takes effect at once.
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,7 +34,6 @@ class JWTAuth(AuthBackend):
             user_id=user.id,
             username=user.username,
             via="access_token",
-            is_platform_admin=user.is_platform_admin,
             must_change_password=user.must_change_password,
             auth_time=auth_time,
         )

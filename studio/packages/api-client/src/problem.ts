@@ -2,7 +2,8 @@
  * The engine's error body (RFC 9457 problem+json), and how Studio words it.
  *
  * A failure the user can act on, such as a wrong password, shows the engine's
- * `detail`. Anything else shows a generic line with the `request_id`, so a
+ * `detail`; so does any conflict (409), as an extension's refusal is worded
+ * for the user whatever its code. Anything else shows a generic line with the `request_id`, so a
  * report can be matched to the engine's logs.
  */
 export interface Problem {
@@ -30,7 +31,6 @@ const USER_FACING = new Set([
 	"world.invalid",
 	"guardrail.invalid",
 	"password_change_required",
-	"last_admin",
 	"username_taken",
 	"email_taken",
 	"username_rename_limit",
@@ -62,6 +62,7 @@ export function problemMessage(failure: unknown): string {
 	if (
 		isProblem(error) &&
 		(USER_FACING.has(error.code) ||
+			error.status === 409 ||
 			USER_FACING_FAMILIES.some((f) => error.code.startsWith(f)))
 	)
 		return error.detail;

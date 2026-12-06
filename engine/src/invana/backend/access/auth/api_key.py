@@ -146,7 +146,6 @@ def principal_of(user: User) -> Principal:
         user_id=user.id,
         username=user.username,
         via="api_key",
-        is_platform_admin=user.is_platform_admin,
         must_change_password=user.must_change_password,
     )
 

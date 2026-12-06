@@ -2,8 +2,8 @@
 
 The Dashboard (``summary``) and Events read the gateway's step log; every figure is the engine's. One event carries
 exactly what was sent, behind a fresh sign-in; Events export as CSV without one, since they hold what the list shows.
-A person reads only their own steps, a platform admin included. The
-platform admin exports the evidence pack, signed with the install's key, behind a fresh sign-in.
+A person reads only their own steps, and exports their own evidence pack, signed with the install's key, behind a
+fresh sign-in.
 """
 
 import uuid

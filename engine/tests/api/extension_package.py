@@ -1,5 +1,5 @@
-"""A package, as an ``invana.extensions`` entry point names it: one route of its own, and an Approver that lets a
-platform admin decide anyone's tool request, and no one else."""
+"""A package, as an ``invana.extensions`` entry point names it: one route of its own, and an Approver that lets one
+named reviewer decide anyone's tool request, and no one else."""
 
 from fastapi import APIRouter, FastAPI
 
@@ -16,13 +16,16 @@ async def hello() -> dict[str, str]:
     return {"from": "the package"}
 
 
-class AdminsDecide:
-    """An Approver: a platform admin decides every request, the run's person none."""
+REVIEWER = "ada"  # the one user this package lets decide
+
+
+class ReviewerDecides:
+    """An Approver: the reviewer decides every request but their own, the run's person none."""
 
     async def can_decide(self, principal: Principal, request: ToolRequest) -> bool:
-        return principal.is_platform_admin and principal.user_id != request.user_id
+        return principal.username == REVIEWER and principal.user_id != request.user_id
 
 
 def register(app: FastAPI, services: Services) -> None:
     app.include_router(router)
-    services.approver = AdminsDecide()
+    services.approver = ReviewerDecides()

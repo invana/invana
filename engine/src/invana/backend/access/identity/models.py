@@ -24,7 +24,6 @@ class User(HasId, HasTimestamps, Base):
     email: Mapped[str] = mapped_column(unique=True)  # lowercase
     display_name: Mapped[str]
     password_hash: Mapped[str]  # argon2id
-    is_platform_admin: Mapped[bool] = mapped_column(default=False)  # the one privilege; not a role
     is_active: Mapped[bool] = mapped_column(default=True)
     must_change_password: Mapped[bool] = mapped_column(default=False)  # set by the operator; cleared on change
     last_login_at: Mapped[datetime | None]
@@ -47,6 +46,5 @@ class Principal:
     user_id: uuid.UUID
     username: str
     via: Literal["access_token", "api_key"]
-    is_platform_admin: bool = False
     must_change_password: bool = False
     auth_time: datetime | None = None  # when they last proved who they are; none for an API key

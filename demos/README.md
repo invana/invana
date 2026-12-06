@@ -63,7 +63,7 @@ the 807.
    values; the records go to you in a table, and there the three guarded figures read `•••`. A board that sums
    `passengers` is refused (`plan.guarded`: it is not aggregated), while one that sums `departures` works.
 7. **Read the record.** The Graph's history lists the model publishes, loads, stitches, guardrail and World changes,
-   with what each was and what it became. The install-wide access record is for a platform admin.
+   with what each was and what it became. Your own sign-ins and changes are in Settings › Audit.
 8. **Indicators.** A ranked panel of countries by a 2023 reading (India, China and the United States lead population),
    a time series of one country's ten readings, and countries placed at their capitals by `geo`, all from
    `WorldIndicators`.

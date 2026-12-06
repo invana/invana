@@ -27,7 +27,7 @@ def _api_key(client: TestClient, admin: dict[str, str]) -> dict[str, str]:
 def test_showing_more_needs_a_fresh_sign_in_narrowing_does_not_and_each_change_is_recorded(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    admin = _bearer(client, add_user("grace", admin=True))  # the access record is the admin's
+    admin = _bearer(client, add_user("grace"))
     stale = _api_key(client, admin)
     hook = _connection(client, admin, "alerts", "webhook", "https://example.com/hook")
     body = {"name": "Alerts", "tools": [{"connection_id": hook, "tool": "send", "mode": "allow"}]}
@@ -39,7 +39,7 @@ def test_showing_more_needs_a_fresh_sign_in_narrowing_does_not_and_each_change_i
     )
     widened = client.put(policy, json=body, headers=stale)
     listed = client.get("/api/policies", headers=admin).json()
-    events = client.get("/api/access/events", params={"action": "policy_changed"}, headers=admin).json()["events"]
+    events = client.get("/api/access/audit", params={"action": "policy_changed"}, headers=admin).json()["events"]
     history = client.get(f"{policy}/history", headers=admin).json()
     by = client.get(policy, headers=admin).json()["changed_by"]
 

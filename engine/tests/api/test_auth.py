@@ -32,7 +32,7 @@ def test_sign_in_then_read_me(client: TestClient, add_user: Callable[..., Accoun
 
     assert response.status_code == 200
     assert response.json()["username"] == "ada"
-    assert "role" not in response.json() and response.json()["is_platform_admin"] is False
+    assert "role" not in response.json() and "is_platform_admin" not in response.json()
 
 
 def test_wrong_password_and_unknown_user_fail_alike(client: TestClient, add_user: Callable[..., Account]) -> None:
@@ -137,7 +137,7 @@ def test_a_user_changes_their_display_name_but_nothing_that_is_not_theirs(
     headers = _bearer(_sign_in(client, add_user("ada")))
 
     renamed = client.patch("/api/auth/me", json={"display_name": "  Ada L.  "}, headers=headers)
-    refused = client.patch("/api/auth/me", json={"is_platform_admin": True, "is_active": False}, headers=headers)
+    refused = client.patch("/api/auth/me", json={"is_active": False}, headers=headers)
 
     assert renamed.status_code == 200
     assert client.get("/api/auth/me", headers=headers).json()["display_name"] == "Ada L."

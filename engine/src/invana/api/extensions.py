@@ -25,6 +25,7 @@ from fastapi.routing import iter_route_contexts
 from starlette.routing import BaseRoute
 
 from invana.api.mcp.seams import ExposedTools, Limits, McpAuth
+from invana.backend.access.identity.users import UserHooks
 from invana.backend.ai.tools.registry import AskHandler, Tool
 from invana.backend.ai.tools.requests import Approver
 from invana.backend.connectors.pool import ConnectorPool
@@ -52,6 +53,7 @@ class Services:
     exposed_tools: ExposedTools
     ask_handler: AskHandler
     limits: Limits
+    user_hooks: UserHooks  # told before a user is switched off; may refuse it
 
 
 def _claimed(routes: Sequence[BaseRoute]) -> list[tuple[str, str]]:

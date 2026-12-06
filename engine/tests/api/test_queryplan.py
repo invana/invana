@@ -277,7 +277,7 @@ def test_a_geo_under_never_leaves_goes_unfiltered_and_a_dropped_field_is_refused
         broken = client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "dated"}, headers=owner)
         refused = client.post(f"{graph}/query", json={"world": "dated", "start": {"type": "Ports.Port"}}, headers=owner)
         runs = client.get(f"{graph}/query-runs", headers=owner).json()["runs"]
-        events = client.get("/api/access/activity", params={"action": "world_changed"}, headers=owner).json()["events"]
+        events = client.get("/api/access/audit", params={"action": "world_changed"}, headers=owner).json()["events"]
 
         assert guarded.status_code == 201, guarded.text
         assert len(hubs.json()["nodes"]) == 2, hubs.text  # the box cannot read a lat that never leaves

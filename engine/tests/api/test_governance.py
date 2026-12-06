@@ -19,7 +19,7 @@ from tests.conftest import Account
 
 def _history(client: TestClient, owner: dict[str, str]) -> list[dict]:
     """The caller's own events, oldest first."""
-    response = client.get("/api/access/activity", params={"limit": 200}, headers=owner)
+    response = client.get("/api/access/audit", params={"limit": 200}, headers=owner)
     assert response.status_code == 200, response.text
     return list(reversed(response.json()["events"]))
 

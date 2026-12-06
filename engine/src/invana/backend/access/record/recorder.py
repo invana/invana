@@ -49,6 +49,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from invana.backend.access.identity.models import Principal
 from invana.backend.core.db import Base, Database, HasId
 from invana.backend.core.logging import get_logger
 
@@ -536,6 +537,42 @@ class AccessRecorder:
             detail=detail,
             status=status,
         )
+
+
+async def record_user_changed(
+    recorder: AccessRecorder,
+    context: AccessContext,
+    username: str,
+    detail: dict[str, Any],
+    *,
+    by: Principal | None = None,
+    status: int = 200,
+    password_set: bool = False,
+) -> None:
+    """Record ``user_changed``: the user named ``username`` was created or changed, ``detail`` saying how.
+
+    ``detail`` holds ``before`` (None for a new user) and ``after``, or whatever the change was; ``password_set``
+    adds that a password was given. ``by`` is the signed-in user who did it, and the event is theirs with
+    ``detail.username`` naming the user changed; without one the operator did it from the shell, the event names the
+    user changed and ``detail.operator`` is true::
+
+        await record_user_changed(recorder, context, user.username, {"before": before, "after": after}, by=principal)
+    """
+    detail = detail | ({"password_set": True} if password_set else {})
+    if by is None:
+        await recorder.record(
+            AccessAction.USER_CHANGED, context, status=status, username=username, detail=detail | {"operator": True}
+        )
+        return
+    await recorder.record(
+        AccessAction.USER_CHANGED,
+        context,
+        status=status,
+        user_id=by.user_id,
+        username=by.username,
+        via=by.via,
+        detail={"username": username} | detail,
+    )
 
 
 async def add_governance_event(
