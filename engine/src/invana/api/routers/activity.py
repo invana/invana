@@ -30,6 +30,7 @@ from invana.backend.policies.activity import (
     export,
     listed,
     summary,
+    zone,
 )
 from invana.backend.policies.evidence import SigningKey, evidence_pack, signing_keys
 from invana.backend.policies.models import StepKind, StepState
@@ -44,11 +45,14 @@ async def dashboard(
     since: date | None = None,
     until: date | None = None,
     graph: str | None = None,
+    tz: str | None = None,
 ) -> Summary:
-    """The Dashboard for a window of days (the last 30 by default), in one Graph or all."""
+    """The Dashboard for a window of days (the last 30 by default), in one Graph or all; days and hours are the
+    person's in ``tz`` (an IANA name such as ``Asia/Kolkata``), UTC without one."""
+    local = zone(tz)
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id) if graph else None
-        return await summary(session, principal, since=since, until=until, graph=g)
+        return await summary(session, principal, since=since, until=until, graph=g, tz=local)
 
 
 def event_filter(
@@ -59,9 +63,10 @@ def event_filter(
     field: str | None = None,
     since: date | None = None,
     until: date | None = None,
+    tz: str | None = None,
     min_ms: Annotated[float | None, Query(ge=0)] = None,
 ) -> EventFilter:
-    """Events' filters, shared by the list and its export."""
+    """Events' filters, shared by the list and its export; ``since`` and ``until`` are days in ``tz``."""
     return EventFilter(
         agent_id=agent,
         kind=kind,
@@ -70,6 +75,7 @@ def event_filter(
         field=field,
         since=since,
         until=until,
+        tz=zone(tz),
         min_ms=min_ms,
     )
 

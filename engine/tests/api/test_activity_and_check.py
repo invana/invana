@@ -10,6 +10,7 @@ import os
 import zipfile
 from collections.abc import Callable
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -47,6 +48,11 @@ def test_the_dashboard_and_events_count_my_steps_only_and_what_was_sent_needs_a_
     idle = client.post("/api/agents", json={"name": "Idle"}, headers=me).json()["id"]
 
     dash = client.get("/api/activity/summary", headers=me).json()
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()  # a half-hour zone: its hours are not UTC's
+    local = {"since": today, "until": today, "tz": "Asia/Calcutta"}  # the alias browsers send; Postgres lacks it
+    day = client.get("/api/activity/summary", params=local, headers=me).json()
+    unknown = client.get("/api/activity/summary", params={"tz": "Mars/Olympus"}, headers=me)
+    todays = client.get("/api/activity/events", params={"kind": "llm", **local}, headers=me).json()
     page = client.get("/api/activity/events", params={"kind": "llm", "state": "sent"}, headers=me).json()
     theirs = client.get("/api/activity/events", headers=ada).json()
     one = client.get(f"/api/activity/events/{page['events'][0]['id']}", headers=me)
@@ -60,6 +66,10 @@ def test_the_dashboard_and_events_count_my_steps_only_and_what_was_sent_needs_a_
         "sent_to_cloud": 0,
     }
     assert sum(h["private"] for h in dash["by_hour"]) == 2
+    assert len(day["by_hour"]) == 24  # every hour of the person's day, an empty one as zero
+    assert day["by_hour"][0]["hour"].endswith("T00:00:00+05:30")
+    assert (sum(h["private"] for h in day["by_hour"]), todays["total"]) == (2, 2)
+    assert (unknown.status_code, unknown.json()["code"]) == (422, "validation_failed")
     assert [a for a in dash["agents"] if a["agent_id"] == idle] == [
         {
             "agent_id": idle,

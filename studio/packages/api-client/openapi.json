@@ -13062,7 +13062,7 @@
 			"get": {
 				"tags": ["activity"],
 				"summary": "Dashboard",
-				"description": "The Dashboard for a window of days (the last 30 by default), in one Graph or all.",
+				"description": "The Dashboard for a window of days (the last 30 by default), in one Graph or all; days and hours are the\nperson's in ``tz`` (an IANA name such as ``Asia/Kolkata``), UTC without one.",
 				"operationId": "dashboard_api_activity_summary_get",
 				"security": [
 					{
@@ -13118,6 +13118,22 @@
 								}
 							],
 							"title": "Graph"
+						}
+					},
+					{
+						"name": "tz",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Tz"
 						}
 					}
 				],
@@ -13297,6 +13313,22 @@
 						}
 					},
 					{
+						"name": "tz",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Tz"
+						}
+					},
+					{
 						"name": "min_ms",
 						"in": "query",
 						"required": false,
@@ -13464,6 +13496,22 @@
 								}
 							],
 							"title": "Until"
+						}
+					},
+					{
+						"name": "tz",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Tz"
 						}
 					},
 					{

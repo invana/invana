@@ -13,8 +13,9 @@ time, and exports them as CSV. One event carries exactly what was sent, behind a
 import csv
 import io
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel
 from sqlalchemy import Select, and_, exists, func, or_, select
@@ -29,7 +30,7 @@ from invana.backend.ai.file_tools import undo_state
 from invana.backend.ai.sessions import Turn
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import utcnow
-from invana.backend.core.errors import NotFound
+from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.policies.errors import ActivityTooMany
@@ -133,12 +134,37 @@ class Summary(BaseModel):
     agents: list[AgentCount]
 
 
-def window(since: date | None, until: date | None) -> tuple[date, date, datetime, datetime]:
-    until = until or utcnow().date()
+def zone(tz: str | None) -> ZoneInfo | None:
+    """The time zone named ``tz`` (``Asia/Kolkata``); ``None`` for none, read as UTC. A name it does not know is
+    ``ValidationFailed``."""
+    if not tz:
+        return None
+    try:
+        return ZoneInfo(tz)
+    except ZoneInfoNotFoundError, ValueError:
+        raise ValidationFailed(f"{tz!r} is not a time zone; name one such as Europe/London.") from None
+
+
+def window(since: date | None, until: date | None, tz: ZoneInfo | None = None) -> tuple[date, date, datetime, datetime]:
+    """The days ``since`` to ``until``, both whole, as the person's days in ``tz`` (UTC without one): from the
+    midnight that starts ``since`` to the one that ends ``until``; ``until`` today there, ``since`` 30 days back."""
+    local = tz or UTC
+    until = until or utcnow().astimezone(local).date()
     since = since or until - timedelta(days=29)
-    start = datetime.combine(since, time.min, tzinfo=utcnow().tzinfo)
-    end = datetime.combine(until + timedelta(days=1), time.min, tzinfo=utcnow().tzinfo)
+    start = datetime.combine(since, time.min, tzinfo=local)
+    end = datetime.combine(until + timedelta(days=1), time.min, tzinfo=local)
     return since, until, start, end
+
+
+def every_hour(start: datetime, end: datetime, counted: dict[int, tuple[int, int]], local: ZoneInfo) -> list[HourCount]:
+    """Each hour from ``start`` to ``end`` in ``local``, by its number since ``start``; an hour with nothing sent is
+    zero."""
+    hours, n, at = [], 0, start.astimezone(UTC)
+    while at < end:
+        private, cloud = counted.get(n, (0, 0))
+        hours.append(HourCount(hour=at.astimezone(local), private=private, cloud=cloud))
+        n, at = n + 1, at + timedelta(hours=1)
+    return hours
 
 
 async def summary(
@@ -148,9 +174,12 @@ async def summary(
     since: date | None = None,
     until: date | None = None,
     graph: Graph | None = None,
+    tz: ZoneInfo | None = None,
 ) -> Summary:
-    """The caller's Dashboard: totals, sends by hour, refusals by reason, the most-sent fields and each agent."""
-    since, until, start, end = window(since, until)
+    """The caller's Dashboard: totals, sends by hour, refusals by reason, the most-sent fields and each agent. Days
+    and hours are the person's in ``tz`` (UTC without one); every hour of the window is in ``by_hour``."""
+    local = tz or ZoneInfo("UTC")
+    since, until, start, end = window(since, until, local)
     where = [RunStep.user_id == principal.user_id, RunStep.created_at >= start, RunStep.created_at < end]
     if graph is not None:
         where.append(RunStep.graph_id == graph.id)
@@ -169,7 +198,9 @@ async def summary(
             ).where(*where)
         )
     ).one()
-    hour = func.date_trunc("hour", RunStep.created_at)
+    # The hour since the window's first midnight: the person's hours, half-hour zones too, with no zone name the
+    # database must know (it may not know an alias such as Asia/Calcutta).
+    hour = func.floor(func.extract("epoch", RunStep.created_at - start) / 3600)
     hours = await session.execute(
         select(
             hour,
@@ -277,7 +308,7 @@ async def summary(
             tokens_in=row[5],
             tokens_out=row[6],
         ),
-        by_hour=[HourCount(hour=h, private=p, cloud=c) for h, p, c in hours],
+        by_hour=every_hour(start, end, {int(h): (p, c) for h, p, c in hours}, local),
         refused=[
             RefusedCount(
                 refusal=r or "",
@@ -360,7 +391,10 @@ class EventFilter(BaseModel):
     field: str | None = None  # Model.Type.field the step carried
     since: date | None = None
     until: date | None = None
+    tz: ZoneInfo | None = None  # whose days since and until are; UTC without one
     min_ms: float | None = None
+
+    model_config = {"arbitrary_types_allowed": True}
 
 
 class EventOut(BaseModel):
@@ -432,12 +466,13 @@ def _query(principal: Principal, f: EventFilter) -> Select:
     if f.min_ms is not None:
         q = q.where(RunStep.took_ms >= f.min_ms)
     if f.since is not None or f.until is not None:
-        _, _, start, end = window(f.since, f.until)
+        _, _, start, end = window(f.since, f.until, f.tz)
         q = q.where(RunStep.created_at >= start, RunStep.created_at < end)
     if f.field is not None:
         carried = select(StepField.step_id).where(StepField.target == f.field)
-        if f.since is not None:
-            carried = carried.where(StepField.day >= f.since)
+        if f.since is not None:  # step_fields is partitioned by the UTC day
+            first = window(f.since, f.until, f.tz)[2].astimezone(UTC).date()
+            carried = carried.where(StepField.day >= first)
         q = q.where(RunStep.id.in_(carried))
     return q
 

@@ -137,7 +137,7 @@ export function ActivityEventSheet({
 				<div className="flex min-w-0 flex-1 flex-col gap-1">
 					<b>
 						{event
-							? `${event.state === "refused" ? "Refused" : kindLabel(event.kind)} · ${new Date(event.created_at).toLocaleTimeString()}`
+							? `${event.state === "refused" ? "Refused" : kindLabel(event.kind)} · ${new Date(event.created_at).toLocaleTimeString([], { hourCycle: "h23" })}`
 							: "Event"}
 					</b>
 					{event && (
@@ -263,7 +263,7 @@ export function ActivityEventSheet({
 							{event.question != null && (
 								<PropertyRow label="Run">
 									{event.asked_at &&
-										`${new Date(event.asked_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · `}
+										`${new Date(event.asked_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} · `}
 									“{event.question}”
 								</PropertyRow>
 							)}

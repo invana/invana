@@ -3611,7 +3611,8 @@ export interface paths {
 		};
 		/**
 		 * Dashboard
-		 * @description The Dashboard for a window of days (the last 30 by default), in one Graph or all.
+		 * @description The Dashboard for a window of days (the last 30 by default), in one Graph or all; days and hours are the
+		 *     person's in ``tz`` (an IANA name such as ``Asia/Kolkata``), UTC without one.
 		 */
 		get: operations["dashboard_api_activity_summary_get"];
 		put?: never;
@@ -18295,6 +18296,7 @@ export interface operations {
 				since?: string | null;
 				until?: string | null;
 				graph?: string | null;
+				tz?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -18334,6 +18336,7 @@ export interface operations {
 				field?: string | null;
 				since?: string | null;
 				until?: string | null;
+				tz?: string | null;
 				min_ms?: number | null;
 			};
 			header?: never;
@@ -18372,6 +18375,7 @@ export interface operations {
 				field?: string | null;
 				since?: string | null;
 				until?: string | null;
+				tz?: string | null;
 				min_ms?: number | null;
 			};
 			header?: never;

@@ -79,6 +79,7 @@ function before(at: string, when: Window): string {
 		...(when === "today" ? {} : { day: "numeric", month: "short" }),
 		hour: "2-digit",
 		minute: "2-digit",
+		hourCycle: "h23",
 	})}`;
 }
 
@@ -175,21 +176,6 @@ export function ActivityPage() {
 	);
 }
 
-/** Today's hours on a fixed axis, 00 to 23 in local time, an hour with nothing sent drawn as zero. */
-function dayAxis(byHour: Summary["by_hour"]) {
-	const hours = Array.from({ length: 24 }, (_, h) => ({
-		label: String(h).padStart(2, "0"),
-		values: { private: 0, cloud: 0 },
-	}));
-	for (const h of byHour) {
-		const at = hours[new Date(h.hour).getHours()];
-		if (!at) continue;
-		at.values.private += h.private;
-		at.values.cloud += h.cloud;
-	}
-	return hours;
-}
-
 function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 	const t = summary.totals;
 	// The longest bar in Most-sent fields: each bar is drawn against it.
@@ -239,20 +225,29 @@ function Dashboard({ summary, when }: { summary: Summary; when: Window }) {
 						body="card"
 					>
 						<StackedBarChartV
+							// Today names every third hour (00, 03 … 21); a longer window names each day's midnight, 30 days every fifth.
+							ticks={summary.by_hour.flatMap((_, n) =>
+								n % (when === "today" ? 3 : when === "7d" ? 24 : 120) === 0
+									? [n]
+									: [],
+							)}
 							series={SERIES}
-							data={
-								when === "today"
-									? dayAxis(summary.by_hour)
-									: summary.by_hour.map((h) => ({
-											label: new Date(h.hour).toLocaleString([], {
+							// Every hour of the window, in the person's zone, an empty one as zero: the engine's.
+							data={summary.by_hour.map((h) => ({
+								label:
+									when === "today"
+										? new Date(h.hour).toLocaleTimeString([], {
+												hour: "2-digit",
+												hourCycle: "h23",
+											})
+										: new Date(h.hour).toLocaleString([], {
 												day: "numeric",
 												month: "short",
 												hour: "2-digit",
-												minute: "2-digit",
+												hourCycle: "h23",
 											}),
-											values: { private: h.private, cloud: h.cloud },
-										}))
-							}
+								values: { private: h.private, cloud: h.cloud },
+							}))}
 							empty="Nothing was sent to an LLM or a tool."
 						/>
 					</TableSection>

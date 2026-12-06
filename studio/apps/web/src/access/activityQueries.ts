@@ -36,12 +36,17 @@ export const WINDOWS = [
 ] as const;
 export type Window = (typeof WINDOWS)[number]["value"];
 
-/** The window's first and last day, as ISO dates the engine reads. */
+/** The person's time zone (`Asia/Kolkata`): the engine reads the window's days, and buckets its hours, in it. */
+export const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** The window's first and last day, the person's own (not UTC's), as ISO dates the engine reads. */
 export function windowDates(when: Window): { since: string; until: string } {
 	const days = WINDOWS.find((w) => w.value === when)?.days ?? 1;
 	const until = new Date();
-	const since = new Date(until.getTime() - (days - 1) * 86_400_000);
-	const iso = (d: Date) => d.toISOString().slice(0, 10);
+	const since = new Date(until);
+	since.setDate(until.getDate() - (days - 1));
+	const iso = (d: Date) =>
+		`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 	return { since: iso(since), until: iso(until) };
 }
 
@@ -84,7 +89,9 @@ export function useSummary(when: Window, graph: string) {
 		placeholderData: keepPreviousData,
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.GET("/api/activity/summary", {
-				params: { query: { ...windowDates(when), graph: graph || undefined } },
+				params: {
+					query: { ...windowDates(when), tz: TZ, graph: graph || undefined },
+				},
 				signal,
 			});
 			if (!data) throw new ProblemError(error);
@@ -97,6 +104,7 @@ export function useSummary(when: Window, graph: string) {
 function filterQuery(f: EventFilters) {
 	return {
 		...windowDates(f.when),
+		tz: TZ,
 		agent: f.agent || undefined,
 		kind: f.kind || undefined,
 		state: f.state || undefined,
