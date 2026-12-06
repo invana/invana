@@ -5,33 +5,33 @@ description = "Invana — the ontology-governed operating system for humans and 
 requires-python = ">=3.14"
 license = "Apache-2.0"
 dependencies = [
-    "alembic>=1.18",
+    "alembic>=1.20.1",
     "argon2-cffi>=25.1",
-    "asyncpg>=0.31",
-    "boto3>=1.40",  # S3: the built-in s3 kind, and Invana's own files
-    "cryptography>=46",
-    "fastapi>=0.135",
-    "httpx2>=2.16",
-    "opentelemetry-exporter-otlp-proto-grpc>=1.41",
-    "opentelemetry-instrumentation-fastapi>=0.62b0",
-    "opentelemetry-instrumentation-sqlalchemy>=0.62b0",
-    "opentelemetry-sdk>=1.41",
-    "pydantic-settings>=2.13",
-    "pyjwt>=2.10",
-    "pyyaml>=6.0",
-    "rdflib>=7.1",
-    "sqlalchemy[asyncio]>=2.0.49",
-    "structlog>=25.5",
-    "typer>=0.16",
-    "uvicorn[standard]>=0.44",
+    "asyncpg>=0.32.0",
+    "boto3>=1.44.18",  # S3: the built-in s3 kind, and Invana's own files
+    "cryptography>=51.0.0",
+    "fastapi>=0.165.1",
+    "httpx2>=2.17.1",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.45.3",
+    "opentelemetry-instrumentation-fastapi>=0.66b3",
+    "opentelemetry-instrumentation-sqlalchemy>=0.66b3",
+    "opentelemetry-sdk>=1.45.3",
+    "pydantic-settings>=2.16.4",
+    "pyjwt>=2.15.1",
+    "pyyaml>=6.0.4",
+    "rdflib>=7.6.0",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "structlog>=26.1.0",
+    "typer>=0.29.3",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [project.optional-dependencies]
-cypher = ["neo4j>=6.4"]  # Bolt: Neo4j, Memgraph, …
-gremlin = ["gremlinpython>=3.8.2"]  # Gremlin Server: TinkerGraph, JanusGraph, …
+cypher = ["neo4j>=6.4.1"]  # Bolt: Neo4j, Memgraph, …
+gremlin = ["gremlinpython>=3.8.3"]  # Gremlin Server: TinkerGraph, JanusGraph, …
 mcp = ["mcp>=2.3"]  # remote MCP servers: the built-in mcp-server kind and MCP packages
-anthropic = ["anthropic>=1.0"]  # the Anthropic API: the built-in anthropic kind
-claude-agent = ["anthropic>=1.0", "claude-agent-sdk>=0.1"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
+anthropic = ["anthropic>=2.16.0"]  # the Anthropic API: the built-in anthropic kind
+claude-agent = ["anthropic>=2.16.0", "claude-agent-sdk>=0.2.189"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
 
 [project.scripts]
 invana = "invana.cli.main:app"
@@ -50,8 +50,8 @@ claude-agent-sdk = "invana.backend.connectors.sources.llm.builtin.claude_agent_s
 
 [dependency-groups]
 dev = [
-    "anthropic>=1.0",
-    "claude-agent-sdk>=0.1",
+    "anthropic>=2.16.0",
+    "claude-agent-sdk>=0.2.189",
     "invana-arcadedb",
     "invana-janusgraph",
     "invana-memgraph",
@@ -60,9 +60,9 @@ dev = [
     "invana-tavily",
     "invana-tinkergraph",
     "mcp>=2.3",
-    "pytest>=8.4",
-    "pytest-cov>=6.2",
-    "ruff>=0.15",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
 ]
 
 [tool.uv.sources]
