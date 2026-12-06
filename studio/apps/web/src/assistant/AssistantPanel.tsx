@@ -1,26 +1,35 @@
 /**
- * The assistant in the shell's right region: a header (the conversation's
- * title, the Read only mark, History, a new conversation) over the kit's
- * `ChatSession`, whose spec Studio builds from the engine's turns. The LLM is
- * picked in the composer, and one LLM serves a whole conversation.
- * History is one step back: it shows the kit's `ConversationList`, and a row or
- * New goes in again.
+ * The assistant in the shell's right region, talking to the built-in the route
+ * picks (Explore, Model, Access or Agents): a header (the agent's name, linking
+ * to its page to tune it, beside the conversation's title; History, a new
+ * conversation) over the kit's `ChatSession`, whose spec Studio builds from the
+ * engine's turns. The composer's Agent select switches to any of the person's
+ * agents, beside the LLM it runs on (read-only: the agent owns it); one agent
+ * serves a whole conversation. History is one step back: the person's
+ * conversations with this built-in (in this Graph for Explore and Model) in the
+ * kit's `ConversationList`; a row or New goes in again.
  *
  *     rightSection={assistant.open ? { content: <AssistantPanel /> } : undefined}
  *
- * Nothing the panel does changes the Graph: it asks, and a proposal waits for
+ * Nothing the panel does changes anything: it asks, and a proposal waits for
  * the person to accept it. A proposal is drawn as the engine reads it now;
- * Accept, Reject and Accept all go through the engine as the person. Filters
- * open Records filtered, marked as the assistant's.
+ * Accept, Reject and Accept all go through the engine as the person, with a
+ * fresh sign-in when the engine asks for one. Filters open Records filtered,
+ * marked as the assistant's. A tool its job sets to **Ask** waits in the
+ * thread as the kit's approval card, after the turn it waits in: **Approve
+ * once**, **Approve for this conversation** or **Deny**, and the turn streams
+ * on; settled, the card says what happened.
  */
 import {
 	ChatSession,
 	type ChatSessionIcons,
 	type ComposerControl,
+	type ComposerReadout,
 	ConversationList,
 } from "@invana/assistant";
 import { Badge, Button, EmptyState } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
+import { useQueryClient } from "@tanstack/react-query";
 import {
 	ArrowUp,
 	ChartColumn,
@@ -34,13 +43,24 @@ import {
 	X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { policyKeys } from "@/access/queries";
+import { agentPaths } from "@/agents/paths";
+import {
+	type Agent,
+	agentKeys,
+	type LlmChoice,
+	useAgents,
+	useLlmChoices,
+} from "@/agents/queries";
+import { useFreshSignIn } from "@/app/FreshSignIn";
 import { explorePaths } from "@/explore/paths";
 import { useForkBoard, useOpenBoards } from "@/explore/queries";
 import { recordSearch } from "@/graphdata/RecordsPage";
 import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
-import { type LlmPick, nextLlm, useAssistant } from "./AssistantProvider";
+import { useAssistant } from "./AssistantProvider";
+import type { BuiltinKey } from "./builtins";
 import {
 	type EngineStep,
 	FORK_HERE,
@@ -50,22 +70,25 @@ import {
 	type LiveState,
 	OPEN_PARENT,
 	OPEN_SETTINGS,
+	type PanelRequest,
 	type PanelTurn,
+	requestsByTurn,
+	requestTurnId,
 	toSpec,
 } from "./conversation";
 import {
-	type AssistantLlm,
 	type Decision,
 	type EngineBlock,
-	useAssistantLlms,
+	type Reply,
 	useAssistantSession,
 	useAssistantSessions,
 	useDecide,
-	useEnsureAssistantLlms,
 	useProposals,
+	useRequests,
 } from "./queries";
 
 const PLACEHOLDER = "Ask, or say what to change; I propose, you accept";
+const WAITING = "Waiting for your approval";
 
 const ICONS: Partial<ChatSessionIcons> = {
 	send: <ArrowUp />,
@@ -78,67 +101,147 @@ const ICONS: Partial<ChatSessionIcons> = {
 	close: <X />,
 };
 
-const pickKey = (p: { connection_id: string; llm: string }) =>
-	`${p.connection_id}|${p.llm}`;
+const AGENT_ICON =
+	"M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.4 3.4l2 2M10.6 10.6l2 2M3.4 12.6l2-2M10.6 5.4l2-2";
+
+/** What a conversation runs on: a provider (null once deleted) and an LLM. */
+interface RunsOn {
+	connection_id: string | null;
+	llm: string;
+}
 
 /**
- * The composer's LLM control: the LLMs by provider, the session's own too when it
- * is no longer offered. One that takes no tools is listed, not pickable. The
- * kit opens it upward and holds it shut while a run is live.
+ * The composer's agent control: the person's agents, the built-ins first, each
+ * with the LLM it runs on. The kit opens it upward and holds it shut while a
+ * run is live.
  */
-function llmControl(
-	llms: AssistantLlm[],
-	loading: boolean,
-	value: LlmPick | undefined,
+function agentControl(
+	agents: Agent[],
+	value: string | undefined,
 ): ComposerControl {
-	const listed = value && llms.some((l) => pickKey(l) === pickKey(value));
 	return {
-		id: "model",
-		label: "LLM",
+		id: "agent",
+		label: "Agent",
+		icon: AGENT_ICON,
 		align: "start",
-		value: value ? pickKey(value) : undefined,
-		placeholder: loading ? "" : "No LLM in use",
-		note: "LLMs in use. One that takes no tools cannot run the assistant.",
-		options: [
-			...(value && !listed
-				? [{ value: pickKey(value), label: value.llm }]
-				: []),
-			...llms.map((l) => ({
-				value: pickKey(l),
-				label: l.llm,
-				group: l.connection,
-				hint: [l.default && "the default", l.tools ? "tools" : "no tools"]
-					.filter(Boolean)
-					.join(" · "),
-				disabled: !l.tools,
-			})),
-		],
+		value,
+		placeholder: "",
+		note: "The agent owns its LLM. Another agent starts a new conversation.",
+		options: agents.map((a) => ({
+			value: a.id,
+			label: a.name,
+			group: a.builtin_key ? "built in" : "yours",
+			hint: a.llm ?? "your default LLM",
+		})),
 	};
 }
 
 /**
- * The person's conversations in this Graph, one step back from the thread:
- * a row or New goes in again, as the thread's own History came here.
+ * The LLM the conversation runs on, read-only, with a dot for where it sends:
+ * the agent owns it, so it is changed on the agent. An agent with none, and no
+ * default LLM, says so: a question would be refused.
  */
-function HistoryList({ graph }: { graph: string }) {
+function llmReadout(
+	on: RunsOn | undefined,
+	choices: LlmChoice[] | undefined,
+): ComposerReadout[] {
+	if (!choices) return [];
+	if (!on)
+		return [
+			{
+				id: "llm",
+				label: "The agent's LLM, change it on the agent",
+				text: "no LLM, set one on the agent",
+				tone: "muted",
+				toneLabel: "No LLM",
+			},
+		];
+	const choice = choices.find(
+		(c) => c.connection_id === on.connection_id && c.llm === on.llm,
+	);
+	const where = choice ? (choice.private ? "Private" : "Cloud") : undefined;
+	return [
+		{
+			id: "llm",
+			label: "The agent's LLM, change it on the agent",
+			text: on.llm,
+			tone: where === "Private" ? "success" : where ? "warning" : undefined,
+			toneLabel: where,
+		},
+	];
+}
+
+/** What a new conversation with a built-in says before the first question. */
+function emptyOf(
+	key: BuiltinKey | null,
+	graph: string,
+): { title: string; description: string } {
+	const never = "I never change anything: I propose, and you accept.";
+	if (key === "access")
+		return {
+			title: "Ask who can see what",
+			description: `I read your policies and what they let your agents see, in every Graph you own. ${never}`,
+		};
+	if (key === "agents")
+		return {
+			title: "Ask about your agents",
+			description: `I read your agents, their jobs and their runs. ${never}`,
+		};
+	return {
+		title: `Ask about ${graph}`,
+		description: `I read the models and the records as you. ${never}`,
+	};
+}
+
+/** The person's built-in the route picks, as the engine lists it. */
+function useBuiltin(key: BuiltinKey | null): Agent | undefined {
+	const agents = useAgents();
+	return key ? agents.data?.find((a) => a.builtin_key === key) : undefined;
+}
+
+/**
+ * The person's conversations with this built-in (in this Graph for Explore and
+ * Model), one step back from the thread: a row or New goes in again, as the
+ * thread's own History came here. Agents' History also lists the person's
+ * conversations with their own agents, each named by its agent: a run's
+ * Open the conversation opens them on Agents.
+ */
+function HistoryList() {
 	const assistant = useAssistant();
 	const navigate = useNavigate();
-	const sessions = useAssistantSessions(graph);
+	const agents = useAgents();
+	const builtin = useBuiltin(assistant.builtin);
+	const graph = assistant.graph;
+	const ownAgents = assistant.builtin === "agents";
+	const sessions = useAssistantSessions(builtin?.id, graph, true, ownAgents);
 	const items = useMemo(
 		() =>
-			(sessions.data ?? []).map((s) => ({
-				id: s.id,
-				title: s.title || "Untitled",
-				at: s.updated_at,
-				meta: s.board ? `${s.llm} · its board` : s.llm,
-			})),
-		[sessions.data],
+			(sessions.data ?? []).map((s) => {
+				const own =
+					s.agent_id !== builtin?.id
+						? agents.data?.find((a) => a.id === s.agent_id)?.name
+						: undefined;
+				const llm = own ? `${own} · ${s.llm}` : s.llm;
+				return {
+					id: s.id,
+					title: s.title || "Untitled",
+					at: s.updated_at,
+					meta: s.board ? `${llm} · its board` : llm,
+				};
+			}),
+		[sessions.data, agents.data, builtin?.id],
 	);
 	return (
 		<ConversationList
 			items={items}
 			activeId={assistant.sessionId}
-			title={`Your conversations in ${graph}`}
+			title={
+				graph
+					? `Your conversations with ${builtin?.name ?? "it"} in ${graph}`
+					: ownAgents
+						? `Your conversations with ${builtin?.name ?? "it"} and your own agents`
+						: `Your conversations with ${builtin?.name ?? "it"}`
+			}
 			note="Only you see your conversations."
 			icons={{ newChat: <Plus />, close: <X /> }}
 			onClose={() => assistant.setOpen(false)}
@@ -147,7 +250,7 @@ function HistoryList({ graph }: { graph: string }) {
 				if (e.type === "open-conversation") {
 					// A board's conversation opens with its board; any other with none open.
 					const board = sessions.data?.find((s) => s.id === e.id)?.board;
-					if (!board) return assistant.openOffBoard(e.id);
+					if (!board || !graph) return assistant.openOffBoard(e.id);
 					navigate(explorePaths.board(graph, board));
 					assistant.openSession(e.id);
 				}
@@ -157,10 +260,13 @@ function HistoryList({ graph }: { graph: string }) {
 }
 
 function Header({
+	agent,
 	title,
 	onFork,
 	error,
 }: {
+	/** The agent the conversation runs as: its name links to its page, to tune it. */
+	agent: Agent | undefined;
 	title: string;
 	/** A board's conversation forks from its last settled turn; none off a board. */
 	onFork?: () => void;
@@ -170,17 +276,23 @@ function Header({
 	const assistant = useAssistant();
 	return (
 		<div className="border-b border-border">
-			<div className="flex items-center gap-1 px-3 py-2">
-				<span className="min-w-0 flex-1 truncate font-semibold" title={title}>
-					{title}
-				</span>
-				<Badge
-					variant="outline"
-					tone="muted"
-					title="Nothing changes until you accept a step"
+			<div className="flex items-center gap-1.5 px-3 py-2">
+				<Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden />
+				{agent ? (
+					<Link
+						to={agentPaths.agent(agent.id)}
+						title={`Tune ${agent.name}`}
+						className="shrink-0 font-semibold hover:underline"
+					>
+						{agent.name}
+					</Link>
+				) : null}
+				<span
+					className="min-w-0 flex-1 truncate text-muted-foreground"
+					title={title}
 				>
-					Read only
-				</Badge>
+					· {title}
+				</span>
 				{onFork ? (
 					<Button
 						size="icon-xs"
@@ -220,6 +332,20 @@ function Header({
 					<X />
 				</Button>
 			</div>
+			<div className="flex items-center gap-2 px-3 pb-2">
+				<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+					{assistant.graph
+						? assistant.graph
+						: "No Graph: it reads every Graph you own"}
+				</span>
+				<Badge
+					variant="outline"
+					tone="muted"
+					title="Nothing changes until you accept a step"
+				>
+					Read only
+				</Badge>
+			</div>
 			{error ? (
 				<p role="alert" className="px-3 pb-2 text-sm text-destructive">
 					{error}
@@ -232,19 +358,20 @@ function Header({
 /** The assistant's right region: the thread, or History, one step back from it. */
 export function AssistantPanel() {
 	const assistant = useAssistant();
-	return assistant.view === "history" ? (
-		<HistoryList graph={assistant.graph ?? ""} />
-	) : (
-		<AssistantChat />
-	);
+	return assistant.view === "history" ? <HistoryList /> : <AssistantChat />;
 }
 
 function AssistantChat() {
 	const assistant = useAssistant();
 	const settings = useSettingsRoute();
+	// Boards, records and forks are Explore's and Model's: they always have a Graph.
 	const graph = assistant.graph ?? "";
-	const llms = useAssistantLlms(graph, !!assistant.graph);
-	const session = useAssistantSession(graph, assistant.sessionId);
+	const agents = useAgents();
+	const builtin = useBuiltin(assistant.builtin);
+	const choices = useLlmChoices();
+	const session = useAssistantSession(assistant.sessionId);
+	const queryClient = useQueryClient();
+	const fresh = useFreshSignIn();
 	const live = assistant.live;
 
 	const saved = useMemo<PanelTurn[]>(
@@ -260,10 +387,11 @@ function AssistantChat() {
 		[saved, live, streaming],
 	);
 	const title = session.data?.title || live?.question || "New conversation";
-	const using = nextLlm(llms.data, assistant.pick);
+	// The conversation's agent, else the one picked for the next, else the route's built-in.
+	const agentId = session.data?.agent_id ?? assistant.agent ?? builtin?.id;
+	const agent = agents.data?.find((a) => a.id === agentId);
 	const navigate = useNavigate();
-	const ensureLlms = useEnsureAssistantLlms(graph);
-	const decide = useDecide(graph);
+	const decide = useDecide(assistant.graph);
 	const [errors, setErrors] = useState<Map<string, string>>(new Map());
 	const proposalIds = useMemo(
 		() =>
@@ -272,7 +400,17 @@ function AssistantChat() {
 			),
 		[turns],
 	);
-	const proposals = useProposals(graph, proposalIds);
+	const proposals = useProposals(proposalIds);
+	// This session's tool requests, as the engine lists them: each with its turn, verb and destructive mark.
+	const listed = useRequests();
+	const requests = useMemo<PanelRequest[]>(
+		() =>
+			(listed.data ?? []).filter((r) => r.session_id === assistant.sessionId),
+		[listed.data, assistant.sessionId],
+	);
+	const byTurn = useMemo(() => requestsByTurn(requests), [requests]);
+	const waiting = requests.some((r) => r.state === "pending");
+	const busyElsewhere = assistant.busyElsewhere;
 	// `useQueries` returns a new array each render; what changed is when its data did.
 	const proposalsKey = proposals.map((q) => q.dataUpdatedAt).join(",");
 	// A board's conversation forks: from its last turn in the header, from any answer under it.
@@ -303,8 +441,12 @@ function AssistantChat() {
 			busy: decide.isPending ? (decide.variables?.proposal ?? null) : null,
 			errors,
 			applied: assistant.applied,
+			requests: byTurn,
+			deciding: assistant.deciding,
 		};
 	}, [
+		byTurn,
+		assistant.deciding,
 		board,
 		proposalsKey,
 		proposalIds,
@@ -314,14 +456,21 @@ function AssistantChat() {
 		assistant.applied,
 	]);
 
+	/** Decide through the engine, signing in again first when it asks; a policy or agent step changes those pages. */
 	const run = (d: Decision) => {
 		setErrors((now) => {
 			const next = new Map(now);
 			next.delete(d.proposal);
 			return next;
 		});
-		decide.mutate(d, {
-			onError: (e) =>
+		fresh
+			.run(() => decide.mutateAsync(d))
+			.then((done) => {
+				if (!done || d.action === "reject") return;
+				void queryClient.invalidateQueries({ queryKey: agentKeys.all });
+				void queryClient.invalidateQueries({ queryKey: policyKeys.all });
+			})
+			.catch((e: unknown) =>
 				setErrors((now) =>
 					new Map(now).set(
 						d.proposal,
@@ -330,7 +479,7 @@ function AssistantChat() {
 							: "The engine did not answer. Try again.",
 					),
 				),
-		});
+			);
 	};
 
 	/** The turn an action came from, by its answer id `a<n>`. */
@@ -387,7 +536,11 @@ function AssistantChat() {
 	};
 
 	// A fork: the parent's last turn it reads, and the parent's board to link back to.
-	const sessions = useAssistantSessions(graph, !!session.data?.forked_from);
+	const sessions = useAssistantSessions(
+		builtin?.id,
+		assistant.graph,
+		!!session.data?.forked_from,
+	);
 	const parentBoard =
 		sessions.data?.find((s) => s.id === session.data?.forked_from)?.board ??
 		undefined;
@@ -406,16 +559,33 @@ function AssistantChat() {
 		[session.data, parentBoard, parent?.data],
 	);
 
-	const value: LlmPick | undefined = session.data?.connection_id
-		? { connection_id: session.data.connection_id, llm: session.data.llm }
-		: using
-			? { connection_id: using.connection_id, llm: using.llm }
-			: undefined;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: value is read from its parts
-	const controls = useMemo(
-		() => [llmControl(llms.data ?? [], llms.isPending, value)],
-		[llms.data, llms.isPending, value?.connection_id, value?.llm],
-	);
+	const tools = useMemo(() => {
+		// The session's own LLM once it started; before, the agent's, else the person's default.
+		const on: RunsOn | undefined = session.data
+			? session.data
+			: agent?.llm
+				? { connection_id: agent.connection_id ?? null, llm: agent.llm }
+				: choices.data?.find((c) => c.default);
+		return {
+			controls: agents.data ? [agentControl(agents.data, agentId)] : [],
+			readouts: llmReadout(on, choices.data),
+			// A tool call waits for the person: the composer is held, and Stop ends the turn. One turn streams
+			// at a time: while another product's does, a question here is refused, so the composer says why.
+			held: waiting
+				? WAITING
+				: busyElsewhere
+					? `${busyElsewhere} is still answering in its conversation; ask when it finishes`
+					: undefined,
+		};
+	}, [
+		agents.data,
+		choices.data,
+		session.data,
+		agent,
+		agentId,
+		waiting,
+		busyElsewhere,
+	]);
 	const spec = useMemo(
 		() =>
 			toSpec(
@@ -425,7 +595,7 @@ function AssistantChat() {
 				assistant.chips,
 				PLACEHOLDER,
 				liveState,
-				controls,
+				tools,
 				fork,
 			),
 		[
@@ -434,81 +604,85 @@ function AssistantChat() {
 			turns,
 			assistant.chips,
 			liveState,
-			controls,
+			tools,
 			fork,
 		],
 	);
-	const noLlm = llms.isSuccess && llms.data.length === 0;
+	const noLlm = choices.isSuccess && choices.data.length === 0;
 
 	return (
-		<ChatSession
-			spec={spec}
-			stream={assistant.stream}
-			icons={ICONS}
-			actions={
-				// A board's conversation forks from any answer, beside its steps and report.
-				board
-					? [
-							// First, so showing on hover adds it beside the others and moves neither.
-							{
-								id: FORK_HERE,
-								label: "Fork from here",
-								icon: <GitFork />,
-								reveal: "hover",
-							},
-							"steps",
-							"report",
-						]
-					: ["steps", "report"]
-			}
-			header={
-				<Header
-					title={title}
-					onFork={board ? () => forkAt() : undefined}
-					error={forkBoard.error ? problemMessage(forkBoard.error) : undefined}
-				/>
-			}
-			emptyState={
-				noLlm ? (
-					<EmptyState
-						icon={<Sparkles className="size-6" />}
-						title="No LLM can answer yet"
-						description="No LLM is in use on any LLM provider. Switch one on in Settings › Connections › an LLM provider › LLMs, and picks it as the assistant's default."
-						actions={
-							<Button variant="link" onClick={() => settings.go("connections")}>
-								Open Settings › Connections
-							</Button>
+		<>
+			<ChatSession
+				spec={spec}
+				stream={assistant.stream}
+				icons={ICONS}
+				actions={
+					// A board's conversation forks from any answer, beside its steps and report.
+					board
+						? [
+								// First, so showing on hover adds it beside the others and moves neither.
+								{
+									id: FORK_HERE,
+									label: "Fork from here",
+									icon: <GitFork />,
+									reveal: "hover",
+								},
+								"steps",
+								"report",
+							]
+						: ["steps", "report"]
+				}
+				header={
+					<Header
+						agent={agent}
+						title={title}
+						onFork={board ? () => forkAt() : undefined}
+						error={
+							forkBoard.error ? problemMessage(forkBoard.error) : undefined
 						}
 					/>
-				) : (
-					<EmptyState
-						icon={<Sparkles className="size-6" />}
-						title={`Ask about ${graph}`}
-						description="I read the models and the records as you. I never change anything: I propose, and you accept."
-					/>
-				)
-			}
-			onPrompt={async (e) => {
-				// A new conversation starts with the LLM the picker shows, read first if it has not loaded.
-				const pick = session.data
-					? null
-					: nextLlm(
-							llms.data ?? (await ensureLlms().catch(() => [])),
-							assistant.pick,
-						);
-				void assistant.ask(
-					e.text,
-					pick ? { connection_id: pick.connection_id, llm: pick.llm } : null,
-				);
-			}}
-			onSetting={(e) => {
-				if (e.id !== "model") return;
-				const [connection_id, ...rest] = e.value.split("|");
-				assistant.choose({ connection_id, llm: rest.join("|") }, session.data);
-			}}
-			onStop={assistant.stop}
-			onRemoveContext={(e) => assistant.removeChip(e.id)}
-			onAction={(e) => act(e.turn, e.action, e.value)}
-		/>
+				}
+				emptyState={
+					noLlm ? (
+						<EmptyState
+							icon={<Sparkles className="size-6" />}
+							title="No LLM can answer yet"
+							description="No LLM is switched on at any LLM provider, so no agent has one to run on. Switch one on in Settings › Connections › an LLM provider › LLMs."
+							actions={
+								<Button
+									variant="link"
+									onClick={() => settings.go("connections")}
+								>
+									Open Settings › Connections
+								</Button>
+							}
+						/>
+					) : (
+						<EmptyState
+							icon={<Sparkles className="size-6" />}
+							{...emptyOf(assistant.builtin, graph)}
+						/>
+					)
+				}
+				onPrompt={(e) => {
+					// A new conversation runs as the agent the composer shows.
+					if (agentId) void assistant.ask(e.text, agentId);
+				}}
+				onSetting={(e) => {
+					if (e.id === "agent") assistant.choose(e.value, session.data);
+				}}
+				onReadout={() => {
+					if (agentId) navigate(agentPaths.agent(agentId, "llm"));
+				}}
+				onStop={assistant.stop}
+				onRemoveContext={(e) => assistant.removeChip(e.id)}
+				onAction={(e) => act(e.turn, e.action, e.value)}
+				onReply={(e) => {
+					const request = requests.find((r) => requestTurnId(r.id) === e.turn);
+					if (request) void assistant.decide(request, e.value as Reply);
+				}}
+			/>
+			{fresh.dialog}
+		</>
 	);
 }

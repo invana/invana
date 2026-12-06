@@ -36,7 +36,8 @@ test("make an agent, attach its job, run it, read the run's trace and open a ste
 
 	await page.goto("/agents");
 	await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible();
-	await expect(page.getByText("the assistant · built in")).toBeVisible();
+	// Four built-ins, one per product, first.
+	await expect(page.getByText("built in", { exact: true })).toHaveCount(4);
 
 	// Create: the agent opens on its page, seeing nothing, Run it off.
 	const dialog = await newAgent(page, name);

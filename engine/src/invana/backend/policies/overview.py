@@ -21,7 +21,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
-from invana.backend.ai.agents import Agent, PolicyRef, assistant_of
+from invana.backend.ai.agents import Agent, PolicyRef, builtins_of
 from invana.backend.connectors.connections import Connection, connector_kind, list_connections
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.datasets.files import FileConnector
@@ -37,10 +37,12 @@ from invana.backend.policies.destinations import destination_kind, is_private, p
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.models import (
     LEVELS,
+    MODES,
     AccessPolicy,
     AttachedAs,
     FileAccess,
     Level,
+    Mode,
     PolicyAttachment,
     PolicyField,
     PolicyModel,
@@ -163,7 +165,7 @@ async def _destinations(session: AsyncSession, agent: Agent, job: Policy | None)
     servers its job names."""
     found = await llms_of(session, agent)
     if job is not None:
-        found += [c for c in job.tools if c not in found]
+        found += [c for c in job.tools if c is not None and c not in found]  # None: Invana's own tools
     return found
 
 
@@ -186,7 +188,7 @@ async def sees_nothing(session: AsyncSession, principal: Principal) -> list[Sees
     """The caller's agents with no job, then their LLM providers and MCP servers with no cap."""
     from invana.backend.ai.sessions import Session  # noqa: PLC0415 — sessions reads agents
 
-    await assistant_of(session, principal.user_id)
+    await builtins_of(session, principal.user_id)
     out = []
     for a in await session.scalars(select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.name)):
         if await attached(session, agent_id=a.id) is None:
@@ -233,7 +235,7 @@ class MapAgent(BaseModel):
 
     id: uuid.UUID
     name: str
-    builtin: bool
+    builtin_key: str | None  # explore · model · access · agents for a built-in; null for the person's own
     job_id: uuid.UUID | None
     sends_to: list[SendsTo]
     status: Literal["ok", "sees_nothing", "blocked"]  # blocked: its last run was refused at a step
@@ -270,11 +272,11 @@ class MapPath(BaseModel):
 
 
 class MapTool(BaseModel):
-    """A tool a policy switches."""
+    """A tool a policy names, with its mode."""
 
-    connection_id: uuid.UUID
+    connection_id: uuid.UUID | None  # the MCP server; null for one of Invana's own tools
     tool: str
-    on: bool
+    mode: Mode
 
 
 class MapPolicy(BaseModel):
@@ -394,7 +396,7 @@ async def overview(session: AsyncSession, principal: Principal, graph: Graph | N
     With ``graph``, only the policies with a model in it, the agents whose job is one of them and the agents with no
     job; every destination stays, since a cap holds for every Graph.
     """
-    await assistant_of(session, principal.user_id)
+    await builtins_of(session, principal.user_id)
     scope = await Scope.load(session, principal)
     graphs = {g.id: (g, models) for g, models in scope.graphs}
     since = utcnow() - BLOCKED_OVER
@@ -424,7 +426,7 @@ async def overview(session: AsyncSession, principal: Principal, graph: Graph | N
                     if m.graph_id in graphs and any(md.id == m.model_id for md, _ in graphs[m.graph_id][1])
                 ],
                 paths=[MapPath(connection_id=c, path=g, access=acc) for c, rows in p.paths.items() for g, acc in rows],
-                tools=[MapTool(connection_id=c, tool=t, on=on) for c, ts in p.tools.items() for t, on in ts.items()],
+                tools=[MapTool(connection_id=c, tool=t, mode=m) for c, ts in p.tools.items() for t, m in ts.items()],
             )
         )
     kept = {p.id for p in policies}
@@ -454,7 +456,7 @@ async def overview(session: AsyncSession, principal: Principal, graph: Graph | N
             MapAgent(
                 id=a.id,
                 name=a.name,
-                builtin=a.builtin,
+                builtin_key=a.builtin_key,
                 job_id=job_id,
                 sends_to=sends_to,
                 status="sees_nothing" if job is None else "blocked" if last_refused else "ok",
@@ -649,9 +651,9 @@ async def policy_from(session: AsyncSession, principal: Principal, base: Policy,
     paths: dict[uuid.UUID, list[tuple[str, FileAccess]]] = {}
     for p in tabs.paths:
         paths.setdefault(p.connection_id, []).append((p.path, p.access))
-    tools: dict[uuid.UUID, dict[str, bool]] = {}
+    tools: dict[uuid.UUID | None, dict[str, Mode]] = {}
     for t in tabs.tools:
-        tools.setdefault(t.connection_id, {})[t.tool] = t.on
+        tools.setdefault(t.connection_id, {})[t.tool] = t.mode
     return Policy(
         id=base.id,
         name=tabs.name,
@@ -692,7 +694,12 @@ async def impact(
             fields, paths = _gained(scope, (job, cap), (after if job_is else job, after if cap_is else cap))
             tools = []
             if job_is and job is not None:
-                tools = [t for c, ts in after.tools.items() for t, on in ts.items() if on and not job.tool(c, t)]
+                tools = [
+                    t
+                    for c, ts in after.tools.items()
+                    for t, mode in ts.items()
+                    if MODES.index(mode) > MODES.index(job.tool(c, t))
+                ]
             gains = bool(fields or paths or tools)
             out.append(
                 Gain(

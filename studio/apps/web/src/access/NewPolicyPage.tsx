@@ -2,7 +2,7 @@
  * Access › New policy: four steps (Models, Files, Tools, Name and attach); nothing is saved until the last.
  *
  * Opened with `?agent=` it starts from the engine's draft of that agent's instructions: each drafted row is
- * marked **suggested** with the words it came from, and no tool is switched on for the person. The last step
+ * marked **suggested** with the words it came from, and every drafted tool starts at Deny. The last step
  * names it, sums it up, warns of a step the instructions ask for that will be refused, and offers to attach
  * it as that agent's job, and the policy remembers it was made for that agent. **Create** (and attach) needs a
  * fresh sign-in when it shows anything.
@@ -162,11 +162,12 @@ function Wizard({
 		`${levels.filter((l) => l === "hidden").length} hidden`,
 	].join(" · ");
 	const paths = draft.paths.length;
-	const toolsOn = draft.tools.filter((t) => t.on).length;
+	const allowed = draft.tools.filter((t) => t.mode === "allow").length;
+	const asks = draft.tools.filter((t) => t.mode === "ask").length;
 	const footer = [
 		summary,
 		paths ? `${paths} ${paths === 1 ? "path" : "paths"}` : "no files",
-		`${toolsOn} ${toolsOn === 1 ? "tool" : "tools"} on`,
+		`${allowed} allowed · ${asks} ask`,
 	][Math.min(step, 2)];
 
 	return (
@@ -281,7 +282,7 @@ function Wizard({
 							agent={agent}
 							attachIt={attachIt}
 							onAttachIt={setAttachIt}
-							toSwitchOn={suggestion?.to_switch_on ?? []}
+							toAllow={suggestion?.to_allow ?? []}
 						/>
 					)}
 					{failed && (
@@ -360,7 +361,7 @@ function NameAndAttach({
 	agent,
 	attachIt,
 	onAttachIt,
-	toSwitchOn,
+	toAllow,
 }: {
 	draft: PolicyIn;
 	onChange: (next: PolicyIn) => void;
@@ -368,17 +369,21 @@ function NameAndAttach({
 	agent: Agent | undefined;
 	attachIt: boolean;
 	onAttachIt: (on: boolean) => void;
-	/** `server/tool`: asked for by the instructions, left off. */
-	toSwitchOn: string[];
+	/** `server/tool`: asked for by the instructions, left deny. */
+	toAllow: string[];
 }) {
 	const connections = useConnections();
 	const named = (id: string) =>
 		connections.data?.find((c) => c.id === id)?.name ?? id;
-	const servers = [...new Set(draft.tools.map((t) => t.connection_id))];
-	const stillOff = toSwitchOn.filter(
+	const servers = [
+		...new Set(draft.tools.flatMap((t) => t.connection_id ?? [])),
+	];
+	const stillDenied = toAllow.filter(
 		(k) =>
 			!draft.tools.some(
-				(t) => t.on && `${named(t.connection_id)}/${t.tool}` === k,
+				(t) =>
+					t.mode !== "deny" &&
+					`${named(t.connection_id ?? "")}/${t.tool}` === k,
 			),
 	);
 	const summary: { tab: string; covers: string; step: number }[] = [
@@ -407,9 +412,9 @@ function NameAndAttach({
 				? servers
 						.map((s) => {
 							const on = draft.tools.filter(
-								(t) => t.connection_id === s && t.on,
+								(t) => t.connection_id === s && t.mode !== "deny",
 							);
-							return `${named(s)} · ${on.length ? on.map((t) => t.tool).join(", ") : "none switched on"}`;
+							return `${named(s)} · ${on.length ? on.map((t) => `${t.tool} (${t.mode === "ask" ? "Ask" : "Allow"})`).join(", ") : "every tool Deny"}`;
 						})
 						.join("; ")
 				: "none",
@@ -468,10 +473,10 @@ function NameAndAttach({
 					</Table>
 				</div>
 			</section>
-			{agent && stillOff.length > 0 && (
+			{agent && stillDenied.length > 0 && (
 				<Note icon={<TriangleAlert className="text-warning" />}>
-					{agent.name}'s instructions ask for {stillOff.join(", ")}, which is
-					off: that step will be refused until you switch it on.
+					{agent.name}'s instructions ask for {stillDenied.join(", ")}, which is
+					at Deny: that step will be refused until you set it to Ask or Allow.
 				</Note>
 			)}
 			{agent && (

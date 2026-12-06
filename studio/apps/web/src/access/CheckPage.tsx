@@ -53,7 +53,7 @@ import { useGraphs } from "@/model/queries";
 import { CheckRaiseDialog } from "./CheckRaiseDialog";
 import { CheckSendDialog } from "./CheckSendDialog";
 import { type Destination, useDestinations } from "./checkQueries";
-import { Named, PlaceTag, SeesNothingTag } from "./parts";
+import { ModeBadge, Named, PlaceTag, SeesNothingTag } from "./parts";
 import { accessPaths } from "./paths";
 import { usePolicies } from "./queries";
 
@@ -530,28 +530,29 @@ function Checked({
 							<TableHeader>
 								<TableRow>
 									<TableHead>Tool</TableHead>
-									<TableHead>May call</TableHead>
+									<TableHead>Mode</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
 								{c.tools.map((t) => (
 									<TableRow key={`${t.connection_id}-${t.tool}`}>
 										<TableCell className="font-mono">
-											{toolServer(t.connection_id)} › {t.tool}
+											{t.connection_id ? toolServer(t.connection_id) : "Invana"}{" "}
+											› {t.tool}
 										</TableCell>
 										<TableCell>
-											{t.gets ? (
-												"yes"
-											) : (
-												<span className="text-muted-foreground text-sm">
-													no ·{" "}
-													{t.limited_by === "job"
-														? `not in ${c.job}`
-														: t.limited_by === "cap"
-															? `capped by ${c.cap}`
-															: "off in settings"}
-												</span>
-											)}
+											<span className="flex items-center gap-1.5">
+												<ModeBadge mode={t.gets} />
+												{t.limited_by && (
+													<span className="text-muted-foreground text-sm">
+														{t.limited_by === "job"
+															? `in ${c.job}`
+															: t.limited_by === "cap"
+																? `capped by ${c.cap}`
+																: "off in Settings"}
+													</span>
+												)}
+											</span>
 										</TableCell>
 									</TableRow>
 								))}

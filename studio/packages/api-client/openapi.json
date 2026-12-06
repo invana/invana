@@ -445,7 +445,7 @@
 			"post": {
 				"tags": ["auth"],
 				"summary": "Create Key",
-				"description": "Create an API key for the signed-in user.",
+				"description": "Create an API key for the signed-in user, acting as one of their agents or none.",
 				"operationId": "create_key_api_auth_api_keys_post",
 				"requestBody": {
 					"content": {
@@ -487,6 +487,64 @@
 			}
 		},
 		"/api/auth/api-keys/{key_id}": {
+			"patch": {
+				"tags": ["auth"],
+				"summary": "Change Key",
+				"description": "Set the agent one of the signed-in user's keys acts as over MCP, or none.",
+				"operationId": "change_key_api_auth_api_keys__key_id__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "key_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ActsAsIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ApiKeyOut"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not Found"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
 			"delete": {
 				"tags": ["auth"],
 				"summary": "Revoke Key",
@@ -9007,567 +9065,6 @@
 				}
 			}
 		},
-		"/api/graphs/{graph}/assistant/llms": {
-			"get": {
-				"tags": ["assistant"],
-				"summary": "Llms",
-				"description": "The LLMs the caller may pick for a session: in use and allowed for their role, each saying if it takes tools.",
-				"operationId": "llms_api_graphs__graph__assistant_llms_get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/AssistantLlm"
-									},
-									"title": "Response Llms Api Graphs  Graph  Assistant Llms Get"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/assistant/sessions": {
-			"get": {
-				"tags": ["assistant"],
-				"summary": "Sessions",
-				"description": "The caller's sessions in the Graph, newest first.",
-				"operationId": "sessions_api_graphs__graph__assistant_sessions_get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/SessionOut"
-									},
-									"title": "Response Sessions Api Graphs  Graph  Assistant Sessions Get"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			},
-			"post": {
-				"tags": ["assistant"],
-				"summary": "Start",
-				"description": "Start a session with an LLM that is in use, that the caller's role may use and that takes tools.",
-				"operationId": "start_api_graphs__graph__assistant_sessions_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/SessionIn"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/SessionOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/assistant/sessions/{session_id}": {
-			"get": {
-				"tags": ["assistant"],
-				"summary": "Session Detail",
-				"description": "One of the caller's sessions, with its turns.",
-				"operationId": "session_detail_api_graphs__graph__assistant_sessions__session_id__get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "session_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Session Id"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/SessionDetail"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			},
-			"delete": {
-				"tags": ["assistant"],
-				"summary": "Remove",
-				"description": "Delete one of the caller's sessions with its turns and proposals.",
-				"operationId": "remove_api_graphs__graph__assistant_sessions__session_id__delete",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "session_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Session Id"
-						}
-					}
-				],
-				"responses": {
-					"204": {
-						"description": "Successful Response"
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/assistant/sessions/{session_id}/turns": {
-			"post": {
-				"tags": ["assistant"],
-				"summary": "Ask",
-				"description": "Ask a question; the answer streams as it is made.",
-				"operationId": "ask_api_graphs__graph__assistant_sessions__session_id__turns_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "session_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Session Id"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/TurnIn"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "step, block, done or error events",
-						"content": {
-							"text/event-stream": {}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/assistant/proposals/{proposal_id}": {
-			"get": {
-				"tags": ["assistant"],
-				"summary": "Proposal",
-				"description": "One of the caller's proposals with its steps.",
-				"operationId": "proposal_api_graphs__graph__assistant_proposals__proposal_id__get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "proposal_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Proposal Id"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ProposalOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/accept": {
-			"post": {
-				"tags": ["assistant"],
-				"summary": "Accept",
-				"description": "Accept a step: checked again, then applied as the caller; a stale step is refused with ``proposal.stale``.",
-				"operationId": "accept_api_graphs__graph__assistant_proposals__proposal_id__steps__n__accept_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "proposal_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Proposal Id"
-						}
-					},
-					{
-						"name": "n",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "integer",
-							"title": "N"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ProposalOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/reject": {
-			"post": {
-				"tags": ["assistant"],
-				"summary": "Reject",
-				"description": "Reject a step; nothing changes but the step.",
-				"operationId": "reject_api_graphs__graph__assistant_proposals__proposal_id__steps__n__reject_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "proposal_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Proposal Id"
-						}
-					},
-					{
-						"name": "n",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "integer",
-							"title": "N"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ProposalOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/assistant/proposals/{proposal_id}/accept": {
-			"post": {
-				"tags": ["assistant"],
-				"summary": "Accept Every",
-				"description": "Accept every open step in order; stops at the first that is stale or refused.",
-				"operationId": "accept_every_api_graphs__graph__assistant_proposals__proposal_id__accept_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "proposal_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Proposal Id"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ProposalOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/api/assistant/preferences": {
 			"get": {
 				"tags": ["assistant"],
@@ -9640,7 +9137,7 @@
 			"get": {
 				"tags": ["assistant"],
 				"summary": "All Sessions",
-				"description": "The caller's sessions in every Graph, with counters, filtered and paged.",
+				"description": "The caller's sessions in every Graph and on none, with counters, filtered by agent, Graph, LLM, state, a\nfailed call and title, and paged; ``own_agents`` adds the caller's conversations with their own agents.",
 				"operationId": "all_sessions_api_assistant_sessions_get",
 				"security": [
 					{
@@ -9648,6 +9145,33 @@
 					}
 				],
 				"parameters": [
+					{
+						"name": "agent",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Agent"
+						}
+					},
+					{
+						"name": "own_agents",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "boolean",
+							"default": false,
+							"title": "Own Agents"
+						}
+					},
 					{
 						"name": "graph",
 						"in": "query",
@@ -9754,6 +9278,546 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/SessionPage"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Start",
+				"description": "Start a session run by one of the caller's agents, on its LLM: in use, allowed for their role, taking tools.",
+				"operationId": "start_api_assistant_sessions_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SessionIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SessionOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/sessions/{session_id}": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Session Detail",
+				"description": "One of the caller's sessions, with its turns.",
+				"operationId": "session_detail_api_assistant_sessions__session_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SessionDetail"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["assistant"],
+				"summary": "Remove",
+				"description": "Delete one of the caller's sessions with its turns and proposals.",
+				"operationId": "remove_api_assistant_sessions__session_id__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/sessions/{session_id}/turns": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Ask",
+				"description": "Ask a question; the answer streams as it is made.",
+				"operationId": "ask_api_assistant_sessions__session_id__turns_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TurnIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "step, block, request, done or error",
+						"content": {
+							"text/event-stream": {}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/requests": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "My Requests",
+				"description": "The caller's tool requests, newest first; ``pending`` is what waits for them.",
+				"operationId": "my_requests_api_assistant_requests_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "state",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/State"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "State"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/RequestOut"
+									},
+									"title": "Response My Requests Api Assistant Requests Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/requests/{request_id}/approve": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Approve",
+				"description": "Approve a tool request: its call runs as saved and the turn it waited in streams on.",
+				"operationId": "approve_api_assistant_requests__request_id__approve_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "request_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Request Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ApproveIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "step, block, request, done or error",
+						"content": {
+							"text/event-stream": {}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/requests/{request_id}/deny": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Deny",
+				"description": "Deny a tool request: the LLM is told the person denied it and the turn it waited in streams on.",
+				"operationId": "deny_api_assistant_requests__request_id__deny_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "request_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Request Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "step, block, request, done or error",
+						"content": {
+							"text/event-stream": {}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/proposals/{proposal_id}": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Proposal",
+				"description": "One of the caller's proposals with its steps.",
+				"operationId": "proposal_api_assistant_proposals__proposal_id__get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/proposals/{proposal_id}/steps/{n}/accept": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Accept",
+				"description": "Accept a step: checked again, then applied as the caller; a stale step is refused with ``proposal.stale``.",
+				"operationId": "accept_api_assistant_proposals__proposal_id__steps__n__accept_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					},
+					{
+						"name": "n",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "N"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/proposals/{proposal_id}/steps/{n}/reject": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Reject",
+				"description": "Reject a step; nothing changes but the step.",
+				"operationId": "reject_api_assistant_proposals__proposal_id__steps__n__reject_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					},
+					{
+						"name": "n",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"title": "N"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/proposals/{proposal_id}/accept": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Accept Every",
+				"description": "Accept every open step in order; stops at the first that is stale or refused.",
+				"operationId": "accept_every_api_assistant_proposals__proposal_id__accept_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "proposal_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Proposal Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
 								}
 							}
 						}
@@ -12222,9 +12286,9 @@
 		"/api/policies/{policy_id}/tools": {
 			"post": {
 				"tags": ["policies"],
-				"summary": "Tool On",
-				"description": "Switch one MCP tool on in a policy, a fresh sign-in; and how many agents have it as their job.",
-				"operationId": "tool_on_api_policies__policy_id__tools_post",
+				"summary": "Tool Mode",
+				"description": "Set one tool's mode in a policy, a fresh sign-in when it shows more; and how many agents have it as their\njob.",
+				"operationId": "tool_mode_api_policies__policy_id__tools_post",
 				"security": [
 					{
 						"HTTPBearer": []
@@ -12247,7 +12311,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ToolOnIn"
+								"$ref": "#/components/schemas/ToolMode"
 							}
 						}
 					}
@@ -12258,7 +12322,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/SwitchedOn"
+									"$ref": "#/components/schemas/ModeSet"
 								}
 							}
 						}
@@ -12416,7 +12480,7 @@
 			"get": {
 				"tags": ["agents"],
 				"summary": "Agents",
-				"description": "The caller's agents, the Assistant first, each with its job, LLM, runs in 30 days and runs from ``since``\n(Studio sends the start of the person's today).",
+				"description": "The caller's agents, the built-ins first, each with its job, LLM, runs in 30 days and runs from ``since``\n(Studio sends the start of the person's today).",
 				"operationId": "agents_api_agents_get",
 				"security": [
 					{
@@ -12513,6 +12577,60 @@
 				}
 			}
 		},
+		"/api/agents/counts": {
+			"get": {
+				"tags": ["agents"],
+				"summary": "Counts",
+				"description": "How many agents the caller has: built in, and their own.",
+				"operationId": "counts_api_agents_counts_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AgentCounts"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/agents/skills": {
+			"get": {
+				"tags": ["agents"],
+				"summary": "Skills",
+				"description": "Every skill an agent may hold, with its tools and the proposal kinds its ``propose`` may write.",
+				"operationId": "skills_api_agents_skills_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/SkillOut"
+									},
+									"type": "array",
+									"title": "Response Skills Api Agents Skills Get"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/agents/llms": {
 			"get": {
 				"tags": ["agents"],
@@ -12546,7 +12664,7 @@
 			"get": {
 				"tags": ["agents"],
 				"summary": "Runs",
-				"description": "The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused), source and\nstart (``since``).",
+				"description": "The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused; ``waiting``: its\nturn waits for a tool request to be decided), source and start (``since``).",
 				"operationId": "runs_api_agents_runs_get",
 				"security": [
 					{
@@ -12580,6 +12698,7 @@
 								{
 									"enum": [
 										"running",
+										"waiting",
 										"answered",
 										"stopped",
 										"failed",
@@ -12601,7 +12720,7 @@
 						"schema": {
 							"anyOf": [
 								{
-									"enum": ["run_it", "conversation"],
+									"enum": ["conversation", "run_it", "mcp"],
 									"type": "string"
 								},
 								{
@@ -12867,7 +12986,7 @@
 			"delete": {
 				"tags": ["agents"],
 				"summary": "Remove",
-				"description": "Delete an agent; its runs stay and read \"agent deleted\". The Assistant cannot be deleted.",
+				"description": "Delete an agent; its runs stay and read \"agent deleted\". A built-in cannot be deleted.",
 				"operationId": "remove_api_agents__agent_id__delete",
 				"security": [
 					{
@@ -13008,9 +13127,9 @@
 		"/api/agents/{agent_id}/run": {
 			"post": {
 				"tags": ["agents"],
-				"summary": "Run It",
+				"summary": "Run Agent",
 				"description": "Run the agent in a Graph; the answer streams as an assistant turn's does.",
-				"operationId": "run_it_api_agents__agent_id__run_post",
+				"operationId": "run_agent_api_agents__agent_id__run_post",
 				"security": [
 					{
 						"HTTPBearer": []
@@ -13040,7 +13159,7 @@
 				},
 				"responses": {
 					"200": {
-						"description": "step, block, done or error events",
+						"description": "step, block, request, done or error",
 						"content": {
 							"text/event-stream": {}
 						}
@@ -13728,6 +13847,7 @@
 					"refresh_reused",
 					"api_key_created",
 					"api_key_revoked",
+					"api_key_changed",
 					"user_changed",
 					"password_changed",
 					"access_denied",
@@ -14177,6 +14297,26 @@
 				"title": "ActivityTotals",
 				"description": "The window's sums, and how many of its days refused something."
 			},
+			"ActsAsIn": {
+				"properties": {
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
+					}
+				},
+				"type": "object",
+				"required": ["agent_id"],
+				"title": "ActsAsIn",
+				"description": "The agent a key acts as over MCP; null: none, and the key cannot use ``/mcp``."
+			},
 			"AdminUserOut": {
 				"properties": {
 					"id": {
@@ -14355,6 +14495,22 @@
 				"title": "AgentCount",
 				"description": "One agent's runs, how many sent to Cloud, its writes and refusals in the window; zero when it has no steps."
 			},
+			"AgentCounts": {
+				"properties": {
+					"builtin": {
+						"type": "integer",
+						"title": "Builtin"
+					},
+					"own": {
+						"type": "integer",
+						"title": "Own"
+					}
+				},
+				"type": "object",
+				"required": ["builtin", "own"],
+				"title": "AgentCounts",
+				"description": "How many agents the person has: the built-ins, and the ones they made."
+			},
 			"AgentDestination": {
 				"properties": {
 					"destination_id": {
@@ -14476,6 +14632,20 @@
 						"title": "Instructions",
 						"default": ""
 					},
+					"skills": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Skills"
+					},
 					"connection_id": {
 						"anyOf": [
 							{
@@ -14565,7 +14735,7 @@
 				"type": "object",
 				"required": ["name"],
 				"title": "AgentIn",
-				"description": "An agent as it is saved: its name, instructions, LLM and limits; a field left null takes the person's."
+				"description": "An agent as it is saved: its name, instructions, skills, LLM and limits; a field left null takes the\nperson's. ``skills`` left out keeps the agent's, or gives a new one ``graph.read`` and ``files``."
 			},
 			"AgentOut": {
 				"properties": {
@@ -14580,6 +14750,13 @@
 						"maxLength": 40000,
 						"title": "Instructions",
 						"default": ""
+					},
+					"skills": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Skills"
 					},
 					"connection_id": {
 						"anyOf": [
@@ -14671,9 +14848,16 @@
 						"format": "uuid",
 						"title": "Id"
 					},
-					"builtin": {
-						"type": "boolean",
-						"title": "Builtin"
+					"builtin_key": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Builtin Key"
 					},
 					"connection": {
 						"anyOf": [
@@ -14760,8 +14944,9 @@
 				"type": "object",
 				"required": [
 					"name",
+					"skills",
 					"id",
-					"builtin",
+					"builtin_key",
 					"connection",
 					"fallback_connection",
 					"in_effect",
@@ -14876,12 +15061,24 @@
 							}
 						],
 						"title": "Expires In Days"
+					},
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
 					}
 				},
 				"type": "object",
 				"required": ["name"],
 				"title": "ApiKeyIn",
-				"description": "What a new API key is for, and optionally when it expires."
+				"description": "What a new API key is for, optionally when it expires, and the agent it acts as over MCP."
 			},
 			"ApiKeyOut": {
 				"properties": {
@@ -14926,6 +15123,18 @@
 						"type": "string",
 						"format": "date-time",
 						"title": "Created At"
+					},
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
 					}
 				},
 				"type": "object",
@@ -14935,56 +15144,28 @@
 					"prefix",
 					"expires_at",
 					"last_used_at",
-					"created_at"
+					"created_at",
+					"agent_id"
 				],
 				"title": "ApiKeyOut",
 				"description": "An API key without its secret."
+			},
+			"ApproveIn": {
+				"properties": {
+					"scope": {
+						"$ref": "#/components/schemas/Scope",
+						"default": "once"
+					}
+				},
+				"type": "object",
+				"title": "ApproveIn",
+				"description": "What an approval covers: this call, or this tool for the rest of the conversation."
 			},
 			"Area": {
 				"type": "string",
 				"enum": ["explore", "model"],
 				"title": "Area",
 				"description": "The product a place is in."
-			},
-			"AssistantLlm": {
-				"properties": {
-					"connection_id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Connection Id"
-					},
-					"connection": {
-						"type": "string",
-						"title": "Connection"
-					},
-					"llm": {
-						"type": "string",
-						"title": "Llm"
-					},
-					"title": {
-						"type": "string",
-						"title": "Title"
-					},
-					"tools": {
-						"type": "boolean",
-						"title": "Tools"
-					},
-					"default": {
-						"type": "boolean",
-						"title": "Default"
-					}
-				},
-				"type": "object",
-				"required": [
-					"connection_id",
-					"connection",
-					"llm",
-					"title",
-					"tools",
-					"default"
-				],
-				"title": "AssistantLlm",
-				"description": "An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run."
 			},
 			"AttachIn": {
 				"properties": {
@@ -16648,7 +16829,7 @@
 				"type": "object",
 				"required": ["models", "paths", "tools"],
 				"title": "Covers",
-				"description": "What a policy covers: its models with their field counts, the paths it opens and the tools it switches on."
+				"description": "What a policy covers: its models with their field counts, the paths it opens and the tools it does not deny."
 			},
 			"Dataset": {
 				"properties": {
@@ -20824,9 +21005,16 @@
 						"type": "string",
 						"title": "Name"
 					},
-					"builtin": {
-						"type": "boolean",
-						"title": "Builtin"
+					"builtin_key": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Builtin Key"
 					},
 					"job_id": {
 						"anyOf": [
@@ -20883,7 +21071,7 @@
 				"required": [
 					"id",
 					"name",
-					"builtin",
+					"builtin_key",
 					"job_id",
 					"sends_to",
 					"status",
@@ -21057,23 +21245,29 @@
 			"MapTool": {
 				"properties": {
 					"connection_id": {
-						"type": "string",
-						"format": "uuid",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Connection Id"
 					},
 					"tool": {
 						"type": "string",
 						"title": "Tool"
 					},
-					"on": {
-						"type": "boolean",
-						"title": "On"
+					"mode": {
+						"$ref": "#/components/schemas/Mode"
 					}
 				},
 				"type": "object",
-				"required": ["connection_id", "tool", "on"],
+				"required": ["connection_id", "tool", "mode"],
 				"title": "MapTool",
-				"description": "A tool a policy switches."
+				"description": "A tool a policy names, with its mode."
 			},
 			"Mapping": {
 				"properties": {
@@ -21311,6 +21505,27 @@
 				"required": ["property", "value", "taken_from", "changed"],
 				"title": "MergeValue",
 				"description": "One property of the survivor after the merge."
+			},
+			"Mode": {
+				"type": "string",
+				"enum": ["deny", "ask", "allow"],
+				"title": "Mode",
+				"description": "What a job lets one tool do, strictest first."
+			},
+			"ModeSet": {
+				"properties": {
+					"policy": {
+						"$ref": "#/components/schemas/PolicyOut"
+					},
+					"agents": {
+						"type": "integer",
+						"title": "Agents"
+					}
+				},
+				"type": "object",
+				"required": ["policy", "agents"],
+				"title": "ModeSet",
+				"description": "A tool's mode set in a policy, and how many agents have that policy as their job and get it too."
 			},
 			"ModelDraft": {
 				"properties": {
@@ -21887,10 +22102,22 @@
 							}
 						],
 						"title": "Expires At"
+					},
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
 					}
 				},
 				"type": "object",
-				"required": ["id", "name", "prefix", "key", "expires_at"],
+				"required": ["id", "name", "prefix", "key", "expires_at", "agent_id"],
 				"title": "NewApiKeyOut",
 				"description": "A just-created API key; ``key`` is shown this once."
 			},
@@ -23418,7 +23645,7 @@
 					},
 					"tools": {
 						"items": {
-							"$ref": "#/components/schemas/ToolSwitch"
+							"$ref": "#/components/schemas/ToolMode"
 						},
 						"type": "array",
 						"title": "Tools",
@@ -23477,7 +23704,7 @@
 					},
 					"tools": {
 						"items": {
-							"$ref": "#/components/schemas/ToolSwitch"
+							"$ref": "#/components/schemas/ToolMode"
 						},
 						"type": "array",
 						"title": "Tools",
@@ -24855,6 +25082,124 @@
 				"title": "RepairOut",
 				"description": "The indexes and constraints a repair created."
 			},
+			"RequestOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"session_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Session Id"
+					},
+					"turn_n": {
+						"type": "integer",
+						"title": "Turn N"
+					},
+					"step_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Step Id"
+					},
+					"tool": {
+						"type": "string",
+						"title": "Tool"
+					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
+					},
+					"connection": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection"
+					},
+					"verb": {
+						"type": "string",
+						"title": "Verb"
+					},
+					"destructive": {
+						"type": "boolean",
+						"title": "Destructive"
+					},
+					"arguments": {
+						"additionalProperties": true,
+						"type": "object",
+						"title": "Arguments"
+					},
+					"state": {
+						"$ref": "#/components/schemas/State"
+					},
+					"scope": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Scope"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"decided_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Decided At"
+					},
+					"expires_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Expires At"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"session_id",
+					"turn_n",
+					"step_id",
+					"tool",
+					"connection_id",
+					"connection",
+					"verb",
+					"destructive",
+					"arguments",
+					"state",
+					"scope",
+					"decided_at",
+					"expires_at",
+					"created_at"
+				],
+				"title": "RequestOut",
+				"description": "A request as its person reads it: the arguments with each stand-in swapped back, and where it stands in its\nrun."
+			},
 			"Row": {
 				"properties": {
 					"panels": {
@@ -25038,12 +25383,19 @@
 						"title": "Agent"
 					},
 					"graph": {
-						"type": "string",
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Graph"
 					},
 					"source": {
 						"type": "string",
-						"enum": ["run_it", "conversation"],
+						"enum": ["conversation", "run_it", "mcp"],
 						"title": "Source"
 					},
 					"destination": {
@@ -25238,12 +25590,16 @@
 					"running": {
 						"type": "integer",
 						"title": "Running"
+					},
+					"waiting": {
+						"type": "integer",
+						"title": "Waiting"
 					}
 				},
 				"type": "object",
-				"required": ["runs", "refused", "running"],
+				"required": ["runs", "refused", "running", "waiting"],
 				"title": "RunTotals",
-				"description": "The runs matching the filters but the status: how many, refused at a step, and running."
+				"description": "The runs matching the filters but the status: how many, refused at a step, running, and waiting."
 			},
 			"RunTurn": {
 				"properties": {
@@ -25366,6 +25722,12 @@
 				"required": ["model", "number", "published_at", "published_by", "note"],
 				"title": "RunVersion",
 				"description": "A model version a run read, as it was published."
+			},
+			"Scope": {
+				"type": "string",
+				"enum": ["once", "session"],
+				"title": "Scope",
+				"description": "What an approval covers."
 			},
 			"ScopedRead": {
 				"properties": {
@@ -25714,6 +26076,29 @@
 						"format": "uuid",
 						"title": "Id"
 					},
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
+					},
+					"graph": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Graph"
+					},
 					"connection_id": {
 						"anyOf": [
 							{
@@ -25812,6 +26197,8 @@
 				"type": "object",
 				"required": [
 					"id",
+					"agent_id",
+					"graph",
 					"connection_id",
 					"connection",
 					"llm",
@@ -25828,7 +26215,36 @@
 			},
 			"SessionIn": {
 				"properties": {
-					"connection_id": {
+					"agent_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Agent Id"
+					},
+					"graph": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Graph"
+					}
+				},
+				"type": "object",
+				"required": ["agent_id"],
+				"title": "SessionIn",
+				"description": "The agent a session runs as, on its LLM, and its Graph: one for Explore and Model, none for Access and\nAgents."
+			},
+			"SessionOut": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Id"
+					},
+					"agent_id": {
 						"anyOf": [
 							{
 								"type": "string",
@@ -25838,9 +26254,9 @@
 								"type": "null"
 							}
 						],
-						"title": "Connection Id"
+						"title": "Agent Id"
 					},
-					"llm": {
+					"graph": {
 						"anyOf": [
 							{
 								"type": "string"
@@ -25849,19 +26265,7 @@
 								"type": "null"
 							}
 						],
-						"title": "Llm"
-					}
-				},
-				"type": "object",
-				"title": "SessionIn",
-				"description": "The LLM a session thinks with; both left out, the ``assistant`` default."
-			},
-			"SessionOut": {
-				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Id"
+						"title": "Graph"
 					},
 					"connection_id": {
 						"anyOf": [
@@ -25943,6 +26347,8 @@
 				"type": "object",
 				"required": [
 					"id",
+					"agent_id",
+					"graph",
 					"connection_id",
 					"connection",
 					"llm",
@@ -25996,6 +26402,29 @@
 						"format": "uuid",
 						"title": "Id"
 					},
+					"agent_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Agent Id"
+					},
+					"graph": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Graph"
+					},
 					"connection_id": {
 						"anyOf": [
 							{
@@ -26072,10 +26501,6 @@
 						"format": "date-time",
 						"title": "Updated At"
 					},
-					"graph": {
-						"type": "string",
-						"title": "Graph"
-					},
 					"state": {
 						"type": "string",
 						"title": "State"
@@ -26120,6 +26545,8 @@
 				"type": "object",
 				"required": [
 					"id",
+					"agent_id",
+					"graph",
 					"connection_id",
 					"connection",
 					"llm",
@@ -26129,7 +26556,6 @@
 					"forked_at_turn",
 					"created_at",
 					"updated_at",
-					"graph",
 					"state",
 					"turns",
 					"calls",
@@ -26473,6 +26899,57 @@
 				"title": "SigningKey",
 				"description": "A public key that signs evidence packs."
 			},
+			"SkillOut": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"tools": {
+						"items": {
+							"$ref": "#/components/schemas/SkillTool"
+						},
+						"type": "array",
+						"title": "Tools"
+					},
+					"kinds": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Kinds"
+					}
+				},
+				"type": "object",
+				"required": ["name", "title", "tools", "kinds"],
+				"title": "SkillOut",
+				"description": "A skill as an agent's Skills tab lists it: its tools, each with its verb and description, and the proposal kinds\nit may write."
+			},
+			"SkillTool": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"verb": {
+						"type": "string",
+						"enum": ["read", "write"],
+						"title": "Verb"
+					},
+					"description": {
+						"type": "string",
+						"title": "Description"
+					}
+				},
+				"type": "object",
+				"required": ["name", "verb", "description"],
+				"title": "SkillTool",
+				"description": "One tool of a skill: its verb and what the LLM is told it is for."
+			},
 			"SourceIn": {
 				"properties": {
 					"connection": {
@@ -26640,6 +27117,12 @@
 				"required": ["name", "title", "description"],
 				"title": "Starter",
 				"description": "A starter, as listed."
+			},
+			"State": {
+				"type": "string",
+				"enum": ["pending", "approved", "denied", "expired"],
+				"title": "State",
+				"description": "Where a request is."
 			},
 			"Stats": {
 				"properties": {
@@ -27387,21 +27870,6 @@
 				"title": "Summary",
 				"description": "The Dashboard for a window of days."
 			},
-			"SwitchedOn": {
-				"properties": {
-					"policy": {
-						"$ref": "#/components/schemas/PolicyOut"
-					},
-					"agents": {
-						"type": "integer",
-						"title": "Agents"
-					}
-				},
-				"type": "object",
-				"required": ["policy", "agents"],
-				"title": "SwitchedOn",
-				"description": "A tool switched on in a policy, and how many agents have that policy as their job and gain it too."
-			},
 			"Syntax": {
 				"type": "string",
 				"enum": ["turtle", "json-ld", "rdf-xml"],
@@ -27839,8 +28307,15 @@
 			"ToolCheck": {
 				"properties": {
 					"connection_id": {
-						"type": "string",
-						"format": "uuid",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Connection Id"
 					},
 					"tool": {
@@ -27848,12 +28323,10 @@
 						"title": "Tool"
 					},
 					"job": {
-						"type": "boolean",
-						"title": "Job"
+						"$ref": "#/components/schemas/Mode"
 					},
 					"gets": {
-						"type": "boolean",
-						"title": "Gets"
+						"$ref": "#/components/schemas/Mode"
 					},
 					"limited_by": {
 						"anyOf": [
@@ -27869,7 +28342,7 @@
 				"type": "object",
 				"required": ["connection_id", "tool", "job", "gets", "limited_by"],
 				"title": "ToolCheck",
-				"description": "One tool the job names."
+				"description": "One tool the job names, its mode in the job and the mode it gets."
 			},
 			"ToolContent": {
 				"properties": {
@@ -27942,23 +28415,33 @@
 				"title": "ToolMade",
 				"description": "One tool the LLM ran."
 			},
-			"ToolOnIn": {
+			"ToolMode": {
 				"properties": {
 					"connection_id": {
-						"type": "string",
-						"format": "uuid",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Connection Id"
 					},
 					"tool": {
 						"type": "string",
 						"title": "Tool"
+					},
+					"mode": {
+						"$ref": "#/components/schemas/Mode",
+						"default": "deny"
 					}
 				},
-				"additionalProperties": false,
 				"type": "object",
-				"required": ["connection_id", "tool"],
-				"title": "ToolOnIn",
-				"description": "One MCP tool to switch on in a policy."
+				"required": ["tool"],
+				"title": "ToolMode",
+				"description": "One tool the job names, with its mode: an MCP server's, or one of Invana's own (``connection_id`` null)."
 			},
 			"ToolOut": {
 				"properties": {
@@ -28056,28 +28539,6 @@
 				"required": ["content"],
 				"title": "ToolResult",
 				"description": "What a call returned, and whether the app refused it."
-			},
-			"ToolSwitch": {
-				"properties": {
-					"connection_id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Connection Id"
-					},
-					"tool": {
-						"type": "string",
-						"title": "Tool"
-					},
-					"on": {
-						"type": "boolean",
-						"title": "On",
-						"default": false
-					}
-				},
-				"type": "object",
-				"required": ["connection_id", "tool"],
-				"title": "ToolSwitch",
-				"description": "One tool of an MCP server, on or off."
 			},
 			"ToolUsedBy": {
 				"properties": {
@@ -28413,7 +28874,7 @@
 			},
 			"TurnState": {
 				"type": "string",
-				"enum": ["running", "answered", "stopped", "failed"],
+				"enum": ["running", "waiting", "answered", "stopped", "failed"],
 				"title": "TurnState",
 				"description": "Where a turn is."
 			},
@@ -29864,12 +30325,19 @@
 						"title": "Agent"
 					},
 					"graph": {
-						"type": "string",
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Graph"
 					},
 					"source": {
 						"type": "string",
-						"enum": ["run_it", "conversation"],
+						"enum": ["conversation", "run_it", "mcp"],
 						"title": "Source"
 					},
 					"destination": {
@@ -30743,7 +31211,7 @@
 					},
 					"tools": {
 						"items": {
-							"$ref": "#/components/schemas/ToolSwitch"
+							"$ref": "#/components/schemas/ToolMode"
 						},
 						"type": "array",
 						"title": "Tools",
@@ -30761,12 +31229,12 @@
 						"enum": ["llm", "names"],
 						"title": "Source"
 					},
-					"to_switch_on": {
+					"to_allow": {
 						"items": {
 							"type": "string"
 						},
 						"type": "array",
-						"title": "To Switch On"
+						"title": "To Allow"
 					},
 					"lines": {
 						"type": "integer",
@@ -30777,7 +31245,7 @@
 				"type": "object",
 				"required": ["name", "source"],
 				"title": "Suggestion",
-				"description": "A draft policy, why each row is in it, how it was made, and the tools the person must switch on."
+				"description": "A draft policy, why each row is in it, how it was made, and the tools the person must allow."
 			}
 		},
 		"securitySchemes": {

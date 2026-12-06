@@ -1,9 +1,9 @@
 """The FastAPI application factory.
 
-``create_app`` wires settings, logging, the database, the auth chain, the
-access recorder, the connector pool, error
-handling, the request-context and CORS middleware, telemetry and the routers. uvicorn runs it as a
-factory (``invana serve``); tests call it with their own ``Settings``::
+``create_app`` wires settings, logging, the database, the auth chain, the access recorder, the connector pool, error
+handling, the request-context and CORS middleware, telemetry and the routers, then the extensions: Invana's own
+(Personal MCP) and every ``invana.extensions`` package, given ``services`` (``app.state.services``). uvicorn runs it as
+a factory (``invana serve``); tests call it with their own ``Settings``::
 
     app = create_app(Settings(database_url=...))
 """
@@ -19,6 +19,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from invana import __version__
 from invana.api.auth import routes as auth_routes
 from invana.api.errors import install_error_handlers
+from invana.api.extensions import Services, load_extensions
+from invana.api.mcp.seams import ApiKeys, ExposedOfSkills, PerMinute
 from invana.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from invana.api.routers import (
     access,
@@ -42,9 +44,11 @@ from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
 from invana.backend.access.record.recorder import AccessRecorder, delete_expired_events
-from invana.backend.ai.file_tools import drop_old_undo
 from invana.backend.ai.preferences import delete_expired
 from invana.backend.ai.sessions import fail_stale_turns
+from invana.backend.ai.tools import registry
+from invana.backend.ai.tools.files import drop_old_undo
+from invana.backend.ai.tools.requests import RunsPerson, expire
 from invana.backend.boards.boards import prune_versions
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.core.config import Environment, Settings, get_settings
@@ -73,8 +77,9 @@ SWEEP_EVERY_SECONDS = 24 * 3600
 
 
 async def _sweep_sessions(database: Database, settings: Settings) -> None:
-    """Settle stale turns, delete sessions and access events past their keep days, prune board versions, and keep the
-    step log's day partitions: the coming days made, the days past the access events' keep dropped.
+    """Settle stale turns, expire tool requests past their hours (their turns stopped), delete sessions and access
+    events past their keep days, prune board versions, and keep the step log's day partitions: the coming days made,
+    the days past the access events' keep dropped.
 
     At start, then daily.
     """
@@ -82,6 +87,7 @@ async def _sweep_sessions(database: Database, settings: Settings) -> None:
         try:
             async with database.session() as session:
                 failed = await fail_stale_turns(session)
+                expired = await expire(session)
                 gone = await delete_expired(session, settings)
                 await prune_versions(session)  # the board versions no fork can take
                 old = await delete_expired_events(session, settings.access_events_keep_days)
@@ -90,6 +96,8 @@ async def _sweep_sessions(database: Database, settings: Settings) -> None:
                 await drop_old_undo(session)  # what agents' writes replaced, past its keep
             if failed:
                 log.warning("turns_interrupted", turns=failed)
+            if expired:
+                log.info("tool_requests_expired", requests=expired)
             if gone:
                 log.info("sessions_expired", sessions=gone)
             if old:
@@ -99,10 +107,26 @@ async def _sweep_sessions(database: Database, settings: Settings) -> None:
         await asyncio.sleep(SWEEP_EVERY_SECONDS)
 
 
+def _services(database: Database, pool: ConnectorPool, settings: Settings) -> Services:
+    """What extensions reach, every seam set to Invana's own."""
+    return Services(
+        database,
+        pool,
+        settings,
+        registry.REGISTRY,
+        RunsPerson(),
+        ApiKeys(database),
+        ExposedOfSkills(),
+        registry.refuse_ask,
+        PerMinute(database, settings.mcp_calls_per_minute),
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app for ``settings``, or for the process settings when None."""
     settings = settings or get_settings()
     configure_logging(settings)
+    registry.load_packages()  # a package's tools, after Invana's; a name taken twice stops the start
     database = Database(settings)
     secret_box = SecretBox(settings.encryption_key)
     connector_pool = ConnectorPool(secret_box, database)
@@ -138,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.access_recorder = AccessRecorder(database)
     app.state.secret_box = secret_box
     app.state.connector_pool = connector_pool
+    app.state.services = services = _services(database, connector_pool, settings)
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     # Added last, so it is outermost: even a last-resort 500 carries CORS headers.
@@ -160,12 +185,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ontology.router)
     app.include_router(graphdata.router)
     app.include_router(assistant.router)
-    app.include_router(assistant.everywhere)
     app.include_router(boards.router)
     app.include_router(home.router)
     app.include_router(users.router)
     app.include_router(policies.router)
     app.include_router(agents.router)
     app.include_router(activity.router)
+    load_extensions(app, services)  # a package's routes and seams, after Invana's; a route taken twice stops the start
     tracer_provider = configure_telemetry(settings, app, database.engine)
     return app

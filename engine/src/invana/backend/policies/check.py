@@ -32,7 +32,7 @@ from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Policy, Reach, Side, attached, graph_view, load_policy
 from invana.backend.policies.destinations import destination_kind, is_private, private_networks
-from invana.backend.policies.models import FileAccess, Level, RunStep, StepField
+from invana.backend.policies.models import FileAccess, Level, Mode, RunStep, StepField
 from invana.backend.policies.overview import LastRefusal, last_refusal, llms_of, refused_runs_since, sends_since
 
 USED_OVER = timedelta(days=30)
@@ -62,12 +62,12 @@ class PathCheck(BaseModel):
 
 
 class ToolCheck(BaseModel):
-    """One tool the job names."""
+    """One tool the job names, its mode in the job and the mode it gets."""
 
-    connection_id: uuid.UUID
+    connection_id: uuid.UUID | None  # the MCP server; null for one of Invana's own tools
     tool: str
-    job: bool
-    gets: bool
+    job: Mode
+    gets: Mode
     limited_by: Side | None
 
 
@@ -206,14 +206,18 @@ async def check_access(
             )
         )
     tools = []
-    for connection_id, switches in job.tools.items() if job else []:
-        server = await session.get(Connection, connection_id)
-        for tool in sorted(switches):
-            in_settings = bool((server.tool_access or {}).get(tool, False)) if server else False
+    for connection_id, modes in job.tools.items() if job else []:
+        server = await session.get(Connection, connection_id) if connection_id else None
+        for tool in sorted(modes):
+            in_settings = connection_id is None or bool(server and (server.tool_access or {}).get(tool, False))
             r = reach.tool(connection_id, tool, in_settings=in_settings)
             tools.append(
                 ToolCheck(
-                    connection_id=connection_id, tool=tool, job=bool(r.job), gets=bool(r.on), limited_by=r.limited_by
+                    connection_id=connection_id,
+                    tool=tool,
+                    job=modes[tool],
+                    gets=r.mode or Mode.DENY,
+                    limited_by=r.limited_by,
                 )
             )
     sends_from = (await sends_since(session, agent, await llms_of(session, agent), [destination.id]))[0].since

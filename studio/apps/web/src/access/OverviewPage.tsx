@@ -27,7 +27,6 @@ import { dataVar } from "@invana/styling/color";
 import { useTheme } from "@invana/themes";
 import {
 	AccessLevelBadge,
-	Badge,
 	Button,
 	EmptyState,
 	Eyebrow,
@@ -59,7 +58,13 @@ import {
 	parseNodeId,
 	pathOf,
 } from "./overviewMap";
-import { AgentChip, DestinationChip, KIND, modelLabel } from "./parts";
+import {
+	AgentChip,
+	DestinationChip,
+	KIND,
+	ModeBadge,
+	modelLabel,
+} from "./parts";
 import { accessPaths } from "./paths";
 import { type Overview, useOverview } from "./queries";
 
@@ -256,7 +261,7 @@ function Selected({
 	);
 }
 
-/** What a policy reaches: each model at its level with the fields it gives, each path at its access, each tool on or off. */
+/** What a policy reaches: each model at its level with the fields it gives, each path at its access, each tool at its mode. */
 function Reaches({ policy }: { policy: Overview["policies"][number] }) {
 	const rows: ReactNode[] = [
 		...policy.models.map((m) => (
@@ -283,9 +288,7 @@ function Reaches({ policy }: { policy: Overview["policies"][number] }) {
 				className="flex items-center gap-2"
 			>
 				<span className="truncate font-mono">{t.tool}</span>
-				<Badge variant="soft" size="xs" tone={t.on ? "success" : "muted"}>
-					{t.on ? "on" : "off"}
-				</Badge>
+				<ModeBadge mode={t.mode} />
 			</li>
 		)),
 	];

@@ -1,6 +1,7 @@
 /**
  * Run it, in a modal: the Graph to run in and, optionally, a task (none: "Do the job your instructions
- * describe."). The run's steps stream in as they happen; when it ends, its runs open from here.
+ * describe."). The run's steps stream in as they happen; when it ends, its runs open from here. A tool its job
+ * sets to **Ask** waits here on the approval card; decided, the run streams on in the same place.
  *
  * The run lasts as long as its stream, so closing the modal while it runs stops it; the modal says so.
  *
@@ -34,12 +35,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { limitNote } from "@/assistant/conversation";
-import type { ToolCall } from "@/assistant/queries";
+import type { ToolCall, ToolRequest, TurnEvent } from "@/assistant/queries";
 import { useGraphs } from "@/model/queries";
 import { agentPaths } from "./paths";
 import { type Agent, agentKeys, runAgent } from "./queries";
+import { RequestCard } from "./RequestCard";
 
-type Phase = "ready" | "running" | "answered" | "stopped" | "failed";
+type Phase =
+	| "ready"
+	| "running"
+	| "waiting"
+	| "answered"
+	| "stopped"
+	| "failed";
 
 export function RunItDialog({
 	agent,
@@ -57,7 +65,21 @@ export function RunItDialog({
 	const [steps, setSteps] = useState<ToolCall[]>([]);
 	const [message, setMessage] = useState<string | null>(null);
 	const [limited, setLimited] = useState<string | undefined>();
+	const [request, setRequest] = useState<ToolRequest | null>(null);
 	const abort = useRef<AbortController | null>(null);
+
+	/** One of the run's events, as the run streams and again as it carries on after a request is decided. */
+	const draw = (event: TurnEvent) => {
+		if (event.event === "step") setSteps((now) => [...now, event.data]);
+		else if (event.event === "request") setRequest(event.data);
+		else if (event.event === "done") {
+			setPhase(event.data.state);
+			setLimited(limitNote(event.data.limit, event.data.limit_at));
+		} else if (event.event === "error") {
+			setPhase("failed");
+			setMessage(event.data.detail);
+		}
+	};
 
 	const start = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -67,21 +89,14 @@ export function RunItDialog({
 		setSteps([]);
 		setMessage(null);
 		setLimited(undefined);
+		setRequest(null);
 		try {
 			for await (const event of runAgent(
 				agent.id,
 				{ graph, task: task.trim() || null },
 				controller.signal,
-			)) {
-				if (event.event === "step") setSteps((now) => [...now, event.data]);
-				else if (event.event === "done") {
-					setPhase(event.data.state);
-					setLimited(limitNote(event.data.limit, event.data.limit_at));
-				} else if (event.event === "error") {
-					setPhase("failed");
-					setMessage(event.data.detail);
-				}
-			}
+			))
+				draw(event);
 		} catch (error) {
 			if (controller.signal.aborted) return;
 			setPhase("failed");
@@ -97,7 +112,7 @@ export function RunItDialog({
 		onClose();
 	};
 
-	const ended = phase !== "ready" && phase !== "running";
+	const ended = phase !== "ready" && phase !== "running" && phase !== "waiting";
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && close()}>
@@ -158,22 +173,42 @@ export function RunItDialog({
 										)}
 									</span>
 								))}
+								{request && (
+									<RequestCard
+										key={request.id}
+										request={request}
+										onEvent={(e) => {
+											// decided: the run carries on until its next `done`
+											if (e.event === "step") setPhase("running");
+											draw(e);
+										}}
+										onSettled={() =>
+											void queries.invalidateQueries({
+												queryKey: agentKeys.all,
+											})
+										}
+									/>
+								)}
 								<RunStatusText
 									status={
 										phase === "answered"
 											? "succeeded"
 											: phase === "stopped"
 												? "cancelled"
-												: phase
+												: phase === "waiting"
+													? "awaiting_approval"
+													: phase
 									}
 									label={
 										phase === "running"
 											? "Running… closing this stops it"
-											: phase === "answered"
-												? "Finished"
-												: phase === "stopped"
-													? "Stopped"
-													: "Failed"
+											: phase === "waiting"
+												? "Waiting for your approval"
+												: phase === "answered"
+													? "Finished"
+													: phase === "stopped"
+														? "Stopped"
+														: "Failed"
 									}
 								/>
 								{limited && <p className="text-muted-foreground">{limited}</p>}

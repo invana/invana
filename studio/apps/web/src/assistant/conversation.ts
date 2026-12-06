@@ -2,7 +2,9 @@
  * A session as the kit's `ChatSession` draws it: each engine turn becomes the
  * person's question and the assistant's answer, its tool calls the answer's
  * steps, and its blocks the kit's — `text` as `markdown`, `proposal` with its
- * `steps`, `filters` with Apply to Records.
+ * `steps` (model, stitch, policy and agent kinds alike), `filters` with Apply
+ * to Records. A tool request (a call its job sets to **Ask**) is the kit's
+ * `approval` ask after the turn it waits in: pending, approved, denied or expired.
  *
  *     const spec = toSpec(id, title, turns, chips, placeholder);
  *     <ChatSession spec={spec} … />
@@ -11,8 +13,9 @@
  */
 import type {
 	AnswerTurn,
+	AskTurn,
 	ComposerContext,
-	ComposerControl,
+	ComposerSpec,
 	ConversationSpec,
 	RunReport,
 	Turn,
@@ -24,7 +27,13 @@ import type {
 	TraceIoRow,
 	TraceStep,
 } from "@invana/blocks";
-import type { EngineBlock, ToolCall, TurnOut } from "./queries";
+import type {
+	EngineBlock,
+	RequestOut,
+	ToolCall,
+	ToolRequest,
+	TurnOut,
+} from "./queries";
 
 /** What the person added for the assistant to look at, as the engine keeps it. */
 export interface ContextChip {
@@ -76,7 +85,7 @@ export const OPEN_SETTINGS = "open-settings";
 
 const REMEDY: Record<string, string> = {
 	"assistant.no_llm":
-		"Switch an LLM on in Settings › Connections › an LLM provider › LLMs, and picks it as the assistant's default.",
+		"This agent has no LLM to run on. Set one on the agent's LLM and limits, or switch one on in Settings › Connections › an LLM provider › LLMs.",
 	"assistant.llm_no_tools":
 		"The assistant reads the Graph through tools, so it needs an LLM that takes them. Pick another above.",
 	permission_denied:
@@ -89,7 +98,80 @@ const STATE: Record<TurnOut["state"], AnswerTurn["state"]> = {
 	answered: "complete",
 	stopped: "stopped",
 	failed: "error",
+	waiting: "running", // a tool call waits for the person's approval: a `waiting` step says so
 };
+
+/** A tool request as the panel draws it: as its turn streamed it, or as the engine lists it (with its turn). */
+export type PanelRequest = ToolRequest &
+	Partial<
+		Pick<RequestOut, "state" | "scope" | "decided_at" | "created_at" | "turn_n">
+	>;
+
+const VERB: Record<string, string> = {
+	read: "Read",
+	create: "Create",
+	update: "Update",
+	delete: "Delete",
+};
+
+/** A time of day, `09:03`. */
+const clock = (at: string) =>
+	new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** The kit's approval card for a request: the call as it will run, and once settled what happened. */
+export function approvalOf(r: PanelRequest): BlockOptionsByKind["approval"] {
+	const at = r.decided_at ? ` · ${clock(r.decided_at)}` : "";
+	return {
+		tool: r.connection ? `${r.connection} › ${r.tool}` : r.tool,
+		verb: r.verb ? (VERB[r.verb] ?? r.verb) : undefined,
+		destructive: r.destructive,
+		reason: "Its job sets this tool to Ask: the agent wants to call it with",
+		args: Object.entries(r.arguments).map(([name, v]) => ({
+			name,
+			value: typeof v === "string" ? v : JSON.stringify(v),
+		})),
+		note: `Expires ${new Date(r.expires_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}. Approving runs these arguments as saved.`,
+		outcome:
+			r.state === "approved"
+				? `Approved ${r.scope === "session" ? "for this conversation" : "once"} by you${at}`
+				: r.state === "denied"
+					? `Denied by you${at} · nothing was sent`
+					: r.state === "expired"
+						? "Expired · nothing was sent · the turn stopped"
+						: undefined,
+	};
+}
+
+/** A request's ask id in the thread: `req-<id>`. */
+export const requestTurnId = (id: string) => `req-${id}`;
+
+/** A request as the thread's `approval` ask; `deciding` keeps it open, its buttons busy, while the answer goes to the engine. */
+export function askOf(r: PanelRequest, deciding?: string): AskTurn {
+	const state = r.state ?? "pending";
+	return {
+		id: requestTurnId(r.id),
+		role: "assistant",
+		kind: "ask",
+		stage: "act",
+		state:
+			state === "pending"
+				? "pending"
+				: state === "expired"
+					? "expired"
+					: "answered",
+		ask: {
+			kind: "approval",
+			...approvalOf(r),
+			busy: state === "pending" && deciding === r.id,
+		},
+		value:
+			state === "approved"
+				? (r.scope ?? "once")
+				: state === "denied"
+					? "deny"
+					: undefined,
+	};
+}
 
 /** A tool call's arguments in one line: `model Air · type airport`. */
 function argsLine(args: Record<string, unknown> | undefined): string {
@@ -172,9 +254,17 @@ export interface EngineStep {
 	reason: string | null;
 }
 
-/** What a step changes: `Air.airport.iata`, `Twitter.Hashtag → Air.airport`. */
+/**
+ * What a step changes: `Air.airport.iata`, `Twitter.Hashtag → Air.airport`; a
+ * policy or an agent by name, `Reminders → hearing-reminder` when one is
+ * attached to the other.
+ */
 export function stepWhat(target: Record<string, unknown>): string {
 	if (target.from && target.to) return `${target.from} → ${target.to}`;
+	if (target.policy && target.agent)
+		return `${target.policy} → ${target.agent}`;
+	if (target.policy) return String(target.policy);
+	if (target.agent) return String(target.agent);
 	return [target.model, target.type, target.property]
 		.filter((part) => typeof part === "string" && part)
 		.join(".");
@@ -196,6 +286,10 @@ export interface LiveState {
 	errors: Map<string, string>;
 	/** Filters applied to Records, as `<turn>:<block index>`. */
 	applied: Set<string>;
+	/** The session's tool requests by the turn they waited in, drawn after it. */
+	requests?: Map<number, PanelRequest[]>;
+	/** The request being decided. */
+	deciding?: string;
 }
 
 /** The action id of an answer's Fork from here, beside its time: fork the board at that turn. */
@@ -208,8 +302,8 @@ export const NO_LIVE: LiveState = {
 	applied: new Set(),
 };
 
-/** Where accepting lands: the drafts of the models the steps change, or a stitch made active. */
-function lands(steps: EngineStep[]): string | undefined {
+/** Where accepting lands: the drafts of the models the steps change, a stitch made active, or a policy or agent saved. */
+export function lands(steps: EngineStep[]): string | undefined {
 	const models = [
 		...new Set(
 			steps
@@ -219,11 +313,15 @@ function lands(steps: EngineStep[]): string | undefined {
 		),
 	];
 	const stitches = steps.some((s) => s.kind === "stitch.declare");
+	const policies = steps.some((s) => s.kind.startsWith("policy."));
+	const agents = steps.some((s) => s.kind.startsWith("agent."));
 	const parts = [
 		models.length
 			? `Lands in the ${models.join(", ")} draft${models.length > 1 ? "s" : ""}; the database changes on Publish`
 			: "",
 		stitches ? "a stitch is active once accepted" : "",
+		policies ? "accepting saves the policy as you would by hand" : "",
+		agents ? "accepting saves the agent as you would by hand" : "",
 	].filter(Boolean);
 	if (!parts.length) return undefined;
 	const text = parts.join("; ");
@@ -347,7 +445,20 @@ export function answer(turn: PanelTurn, live: LiveState): AnswerTurn {
 		role: "assistant",
 		kind: "answer",
 		state: failed ? "cannot" : STATE[turn.state],
-		trace: turn.tools.length ? trace(turn.tools) : undefined,
+		trace:
+			turn.state === "waiting"
+				? [
+						...trace(turn.tools),
+						{
+							id: "waiting",
+							label: "approval",
+							detail: "waits for your approval",
+							state: "waiting",
+						},
+					]
+				: turn.tools.length
+					? trace(turn.tools)
+					: undefined,
 		blocks: failed
 			? [
 					{
@@ -449,7 +560,7 @@ export function toSpec(
 	chips: ContextChip[],
 	placeholder: string,
 	live: LiveState = NO_LIVE,
-	controls: ComposerControl[] = [],
+	tools: Pick<ComposerSpec, "controls" | "readouts" | "held"> = {},
 	fork?: ForkLine,
 ): ConversationSpec {
 	const context: ComposerContext[] = chips.map((c) => ({
@@ -464,7 +575,7 @@ export function toSpec(
 			placeholder,
 			label: "Ask the assistant",
 			context,
-			controls,
+			...tools,
 		},
 		turns: fork
 			? forked(id, turns, fork, (t) => exchange(t, live))
@@ -497,8 +608,20 @@ export function exchange(t: PanelTurn, live: LiveState = NO_LIVE): Turn[] {
 			at: t.created_at,
 		},
 		answer(t, live),
+		...(live.requests?.get(t.n) ?? []).map((r) => askOf(r, live.deciding)),
 		...(limited
 			? [{ id: `limit${t.n}`, role: "note" as const, text: limited }]
 			: []),
 	];
+}
+
+/** Each request by the turn it waited in (`turn_n`), oldest first; the engine lists them newest first. */
+export function requestsByTurn(
+	requests: PanelRequest[],
+): Map<number, PanelRequest[]> {
+	const by = new Map<number, PanelRequest[]>();
+	for (const r of [...requests].reverse())
+		if (r.turn_n !== undefined)
+			by.set(r.turn_n, [...(by.get(r.turn_n) ?? []), r]);
+	return by;
 }

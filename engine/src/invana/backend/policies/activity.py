@@ -26,8 +26,8 @@ from sqlalchemy.orm import aliased
 from invana.backend.access.auth.fresh import require_fresh
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.agents import Agent
-from invana.backend.ai.file_tools import undo_state
 from invana.backend.ai.sessions import Turn
+from invana.backend.ai.tools.files import undo_state
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import NotFound, ValidationFailed

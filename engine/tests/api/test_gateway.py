@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 
 from invana.backend.access.identity.models import User
-from invana.backend.ai.agents import Agent, assistant_of
+from invana.backend.ai.agents import Agent, builtin_of
 from invana.backend.ai.sessions import Session, clear_text
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.config import Settings
@@ -108,10 +108,10 @@ def test_an_agent_without_a_job_or_data_to_a_destination_without_a_cap_is_refuse
                 helper = Agent(user_id=user.id, name="Helper")
                 session.add(helper)
                 await session.flush()
-                assistant = await assistant_of(session, user.id)
-                again = await assistant_of(session, user.id)
+                explore = await builtin_of(session, user.id, "explore")
+                again = await builtin_of(session, user.id, "explore")
             box = SecretBox(settings.encryption_key)
-            for agent_id in (helper.id, assistant.id):
+            for agent_id in (helper.id, explore.id):
                 gate = Gateway(database, box, settings.encryption_key, user_id=user.id, agent_id=agent_id, graph=graph)
                 try:
                     await gate.open(StepKind.LLM, provider, LLM, sent="hi")
@@ -124,12 +124,12 @@ def test_an_agent_without_a_job_or_data_to_a_destination_without_a_cap_is_refuse
                 codes.append(refused.code)
             async with database.session() as session:
                 rows = (await session.execute(select(RunStep.refusal, RunStep.refusal_detail))).all()
-            return codes, [tuple(r) for r in rows], assistant.id == again.id
+            return codes, [tuple(r) for r in rows], explore.id == again.id
         finally:
             await database.dispose()
 
     codes, rows, same = asyncio.run(run())
-    assert codes == ["access.no_job", "access.no_cap", "access.no_cap"]  # the Assistant has the starter, the lab no cap
+    assert codes == ["access.no_job", "access.no_cap", "access.no_cap"]  # Explore has the starter, the lab no cap
     assert sorted(r[0] for r in rows) == ["access.no_cap", "access.no_cap", "access.no_job"]
     assert {r[1]["side"] for r in rows} == {"job", "cap"}
     assert same

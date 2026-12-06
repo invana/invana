@@ -32,7 +32,7 @@ import {
 import { Check, EyeOff, Server, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Named, PlaceTag, SeesNothingTag } from "@/access/parts";
+import { ModeBadge, Named, PlaceTag, SeesNothingTag } from "@/access/parts";
 import { accessPaths } from "@/access/paths";
 import { Note, PolicyName, TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
@@ -167,10 +167,8 @@ function WithJob({ agent }: { agent: Agent }) {
 												: tools.map((t, i) => (
 														<span key={`${t.connection_id}-${t.tool}`}>
 															{i > 0 && " · "}
-															<span
-																className={t.gets ? undefined : "text-warning"}
-															>
-																{t.tool} {t.gets ? "on" : "off"}
+															<span className="inline-flex items-center gap-1">
+																{t.tool} <ModeBadge mode={t.gets} />
 															</span>
 														</span>
 													))}
@@ -238,9 +236,9 @@ function WithJob({ agent }: { agent: Agent }) {
 
 					{refused.length > 0 && (
 						<Note icon={<TriangleAlert className="text-warning" />}>
-							Its instructions ask for {refused.join(", ")}, which its job has
-							off: that step will be refused. Switch it on in the policy, or run
-							it and see.
+							Its instructions ask for {refused.join(", ")}, which its job sets
+							to Deny: that step will be refused. Set it to Ask or Allow in the
+							policy, or run it and see.
 						</Note>
 					)}
 				</div>

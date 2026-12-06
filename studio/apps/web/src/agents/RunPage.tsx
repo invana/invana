@@ -3,7 +3,9 @@
  * by kind, how long it took), its trace on the kit's Gantt (a row per step on the run's clock, each with its
  * line — "2 rows · 38 ms" for a query —, a kind filter, **Open failures**), each question's answer, and a step
  * docked beside the trace (the first refused one open): why it was refused (the policy, the side, the target),
- * what was sent and what the agent did, where to fix it, and, after a fresh sign-in, what was sent.
+ * what was sent and what the agent did, where to fix it (a tool its job denies: **Ask** or **Allow** in that
+ * job), and, after a fresh sign-in, what was sent. A run waiting for the person opens on its waiting step: the
+ * approval card, decided here, and the run carries on.
  *
  * A running run reads again every few seconds; **Stop** ends it before its next step. A conversation's run
  * opens in its Graph with the assistant on it.
@@ -21,6 +23,7 @@ import {
 	PropertyRow,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { Bot, Server, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -31,20 +34,24 @@ import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
 import { PageHeader, PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
-import { stopRun } from "@/assistant/queries";
+import { assistantKeys, stopRun, useRequests } from "@/assistant/queries";
 import { tokens, took } from "@/conversations/format";
+import { explorePaths } from "@/explore/paths";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
 import { JobChip, kindLabel, STEP_KINDS, StepKind } from "./parts";
 import { agentPaths } from "./paths";
 import {
+	agentKeys,
 	type RunDetail,
 	type RunStep,
 	readStepEvent,
 	type StepEvent,
-	switchToolOn,
+	setToolMode,
+	useAgents,
 	useRun,
 } from "./queries";
+import { RequestCard } from "./RequestCard";
 import { RunState, runFrom, started } from "./RunsPage";
 
 const STATUS: Record<RunStep["state"], GanttStatus> = {
@@ -116,12 +123,37 @@ export function RunPage() {
 	return <Loaded run={run.data} />;
 }
 
+/**
+ * Where a conversation run opens in the panel, as `?assistant=<session>`: the product of the built-in it is with
+ * (Explore and Model in its Graph), else Agents, whose History lists the person's own agents' conversations in any
+ * Graph or none. The run's id is its session's.
+ */
+function conversationAt(run: RunDetail, builtin: string | null | undefined) {
+	const graph = run.graph;
+	const page =
+		builtin === "explore" && graph
+			? explorePaths.home(graph)
+			: builtin === "model" && graph
+				? modelPaths.global(graph)
+				: builtin === "access"
+					? accessPaths.home()
+					: agentPaths.agents();
+	return `${page}${page.includes("?") ? "&" : "?"}assistant=${run.id}`;
+}
+
 function Loaded({ run }: { run: RunDetail }) {
 	useCrumbName(run.id, started(run.created_at));
 	const navigate = useNavigate();
+	const agents = useAgents();
+	const builtin = agents.data?.find((a) => a.id === run.agent_id)?.builtin_key;
 	const [kinds, setKinds] = useState<string[]>([]);
+	// A waiting run opens on the step that waits; any other on its first refused step.
 	const [open, setOpen] = useState<string | null>(
-		() => run.run_steps.find((s) => s.state === "refused")?.id ?? null,
+		() =>
+			(run.state === "waiting"
+				? run.run_steps.filter((s) => s.state === "open").at(-1)
+				: run.run_steps.find((s) => s.state === "refused")
+			)?.id ?? null,
 	);
 	const [stopping, setStopping] = useState(false);
 	const steps = run.run_steps.filter(
@@ -237,11 +269,8 @@ function Loaded({ run }: { run: RunDetail }) {
 							<Button
 								size="sm"
 								variant="outline"
-								onClick={() =>
-									navigate(
-										`${modelPaths.global(run.graph)}?assistant=${run.id}`,
-									)
-								}
+								disabled={!agents.data}
+								onClick={() => navigate(conversationAt(run, builtin))}
 							>
 								Open the conversation
 							</Button>
@@ -431,31 +460,48 @@ function StepPanel({
 	onClose: () => void;
 }) {
 	const fresh = useFreshSignIn();
+	const queries = useQueryClient();
 	const [event, setEvent] = useState<StepEvent | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [switched, setSwitched] = useState<number | null>(null);
+	const [fixed, setFixed] = useState<{
+		mode: "ask" | "allow";
+		agents: number;
+	} | null>(null);
 	const refusal = step.refusal_detail as Refusal | null;
-	// A tool its job leaves off is fixed in one click: switch it on in that policy, a fresh sign-in.
-	const canSwitch =
+	// A tool its job denies is fixed in one click: Ask or Allow in that policy, a fresh sign-in.
+	const canFix =
 		step.kind === "tool" &&
+		step.refusal === "access.tool_denied" &&
 		refusal?.side === "job" &&
-		!!refusal.policy_id &&
-		!!step.connection_id;
-	const switchOn = async () => {
-		if (!refusal?.policy_id || !step.connection_id) return;
+		!!refusal.policy_id;
+	const fix = async (mode: "ask" | "allow") => {
+		if (!refusal?.policy_id) return;
 		setError(null);
 		try {
 			const done = await fresh.run(() =>
-				switchToolOn(
+				setToolMode(
 					refusal.policy_id as string,
-					step.connection_id as string,
+					step.connection_id ?? null,
 					step.name,
+					mode,
 				),
 			);
-			if (done) setSwitched(done.agents);
+			if (done) setFixed({ mode, agents: done.agents });
 		} catch (e) {
 			setError(problemMessage(e));
 		}
+	};
+	// The request a waiting step holds: the run's, while the run waits.
+	const requests = useRequests();
+	const request =
+		run.state === "waiting" && step.state === "open"
+			? requests.data?.find(
+					(r) => r.step_id === step.id && r.state === "pending",
+				)
+			: undefined;
+	const settled = () => {
+		void queries.invalidateQueries({ queryKey: agentKeys.all });
+		void queries.invalidateQueries({ queryKey: assistantKeys.requests });
 	};
 	const n = run.run_steps.findIndex((s) => s.id === step.id) + 1;
 	const agent = run.agent_id;
@@ -478,8 +524,12 @@ function StepPanel({
 			<div className="flex items-start gap-2">
 				<div className="flex min-w-0 flex-col gap-0.5">
 					<h2 className="font-semibold text-base">
-						{step.state === "refused" ? "Refused" : kindLabel(step.kind)} ·{" "}
-						<span className="font-mono">{step.name}</span>
+						{step.state === "refused"
+							? "Refused"
+							: request
+								? "Waiting"
+								: kindLabel(step.kind)}{" "}
+						· <span className="font-mono">{step.name}</span>
 					</h2>
 					<span className="text-muted-foreground text-sm">
 						{new Date(step.created_at).toLocaleTimeString([], {
@@ -529,21 +579,39 @@ function StepPanel({
 						was told it is not available, and carried on
 					</Part>
 					<Part label="Fix it">
-						{canSwitch &&
-							(switched === null ? (
+						{canFix &&
+							(fixed === null ? (
 								<span className="flex flex-col items-start gap-1">
-									<Button size="sm" onClick={switchOn}>
-										Switch {step.name} on in {refusal?.policy}
-									</Button>
+									<span>
+										Set {step.name} to Ask or Allow in {refusal?.policy}
+									</span>
+									<span className="flex flex-wrap gap-2">
+										<Button size="sm" onClick={() => fix("ask")}>
+											Ask in {refusal?.policy}
+										</Button>
+										<Button
+											size="sm"
+											variant="outline"
+											onClick={() => fix("allow")}
+										>
+											Allow in {refusal?.policy}
+										</Button>
+									</span>
 									<span className="text-muted-foreground">
+										Ask waits for you at each call; Allow runs it.{" "}
 										{refusal?.policy} is a shared policy: every agent with it as
-										its job may call {step.name} too.
+										its job gets the same.
 									</span>
 								</span>
 							) : (
 								<p className="text-success">
-									{step.name} is on in {refusal?.policy}, for{" "}
-									{count(switched, "agent")}. The next run may call it.
+									{step.name} is {fixed.mode === "ask" ? "Ask" : "Allow"} in{" "}
+									{refusal?.policy}, for {count(fixed.agents, "agent")}. The
+									next run{" "}
+									{fixed.mode === "ask"
+										? "asks you before it calls it"
+										: "may call it"}
+									.
 								</p>
 							))}
 						<span className="mt-2 flex flex-wrap gap-2">
@@ -551,7 +619,7 @@ function StepPanel({
 								<Button
 									asChild
 									size="sm"
-									variant={canSwitch ? "outline" : "default"}
+									variant={canFix ? "outline" : "default"}
 								>
 									<Link to={accessPaths.policy(refusal.policy_id)}>
 										Open {refusal.policy ?? "the policy"}
@@ -565,6 +633,30 @@ function StepPanel({
 							)}
 						</span>
 					</Part>
+				</>
+			) : request ? (
+				<>
+					<RequestCard
+						request={request}
+						onEvent={(e) => e.event === "step" && settled()}
+						onSettled={settled}
+					/>
+					<p className="text-muted-foreground text-sm">
+						Approve once runs these arguments as saved. Approve for this
+						conversation lets {request.tool} run again in it without asking. To
+						stop asking for every run, set Allow in{" "}
+						{run.job ? (
+							<Link
+								to={accessPaths.policy(run.job.policy_id)}
+								className="text-info hover:underline"
+							>
+								{run.job.name} › Tools
+							</Link>
+						) : (
+							"its job › Tools"
+						)}
+						.
+					</p>
 				</>
 			) : (
 				<PropertyList>

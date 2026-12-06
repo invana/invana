@@ -129,7 +129,7 @@ function Loaded({ policy }: { policy: Policy }) {
 		(e) => e && (e as ProblemError).code !== "auth.reauth_required",
 	);
 	const stores = new Set(draft.paths.map((p) => p.connection_id)).size;
-	const toolsOn = draft.tools.filter((t) => t.on).length;
+	const toolsOn = draft.tools.filter((t) => t.mode !== "deny").length;
 	const counts: Record<PolicyTab, string> = {
 		models: policy.builtin
 			? "every model"

@@ -9,7 +9,7 @@ const identityPassword = (settings: Locator) =>
 		description: "Needed to change your username or email.",
 	});
 
-test("a user renames themselves and creates then revokes an API key from Profile", async ({
+test("a user renames themselves, creates an API key, makes it act as an agent, then revokes it from Profile", async ({
 	page,
 }) => {
 	await page.goto("/sign-in");
@@ -36,6 +36,14 @@ test("a user renames themselves and creates then revokes an API key from Profile
 	await settings.getByLabel("Key name").fill("profile-spec");
 	await settings.getByRole("button", { name: "Create a key" }).click();
 	await expect(settings.getByText("won't be shown again")).toBeVisible();
+	await expect(settings.getByText(/\/mcp$/)).toBeVisible();
+	const actsAs = settings.getByRole("combobox", {
+		name: "profile-spec acts as",
+	});
+	await expect(actsAs).toHaveText("No agent");
+	await actsAs.click();
+	await page.getByRole("option", { name: "Explore", exact: true }).click();
+	await expect(actsAs).toHaveText("Explore");
 	await settings.getByRole("button", { name: "Revoke profile-spec" }).click();
 	await settings
 		.getByRole("region", { name: "Revoke profile-spec?" })

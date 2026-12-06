@@ -10,7 +10,7 @@ from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, P
 from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule
 from invana.backend.policies.compiled import Policy, Reach, graph_view
 from invana.backend.policies.destinations import is_private
-from invana.backend.policies.models import FileAccess, Level, PolicyField, PolicyModel
+from invana.backend.policies.models import FileAccess, Level, Mode, PolicyField, PolicyModel
 
 GRAPH = uuid.uuid4()
 CARE = Model(id=uuid.uuid4(), name="Care", graph_id=GRAPH)
@@ -37,7 +37,7 @@ def _policy(
     models: dict[Model, Level] | None = None,
     fields: dict[str, Level] | None = None,
     paths: tuple[tuple[str, FileAccess], ...] = (),
-    tools: dict[str, bool] | None = None,
+    tools: dict[uuid.UUID | None, dict[str, Mode]] | None = None,
     builtin: bool = False,
 ) -> Policy:
     pid = uuid.uuid4()
@@ -55,7 +55,7 @@ def _policy(
         ),
         records=(),
         paths={STORE: paths},
-        tools={STORE: tools or {}},
+        tools=tools or {},
     )
 
 
@@ -111,12 +111,14 @@ def test_paths_none_wins_the_most_specific_wins_and_a_cap_never_limits_a_write()
     assert reach.path(STORE, "other.md", write=True).limited_by == "job"
 
 
-def test_a_tool_needs_settings_the_job_and_a_cap() -> None:
-    job = _policy(tools={"post_message": True})
-    assert _reach(job, job).tool(STORE, "post_message", in_settings=True).on is True
+def test_a_tools_mode_is_settings_then_the_job_and_an_mcp_tool_needs_a_cap() -> None:
+    job = _policy(tools={STORE: {"post_message": Mode.ALLOW}, None: {"read_file": Mode.ASK}})
+    assert _reach(job, job).tool(STORE, "post_message", in_settings=True).mode is Mode.ALLOW
     assert _reach(job, job).tool(STORE, "post_message", in_settings=False).limited_by == "settings"
-    assert _reach(job, job).tool(STORE, "delete_channel", in_settings=True).limited_by == "job"
+    assert _reach(job, job).tool(STORE, "delete_channel", in_settings=True).limited_by == "job"  # not named: deny
     assert _reach(job, None).tool(STORE, "post_message", in_settings=True).limited_by == "cap"
+    assert _reach(job, None).tool(None, "read_file").mode is Mode.ASK
+    assert _reach(job, None).tool(None, "read_model").mode is Mode.ALLOW  # Invana's own, not named: allow
 
 
 def test_the_check_resolves_200_fields_in_under_5_ms() -> None:

@@ -63,11 +63,32 @@ class PathRefused(Refused):
     title = "A path is out of reach"
 
 
-class ToolOff(Refused):
-    """A tool is off in Settings or in the job."""
+class ToolDenied(Refused):
+    """A tool is off in Settings or ``deny`` in the job."""
 
-    code = "access.tool_off"
-    title = "The tool is off"
+    code = "access.tool_denied"
+    title = "The tool is denied"
+
+
+class ToolAsk(Refused):
+    """A tool is ``ask`` in the job and the caller is outside Invana, so no one can be asked."""
+
+    code = "access.tool_ask"
+    title = "No one to ask"
+
+
+class RequestDenied(Refused):
+    """The person denied a call the job asks them about."""
+
+    code = "access.request_denied"
+    title = "The person denied it"
+
+
+class RequestExpired(Refused):
+    """The person did not decide a call the job asks them about in time."""
+
+    code = "access.request_expired"
+    title = "Not decided in time"
 
 
 class Leak(Refused):
@@ -75,6 +96,13 @@ class Leak(Refused):
 
     code = "access.leak"
     title = "A value would leak"
+
+
+class SelfTarget(Refused):
+    """A proposal step that targets the proposing agent, its job, or attaches a policy to it."""
+
+    code = "access.self"
+    title = "An agent never changes itself"
 
 
 class LogUnavailable(InvanaError):

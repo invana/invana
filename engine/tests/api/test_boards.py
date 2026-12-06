@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.ai.runtime import Context, _open_board
-from invana.backend.ai.tools import ToolRun, run_tool
+from invana.backend.ai.tools.registry import ToolRun, call
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from tests.api.test_ontology import _bearer
@@ -178,14 +178,22 @@ def test_the_board_tools_answer_ids_never_values_and_a_patch_with_one_bad_op_cha
                 user = await session.scalar(select(User).where(User.username == "grace"))
                 g = await session.scalar(select(Graph).where(Graph.name == "plan-neo4j"))
             principal = Principal(user.id, user.username, "access_token")
-            run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, g.id)
+            run = ToolRun(
+                state.database,
+                state.connector_pool,
+                principal,
+                state.settings,
+                None,
+                g.id,
+                skills=frozenset({"boards"}),
+            )
             run.context = context
             if name == "open_board":  # the board chip, as the runtime turns it into text for the LLM
                 ctx = Context(state.database, state.connector_pool, state.settings, principal, None, g)
                 async with state.database.session() as session:
                     return await _open_board(session, ctx, context), []
             try:
-                result = await run_tool(run, name, args)
+                result = await call(run, name, args)
             except InvanaError as error:
                 return error.code, []
             return json.loads(result.text), result.blocks

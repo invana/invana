@@ -1,6 +1,6 @@
 /**
  * The header's Graph and World pickers: on Home the Graph reads "No Graph" and
- * there is no World; choosing a Graph opens Explore, and both pickers sit in
+ * there is no World; choosing a Graph opens its last place (else Explore), and both pickers sit in
  * the header (never the tree column) in every product. Reads only.
  */
 import { expect, type Page, test } from "@playwright/test";
@@ -31,7 +31,8 @@ test("the pickers sit in the header and a Graph opens in the product", async ({
 	await page
 		.getByRole("menuitemradio", { name: new RegExp(`^${E2E_GRAPH}`) })
 		.click();
-	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore`));
+	// opens at the Graph's last place, else Explore
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/`));
 	await expect(worldTrigger(page)).toBeVisible();
 
 	const header = page.getByRole("navigation").first();

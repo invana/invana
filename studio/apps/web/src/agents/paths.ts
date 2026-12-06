@@ -1,6 +1,6 @@
 /** Where the Agents product's pages are: install-wide, outside any Graph. */
 
-export type AgentTab = "instructions" | "access" | "llm" | "runs";
+export type AgentTab = "instructions" | "skills" | "access" | "llm" | "runs";
 
 export const agentPaths = {
 	agents: () => "/agents",

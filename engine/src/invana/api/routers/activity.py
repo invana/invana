@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import DatabaseDep, call_record
 from invana.backend.access.auth.fresh import require_fresh
-from invana.backend.ai.file_tools import undo
+from invana.backend.ai.tools.files import undo
 from invana.backend.core.db import utcnow
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.policies.activity import (

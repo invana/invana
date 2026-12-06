@@ -18,7 +18,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
-from invana.backend.ai import file_tools, mcp_tools
+from invana.backend.ai import mcp_tools
+from invana.backend.ai.tools import files, registry
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.errors import InvanaError
 from invana.backend.core.secrets import SecretBox
@@ -107,18 +108,31 @@ def _run(client: TestClient, ids: dict[str, str], act: Callable[..., Any]) -> An
         )
         await gate.begin()
         reach = await gate.reach(llm)
-        offers = await file_tools.offered(state.connector_pool, principal, None, reach)
+        pool = state.connector_pool
+        run = registry.ToolRun(
+            state.database,
+            pool,
+            principal,
+            state.settings,
+            None,
+            reach=reach,
+            gate=gate,
+            destination=llm,
+            stores=await files.stores(pool, principal, None, reach),
+            skills=frozenset({files.FILES.name}),
+        )
+        offers = {n: (run, n) for n in registry.offered(run) if registry.REGISTRY[n].skill is files.FILES}
         return await act(gate, principal, llm, reach, offers)
 
     return client.portal.call(go)
 
 
 def _call(client: TestClient) -> Callable[..., Any]:
-    pool = client.app.state.connector_pool  # type: ignore[attr-defined]
 
     async def call(gate: Gateway, principal: Principal, llm: Connection, reach: Any, offer: Any, **args: Any) -> Any:
+        run, name = offer  # an offered file tool, and the run it is offered in
         try:
-            return await file_tools.call(gate, pool, principal, None, reach, llm, offer, {"store": "cases", **args})
+            return (await registry.call(run, name, {"store": "cases", **args})).text
         except InvanaError as error:
             return error
 
@@ -190,7 +204,7 @@ def test_the_llms_cap_holds_a_path_back_and_a_tool_call_after_a_read_its_server_
     job = client.get("/api/policies", headers=owner).json()
     clerk = next(p for p in job if p["name"] == "Clerk job")
     tabs = {k: clerk[k] for k in ("name", "models", "fields", "records", "paths")}
-    tabs["tools"] = [{"connection_id": server, "tool": "find_flight", "on": True}]
+    tabs["tools"] = [{"connection_id": server, "tool": "find_flight", "mode": "allow"}]
     client.put(f"/api/policies/{clerk['id']}", json=tabs, headers=owner)
     cap = client.post("/api/policies", json={"name": "Flights cap"}, headers=owner).json()["id"]
     client.post(f"/api/policies/{cap}/attachments", json={"connection_id": server}, headers=owner)
@@ -200,10 +214,10 @@ def test_the_llms_cap_holds_a_path_back_and_a_tool_call_after_a_read_its_server_
     async def act(gate: Gateway, principal: Principal, llm: Connection, reach: Any, offers: Any) -> Any:
         listed = await call(gate, principal, llm, reach, offers["list_files"], prefix="cases/")
         held = await call(gate, principal, llm, reach, offers["read_file"], path="cases/scan.pdf")
-        before = await mcp_tools.call(gate, pool, principal, None, *await _flight(gate, pool, principal))
+        before = await mcp_tools.call(offers["list_files"][0], *await _flight(gate, pool, principal))
         await call(gate, principal, llm, reach, offers["read_file"], path="cases/brief.md")
         try:
-            await mcp_tools.call(gate, pool, principal, None, *await _flight(gate, pool, principal))
+            await mcp_tools.call(offers["list_files"][0], *await _flight(gate, pool, principal))
         except InvanaError as error:
             return listed, held, before, error
         return listed, held, before, None

@@ -1,6 +1,8 @@
 /**
- * Agents › Agents: the person's agents in every Graph, the Assistant first. A row names the agent (with **new**
- * when it was added today, and its LLM's story when runs were refused since it started sending there), its job
+ * Agents › Agents: the person's agents in every Graph, the four built-ins first (Explore, Model, Access, Agents,
+ * the assistant of each product, marked **built in** with what it does), then their own, in the engine's order. A row
+ * names the agent (with **new** when it was added today, and its LLM's story when runs were refused since it started
+ * sending there), its job
  * (or **Sees nothing**), the LLM it runs on, its runs in the last 30 days and its last run; the name opens
  * the agent. The header counts today's runs. **New agent** opens the modal.
  *
@@ -27,18 +29,26 @@ import { ago } from "@/app/ago";
 import { count } from "@/app/PageTitle";
 import { Note, PageHeader, when } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
+import { BUILTINS, type BuiltinKey } from "@/assistant/builtins";
 import { NewAgentDialog } from "./NewAgentDialog";
 import { JobChip, llmLabel } from "./parts";
 import { agentPaths } from "./paths";
-import { startOfToday, useAgents, useRunsToday } from "./queries";
+import {
+	startOfToday,
+	useAgentCounts,
+	useAgents,
+	useRunsToday,
+} from "./queries";
 
 export function AgentsPage() {
 	const agents = useAgents();
+	const counts = useAgentCounts();
 	const today = useRunsToday();
 	const [creating, setCreating] = useState(false);
 	const dayStart = startOfToday();
 	const navigate = useNavigate();
 	const blind = agents.data?.filter((a) => !a.job) ?? [];
+	const builtins = counts.data?.builtin ?? 0;
 	const moved = agents.data?.find(
 		(a) => a.refused_runs_since > 0 && a.sends_since,
 	);
@@ -50,7 +60,8 @@ export function AgentsPage() {
 				title="Agents"
 				lead={[
 					"yours · every Graph",
-					agents.data ? count(agents.data.length, "agent") : null,
+					counts.data ? `${counts.data.builtin} built in` : null,
+					counts.data ? `${counts.data.own} your own` : null,
 					today.data !== undefined ? `${count(today.data, "run")} today` : null,
 				]
 					.filter(Boolean)
@@ -95,6 +106,16 @@ export function AgentsPage() {
 													>
 														{a.name}
 													</Link>
+													{a.builtin_key && (
+														<Badge
+															variant="soft"
+															size="sm"
+															tone="info"
+															className="ml-2"
+														>
+															built in
+														</Badge>
+													)}
 													{a.created_at >= dayStart && (
 														<Badge
 															variant="soft"
@@ -105,9 +126,9 @@ export function AgentsPage() {
 															new
 														</Badge>
 													)}
-													{a.builtin ? (
+													{a.builtin_key ? (
 														<div className="text-muted-foreground text-sm">
-															the assistant · built in
+															{BUILTINS[a.builtin_key as BuiltinKey]?.does}
 														</div>
 													) : a.created_at >= dayStart ? (
 														<div className="text-muted-foreground text-sm">
@@ -151,8 +172,15 @@ export function AgentsPage() {
 									</TableBody>
 								</Table>
 							</div>
-							{(blind.length > 0 || moved) && (
+							{(builtins > 0 || blind.length > 0 || moved) && (
 								<Note icon={<Info />}>
+									{builtins > 0 && (
+										<>
+											Explore, Model, Access and Agents are built in: one per
+											product, each the assistant you talk to there. Tune them
+											as any agent; they cannot be deleted.{" "}
+										</>
+									)}
 									{blind.length > 0 && (
 										<>
 											{blind.map((a) => a.name).join(", ")}{" "}

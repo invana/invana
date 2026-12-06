@@ -37,6 +37,7 @@ test("a drawn type shows in Performance and Usage, and its shape opens with advi
 
 	// Draw a type in Explore, so a plan runs and is recorded; then delete its board.
 	await page.goto(`/g/${E2E_GRAPH}/explore`);
+	await page.getByRole("button", { name: "Model explorer" }).click();
 	await page.getByRole("button", { name: /^airport / }).click();
 	await expect(page).toHaveURL(/\/explore\/boards\//);
 	await expect(page.getByText(/Read \d{1,2}:\d{2}.* · just now/)).toBeVisible();

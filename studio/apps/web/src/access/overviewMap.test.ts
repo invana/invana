@@ -7,7 +7,7 @@ const OVERVIEW: Overview = {
 		{
 			id: "a1",
 			name: "summariser",
-			builtin: false,
+			builtin_key: null,
 			job_id: "p1",
 			sends_to: [{ destination_id: "d1", since: null }],
 			status: "blocked",
@@ -20,7 +20,7 @@ const OVERVIEW: Overview = {
 		{
 			id: "a2",
 			name: "brief",
-			builtin: false,
+			builtin_key: null,
 			job_id: null,
 			sends_to: [{ destination_id: "d2", since: null }],
 			status: "sees_nothing",
@@ -50,7 +50,7 @@ const OVERVIEW: Overview = {
 				{ connection_id: "s1", path: "cases/**", access: "read" },
 				{ connection_id: "s1", path: "**/sealed/**", access: "none" },
 			],
-			tools: [{ connection_id: "m1", tool: "post", on: false }],
+			tools: [{ connection_id: "m1", tool: "post", mode: "deny" }],
 		},
 		{
 			id: "p2",

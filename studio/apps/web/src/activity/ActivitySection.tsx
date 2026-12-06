@@ -32,6 +32,7 @@ export const ACTIONS: Record<Action, string> = {
 	refresh_reused: "Session token reused",
 	api_key_created: "API key created",
 	api_key_revoked: "API key revoked",
+	api_key_changed: "API key agent changed",
 	user_changed: "Profile changed",
 	password_changed: "Password changed",
 	access_denied: "Access denied",

@@ -44,6 +44,7 @@ import {
 	useImpact,
 	useSaveCap,
 } from "./checkQueries";
+import { ModeBadge } from "./parts";
 
 interface Change {
 	tab: "Models" | "Files" | "Tools";
@@ -98,9 +99,14 @@ function raised(cap: Policy, check: Check) {
 			...body.tools.filter(
 				(x) => !(x.connection_id === t.connection_id && x.tool === t.tool),
 			),
-			{ connection_id: t.connection_id, tool: t.tool, on: true },
+			{ connection_id: t.connection_id, tool: t.tool, mode: "allow" },
 		];
-		changes.push({ tab: "Tools", target: t.tool, was: "off", will: "on" });
+		changes.push({
+			tab: "Tools",
+			target: t.tool,
+			was: <ModeBadge mode={t.gets} />,
+			will: <ModeBadge mode="allow" />,
+		});
 	}
 	return { body, changes };
 }

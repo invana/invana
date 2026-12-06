@@ -67,6 +67,7 @@ class AccessAction(StrEnum):
     REFRESH_REUSED = "refresh_reused"
     API_KEY_CREATED = "api_key_created"
     API_KEY_REVOKED = "api_key_revoked"
+    API_KEY_CHANGED = "api_key_changed"  # the agent it acts as
     USER_CHANGED = "user_changed"
     PASSWORD_CHANGED = "password_changed"
     ACCESS_DENIED = "access_denied"
@@ -542,7 +543,7 @@ async def add_governance_event(
     action: AccessAction,
     context: AccessContext,
     *,
-    graph_id: uuid.UUID,
+    graph_id: uuid.UUID | None,
     user_id: uuid.UUID | None,
     model_id: uuid.UUID | None = None,
     username: str | None = None,
@@ -550,7 +551,8 @@ async def add_governance_event(
     detail: dict[str, Any] | None = None,
     status: int = 200,
 ) -> None:
-    """Add a governance event to ``session``, and one to the day's events of the Graph and of ``model_id``.
+    """Add a governance event to ``session``, and one to the day's events of the Graph and of ``model_id``; an event
+    on no Graph (a proposal's policy or agent step) counts in no day.
 
     For work with no request, such as a load settling, as well. A model that is gone by now passes no ``model_id``.
     """
@@ -571,7 +573,8 @@ async def add_governance_event(
             graph_id=graph_id,
         )
     )
-    await add_day(session, graph_id, [model_id], events=1)
+    if graph_id is not None:
+        await add_day(session, graph_id, [model_id], events=1)
 
 
 @dataclass(frozen=True)

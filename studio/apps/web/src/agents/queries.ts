@@ -3,7 +3,9 @@
  *
  * | Hook | Reads or writes |
  * |---|---|
- * | `useAgents` · `useAgent` | `GET /api/agents?since=` (the Assistant first; `runs_since` from the start of today) · one |
+ * | `useAgents` · `useAgent` | `GET /api/agents?since=` (the built-ins first, in product order; `runs_since` from the start of today) · one |
+ * | `useAgentCounts` | `GET /api/agents/counts`: how many agents are built in and the person's own |
+ * | `useSkills` | `GET /api/agents/skills`: every skill, its tools (each with its verb) and the proposal kinds it may write |
  * | `useRunsToday` | `GET /api/agents/runs?since=`: the runs since the start of today, the engine's count |
  * | `useDestinations` | `GET /api/agents/{id}/destinations`: every place it sends, its cap, since when, what it gets |
  * | `useLlmChoices` | `GET /api/agents/llms`, or with an agent, what it would get at each (`/{id}/llms`) |
@@ -12,6 +14,7 @@
  * | `useFits` · `useAttachJob` | `POST /api/policies/fit` · `POST /api/policies/{id}/attachments` (a fresh sign-in) |
  * | `runAgent` | `POST /api/agents/{id}/run`: the run's events as they arrive; the run lasts as long as its stream |
  * | `useCheck` · `usePolicy` · `readStepEvent` | `GET /api/policies/check` · one policy · what one step sent (a fresh sign-in) |
+ * | `setToolMode` | `POST /api/policies/{id}/tools`: a refused step's fix, the tool's mode in its job (a fresh sign-in) |
  *
  * Every figure is the engine's; the pages only format it.
  */
@@ -27,6 +30,8 @@ import { api } from "@/app/session";
 import { type TurnEvent, turnEvents } from "@/assistant/queries";
 
 export type Agent = components["schemas"]["AgentOut"];
+export type AgentCounts = components["schemas"]["AgentCounts"];
+export type Skill = components["schemas"]["SkillOut"];
 export type AgentIn = components["schemas"]["AgentIn"];
 export type LlmChoice = components["schemas"]["LlmChoice"];
 export type Run = components["schemas"]["RunOut"];
@@ -44,7 +49,14 @@ export const RUNS_PAGE = 25;
 
 export interface RunFilters {
 	agent: string;
-	status: "" | "running" | "answered" | "stopped" | "failed" | "refused";
+	status:
+		| ""
+		| "running"
+		| "waiting"
+		| "answered"
+		| "stopped"
+		| "failed"
+		| "refused";
 	source: "" | "run_it" | "conversation";
 	/** Only the runs since the start of today. */
 	today: boolean;
@@ -61,10 +73,12 @@ export function startOfToday(): string {
 export const agentKeys = {
 	all: ["agents"] as const,
 	list: (since: string) => ["agents", "list", since] as const,
+	counts: ["agents", "counts"] as const,
 	today: (since: string) => ["agents", "runs", "today", since] as const,
 	destinations: (id: string) => ["agents", id, "destinations"] as const,
 	one: (id: string) => ["agents", id] as const,
 	llms: (agent?: string) => ["agents", "llms", agent ?? ""] as const,
+	skills: ["agents", "skills"] as const,
 	runs: (f: RunFilters) => ["agents", "runs", f] as const,
 	run: (id: string) => ["agents", "run", id] as const,
 	fits: (agent: string) => ["agents", "fits", agent] as const,
@@ -98,6 +112,29 @@ export function useAgents() {
 				params: { query: { since } },
 				signal,
 			});
+			return data ?? fail(error);
+		},
+	});
+}
+
+/** How many of the person's agents are built in and how many are their own, counted by the engine. */
+export function useAgentCounts() {
+	return useQuery<AgentCounts>({
+		queryKey: agentKeys.counts,
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/agents/counts", { signal });
+			return data ?? fail(error);
+		},
+	});
+}
+
+/** Every skill an agent may hold, with its tools and the proposal kinds it may write. */
+export function useSkills() {
+	return useQuery<Skill[]>({
+		queryKey: agentKeys.skills,
+		staleTime: Number.POSITIVE_INFINITY,
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/agents/skills", { signal });
 			return data ?? fail(error);
 		},
 	});
@@ -189,7 +226,7 @@ export function useSaveAgent(id: string) {
 	});
 }
 
-/** Delete an agent (not the Assistant); its runs stay and read "agent deleted". */
+/** Delete an agent (not a built-in); its runs stay and read "agent deleted". */
 export function useDeleteAgent() {
 	const queries = useQueryClient();
 	return useMutation({
@@ -222,13 +259,18 @@ export function agentIn(agent: Agent, change: Partial<AgentIn> = {}): AgentIn {
 	};
 }
 
-/** One page of runs, filtered and counted by the engine; read again while one runs. */
+/** A run that can still change: running, or waiting for the person's approval. */
+const LIVE = new Set(["running", "waiting"]);
+
+/** One page of runs, filtered and counted by the engine; read again while one runs or waits. */
 export function useRuns(f: RunFilters) {
 	return useQuery<RunPage>({
 		queryKey: agentKeys.runs(f),
 		placeholderData: keepPreviousData,
 		refetchInterval: (query) =>
-			query.state.data?.runs.some((r) => r.state === "running") ? 3000 : false,
+			query.state.data?.runs.some((r) => LIVE.has(r.state ?? ""))
+				? 3000
+				: false,
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.GET("/api/agents/runs", {
 				params: {
@@ -248,12 +290,12 @@ export function useRuns(f: RunFilters) {
 	});
 }
 
-/** One run with its turns and steps; a running run reads again every few seconds. */
+/** One run with its turns and steps; a running or waiting run reads again every few seconds. */
 export function useRun(id: string) {
 	return useQuery<RunDetail>({
 		queryKey: agentKeys.run(id),
 		refetchInterval: (query) =>
-			query.state.data?.state === "running" ? 3000 : false,
+			LIVE.has(query.state.data?.state ?? "") ? 3000 : false,
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.GET("/api/agents/runs/{run_id}", {
 				params: { path: { run_id: id } },
@@ -326,20 +368,24 @@ export function usePolicy(id: string | undefined) {
 	});
 }
 
-/** What one step sent, as the activity record holds it. Needs a fresh sign-in, so it is read on demand. */
-/** Switch the tool a step was refused on in the policy that refused it; how many agents share that policy. */
-export async function switchToolOn(
+/**
+ * Set the mode of the tool a step was refused on, in the policy that refused it (`connection` null for
+ * Invana's own tools); how many agents share that policy.
+ */
+export async function setToolMode(
 	policy: string,
-	connection: string,
+	connection: string | null,
 	tool: string,
+	mode: components["schemas"]["Mode"],
 ): Promise<{ agents: number }> {
 	const { data, error } = await api.POST("/api/policies/{policy_id}/tools", {
 		params: { path: { policy_id: policy } },
-		body: { connection_id: connection, tool },
+		body: { connection_id: connection, tool, mode },
 	});
 	return data ?? fail(error);
 }
 
+/** What one step sent, as the activity record holds it. Needs a fresh sign-in, so it is read on demand. */
 export async function readStepEvent(step: string): Promise<StepEvent> {
 	const { data, error } = await api.GET("/api/activity/events/{step_id}", {
 		params: { path: { step_id: step } },

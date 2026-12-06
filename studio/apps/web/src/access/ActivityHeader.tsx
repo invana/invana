@@ -40,7 +40,10 @@ const REFUSALS: Record<string, string> = {
 	"access.no_cap": "The destination has no cap",
 	"access.field": "Field is hidden",
 	"access.path": "Path is None",
-	"access.tool_off": "Tool not switched on",
+	"access.tool_denied": "Tool denied",
+	"access.tool_ask": "No one to ask",
+	"access.request_denied": "The person denied it",
+	"access.request_expired": "Not decided in time",
 	"access.leak": "A value would leak",
 	"access.log_unavailable": "The step log was unavailable",
 };

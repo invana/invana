@@ -1,18 +1,22 @@
 /**
  * The assistant's state for the whole app, held above the shell's frame so it
- * survives moving between pages: whether the panel is open, the session in it,
- * the context chips, the LLM picked for the next session, and the turn that is
- * streaming. The open flag is kept per browser; the rest lasts the visit.
+ * survives moving between pages: whether the panel is open, the built-in the
+ * route picks (`builtinOf`), the session in it, the context chips, the agent
+ * picked for the next session, and the turn that is streaming. The open flag
+ * is kept per browser; the rest lasts the visit.
  *
  *     <AssistantProvider graph={graph}>…</AssistantProvider>
  *     const assistant = useAssistant();
  *     assistant.toggle();                                   // ⌘J does the same
  *     assistant.addChip({ kind: "type", ref: "Air/airport", label: "Air.airport" });
- *     await assistant.ask("Which airports have no icao?", null);
+ *     await assistant.ask("Which airports have no icao?", agentId);
  *     assistant.setPageContext([{ kind: "world", ref: "EU", label: "World EU" }]);  // sent with every turn
+ *     await assistant.decide(request, "once");  // a tool on Ask: "once" · "session" · "deny"; the turn carries on
  *
- * A turn is read here, not in the panel, so it keeps streaming when the panel
- * closes or the page changes. Moving to another Graph starts over.
+ * A session per built-in: each product (and, for Explore and Model, each
+ * Graph) keeps its last conversation, and moving to another product opens
+ * that product's. A turn is read here, not in the panel, so it keeps
+ * streaming when the panel closes or the page in the same product changes.
  *
  * A board has one conversation, so the panel follows the open board:
  *
@@ -28,44 +32,46 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { explorePaths } from "@/explore/paths";
+import { BUILTINS, type BuiltinKey, builtinOf } from "./builtins";
 import {
 	answer,
+	askOf,
 	block,
 	type ContextChip,
 	chipId,
 	exchange,
+	fromSaved,
 	NO_LIVE,
+	type PanelRequest,
 	type PanelTurn,
 	traceStepOf,
 } from "./conversation";
 import {
-	type AssistantLlm,
 	askTurn,
 	assistantKeys,
+	decideRequest,
+	type Reply,
 	readSession,
 	type SessionDetail,
 	stopRun,
-	type ToolCall,
 	type TurnDone,
+	type TurnEvent,
 	useStartSession,
 } from "./queries";
 
 const OPEN_KEY = "invana.assistant.open";
 
-/** An LLM picked for the next session: its provider and its id. */
-export interface LlmPick {
-	connection_id: string;
-	llm: string;
-}
-
 export interface AssistantState {
-	/** The Graph the assistant reads; none outside a Graph. */
+	/** The built-in the route picks; null where the panel is off. */
+	builtin: BuiltinKey | null;
+	/** The Graph its sessions are in: the open one for Explore and Model, none for Access and Agents. */
 	graph: string | undefined;
 	open: boolean;
 	setOpen: (open: boolean) => void;
@@ -97,9 +103,10 @@ export interface AssistantState {
 	/** What the open page adds to every turn, after the chips — Explore's World and open board; not removable. */
 	pageContext: ContextChip[];
 	setPageContext: (items: ContextChip[]) => void;
-	/** The LLM for the next session; null is the assistant default. */
-	pick: LlmPick | null;
-	choose: (pick: LlmPick, current: SessionDetail | undefined) => void;
+	/** The agent picked for the next conversation, on its LLM; null is the route's built-in. */
+	agent: string | null;
+	/** Pick the agent; another agent than the open conversation's starts a new one. */
+	choose: (agent: string, current: SessionDetail | undefined) => void;
 	/** The turn streaming, or the last one refused, drawn after the saved ones. */
 	live: PanelTurn | null;
 	/**
@@ -110,11 +117,21 @@ export interface AssistantState {
 	 */
 	stream: ((signal: AbortSignal) => PatchSource) | null;
 	running: boolean;
+	/**
+	 * The product whose turn streams in another conversation (moving to another product keeps it going), else
+	 * null: one turn streams at a time, so the composer here is held until it ends.
+	 */
+	busyElsewhere: string | null;
 	/** Filters blocks applied to Records, as `<turn>:<block index>`; kept across pages. */
 	applied: Set<string>;
 	markApplied: (key: string, on: boolean) => void;
-	/** Ask; a new conversation starts with `using`, the LLM the composer shows (null: the default). */
-	ask: (question: string, using: LlmPick | null) => Promise<void>;
+	/** Ask; a new conversation runs as `using`, the agent the composer shows. */
+	ask: (question: string, using: string) => Promise<void>;
+	/** The request being decided. */
+	deciding: string | undefined;
+	/** Approve (once, or for this conversation) or deny a request of the open session; its turn streams on. */
+	decide: (request: PanelRequest, reply: Reply) => Promise<void>;
+	/** Stop the running turn, or the one held on the person's approval (its request denied). */
 	stop: () => void;
 }
 
@@ -187,16 +204,20 @@ function isProblem(e: unknown): e is { code: string; detail: string } {
 }
 
 export function AssistantProvider({
-	graph,
+	graph: openGraph,
 	page,
 	children,
 }: {
+	/** The open Graph, if any. */
 	graph: string | undefined;
 	/** The screen the person is on, as its breadcrumb reads; sent with each question. */
 	page: string;
 	children: ReactNode;
 }) {
 	const queryClient = useQueryClient();
+	const { pathname } = useLocation();
+	const builtin = builtinOf(pathname);
+	const graph = builtin && BUILTINS[builtin].inGraph ? openGraph : undefined;
 	const [open, setOpenState] = useState(readOpen);
 	const [sessionId, setSessionId] = useState<string | null>(null);
 	const [view, setView] = useState<"chat" | "history">("chat");
@@ -208,10 +229,19 @@ export function AssistantProvider({
 		page_.current = items;
 		setPageState(items);
 	}, []);
-	const [pick, setPick] = useState<LlmPick | null>(null);
+	const [agent, setAgent] = useState<string | null>(null);
 	const [live, setLive] = useState<PanelTurn | null>(null);
+	// The session the live turn is in: moving to another product keeps it streaming, shown with its own session only.
+	const [liveSession, setLiveSession] = useState<string | null>(null);
+	// The built-in the live turn was asked of, to name it where another product's composer is held.
+	const [liveOf, setLiveOf] = useState<BuiltinKey | null>(null);
+	const builtinNow = useRef(builtin);
+	builtinNow.current = builtin;
+	const streaming = useRef(false);
+	streaming.current = live?.state === "running";
 	const [stream, setStream] = useState<PatchLog["source"] | null>(null);
 	const [applied, setApplied] = useState<Set<string>>(new Set());
+	const [deciding, setDeciding] = useState<string | undefined>();
 	const abort = useRef<AbortController | null>(null);
 	const bound = useRef<string | null>(null); // the open board's id
 	const leave = useRef<(() => void) | null>(null);
@@ -232,7 +262,7 @@ export function AssistantProvider({
 		});
 		held.current = { ready, release };
 	}, []);
-	const start = useStartSession(graph ?? "");
+	const start = useStartSession();
 	const [params, setParams] = useSearchParams();
 	const navigate = useNavigate();
 
@@ -247,9 +277,9 @@ export function AssistantProvider({
 		});
 	}, []);
 
-	// ⌘J (Ctrl+J) opens and closes the panel inside a Graph.
+	// ⌘J (Ctrl+J) opens and closes the panel where a built-in answers.
 	useEffect(() => {
-		if (!graph) return;
+		if (!builtin) return;
 		const onKey = (e: KeyboardEvent) => {
 			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
 				e.preventDefault();
@@ -258,20 +288,7 @@ export function AssistantProvider({
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [graph, toggle]);
-
-	// Another Graph is another conversation.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on the Graph alone
-	useEffect(() => {
-		abort.current?.abort();
-		setSessionId(null);
-		offBoard.current = null;
-		made.current.clear();
-		setView("chat");
-		setChips([]);
-		setLive(null);
-		setApplied(new Set());
-	}, [graph]);
+	}, [builtin, toggle]);
 
 	const openSession = useCallback((id: string | null) => {
 		abort.current?.abort();
@@ -280,6 +297,27 @@ export function AssistantProvider({
 		setLive(null);
 		setApplied(new Set());
 	}, []);
+
+	// A session per built-in, and per Graph for Explore and Model: another one opens its own last
+	// conversation (off any board). A layout effect, so it lands before a page's own effects bind a board.
+	const scope = builtin ? `${builtin}:${graph ?? ""}` : null;
+	const scopeAt = useRef<string | null>(null);
+	const lastOf = useRef(new Map<string, string | null>());
+	// biome-ignore lint/correctness/useExhaustiveDependencies: on the scope alone
+	useLayoutEffect(() => {
+		if (scopeAt.current) lastOf.current.set(scopeAt.current, offBoard.current);
+		scopeAt.current = scope;
+		bound.current = null;
+		leave.current = null;
+		offBoard.current = scope ? (lastOf.current.get(scope) ?? null) : null;
+		setAgent(null);
+		setChips([]);
+		if (!streaming.current) return openSession(offBoard.current);
+		// A turn streaming in the product left keeps going; going back shows it.
+		setSessionId(offBoard.current);
+		setView("chat");
+		setApplied(new Set());
+	}, [scope]);
 
 	const bindBoard = useCallback(
 		(
@@ -310,23 +348,31 @@ export function AssistantProvider({
 		[openSession],
 	);
 
-	// `?assistant=<session>` goes back into that conversation: Settings › Conversations links to it.
+	// `?assistant=<session>` goes back into that conversation: a run's Open the conversation links to it.
 	// A board's conversation opens with its board; any other with no board open.
 	useEffect(() => {
 		const id = params.get("assistant");
-		if (!graph || !id) return;
+		if (!builtin || !id) return;
 		const rest = new URLSearchParams(params);
 		rest.delete("assistant");
 		setParams(rest, { replace: true });
 		setOpen(true);
-		void readSession(graph, id)
+		void readSession(id)
 			.then((s) => {
-				if (!s.board) return openOffBoard(id);
-				navigate(explorePaths.board(graph, s.board));
+				if (!s.board || !s.graph) return openOffBoard(id);
+				navigate(explorePaths.board(s.graph, s.board));
 				openSession(id);
 			})
 			.catch(() => openOffBoard(id)); // the thread says why it cannot be read
-	}, [graph, params, setParams, openSession, openOffBoard, setOpen, navigate]);
+	}, [
+		builtin,
+		params,
+		setParams,
+		openSession,
+		openOffBoard,
+		setOpen,
+		navigate,
+	]);
 
 	const showHistory = useCallback(() => setView("history"), []);
 
@@ -353,76 +399,43 @@ export function AssistantProvider({
 	}, []);
 
 	const choose = useCallback(
-		(next: LlmPick, current: SessionDetail | undefined) => {
-			setPick(next);
-			// One LLM per session: another LLM is another conversation, so it leaves the board.
-			if (
-				current &&
-				(current.connection_id !== next.connection_id ||
-					current.llm !== next.llm)
-			)
-				openOffBoard(null);
+		(next: string, current: SessionDetail | undefined) => {
+			setAgent(next);
+			// One agent per conversation: another agent is another conversation, so it leaves the board.
+			if (current && current.agent_id !== next) openOffBoard(null);
 		},
 		[openOffBoard],
 	);
 
 	const running = live?.state === "running";
+	const shown = live && liveSession === sessionId ? live : null;
+	const busyElsewhere =
+		running && liveSession !== sessionId && liveOf
+			? BUILTINS[liveOf].product
+			: null;
 
-	const ask = useCallback(
-		async (question: string, using: LlmPick | null) => {
-			if (!graph || running) return;
-			if (held.current) await held.current.ready;
-			const asked = [
-				...chips,
-				...page_.current.filter(
-					(p) => !chips.some((c) => chipId(c) === chipId(p)),
-				),
-			];
-			const base = {
-				question,
-				context: asked,
-				blocks: [],
-				tools: [],
-				took_ms: 0,
-				created_at: new Date().toISOString(),
-			};
-			let id = current.current;
-			let n = 1;
-			if (id === null) {
-				try {
-					id = (await start.mutateAsync(using)).id;
-				} catch (e) {
-					setLive({
-						...base,
-						n,
-						state: "failed",
-						error: isProblem(e)
-							? e
-							: { code: "unknown", detail: "The session could not start." },
-					});
-					return;
-				}
-				setSessionId(id);
-				if (bound.current === null) offBoard.current = id;
-			} else {
-				const saved = queryClient.getQueryData<SessionDetail>(
-					assistantKeys.session(graph, id),
-				);
-				n = (saved?.turns.at(-1)?.n ?? 0) + 1;
-			}
-			const turn: PanelTurn = { ...base, n, state: "running" };
+	/**
+	 * Read a turn's events into the live turn and the patches the thread draws: a new turn's, or a waiting
+	 * one's as it carries on after its request is decided. `opening` are the patches it starts from.
+	 */
+	const follow = useCallback(
+		async (
+			id: string,
+			turn: PanelTurn,
+			opening: ConversationPatch[],
+			events: (signal: AbortSignal) => AsyncGenerator<TurnEvent>,
+		) => {
+			const n = turn.n;
+			setLiveSession(id);
+			setLiveOf(builtinNow.current);
 			setLive(turn);
 			const log = new PatchLog();
-			const [question_, answering] = exchange(turn, NO_LIVE);
-			log.push(
-				{ op: "add-turn", turn: question_ },
-				{ op: "add-turn", turn: answering },
-			);
+			log.push(...opening);
 			setStream(() => log.source);
 			const controller = new AbortController();
 			abort.current = controller;
-			const tools: ToolCall[] = [];
-			const blocks: PanelTurn["blocks"] = [];
+			const tools = [...turn.tools];
+			const blocks = [...turn.blocks];
 			/** The answer as it stands, whole: how a settled or refused turn is drawn in place. */
 			const settle = (now: PanelTurn): ConversationPatch => {
 				const {
@@ -434,16 +447,7 @@ export function AssistantProvider({
 				return { op: "update-turn", turn: `a${now.n}`, fields };
 			};
 			try {
-				for await (const e of askTurn(
-					graph,
-					id,
-					{
-						question,
-						context: asked.map((c) => ({ ...c })),
-						page: page.slice(0, 200) || null,
-					},
-					controller.signal,
-				)) {
+				for await (const e of events(controller.signal)) {
 					if (e.event === "step") {
 						tools.push(e.data);
 						log.push({
@@ -462,6 +466,8 @@ export function AssistantProvider({
 						setLive((now) =>
 							now ? { ...now, blocks: [...now.blocks, e.data] } : now,
 						);
+					} else if (e.event === "request") {
+						log.push({ op: "add-turn", turn: askOf(e.data) });
 					} else if (e.event === "done") {
 						const done: TurnDone = e.data;
 						const settled: PanelTurn = {
@@ -511,25 +517,141 @@ export function AssistantProvider({
 			}
 			log.end();
 			// The saved turn replaces the streamed one once it is read back; a failed one stays, with why.
-			await queryClient.invalidateQueries({
-				queryKey: assistantKeys.all(graph),
-			});
+			await queryClient.invalidateQueries({ queryKey: assistantKeys.all });
 			setLive((now) =>
 				now && !now.error && now.state !== "running" ? null : now,
 			);
 		},
-		[graph, running, chips, start, queryClient, page],
+		[queryClient],
+	);
+
+	const ask = useCallback(
+		async (question: string, using: string) => {
+			if (!builtin || running) return;
+			if (held.current) await held.current.ready;
+			const asked = [
+				...chips,
+				...page_.current.filter(
+					(p) => !chips.some((c) => chipId(c) === chipId(p)),
+				),
+			];
+			const base = {
+				question,
+				context: asked,
+				blocks: [],
+				tools: [],
+				took_ms: 0,
+				created_at: new Date().toISOString(),
+			};
+			let id = current.current;
+			let n = 1;
+			if (id === null) {
+				try {
+					id = (await start.mutateAsync({ agent: using, graph })).id;
+				} catch (e) {
+					setLiveSession(null);
+					setLive({
+						...base,
+						n,
+						state: "failed",
+						error: isProblem(e)
+							? e
+							: { code: "unknown", detail: "The session could not start." },
+					});
+					return;
+				}
+				setSessionId(id);
+				if (bound.current === null) offBoard.current = id;
+			} else {
+				const saved = queryClient.getQueryData<SessionDetail>(
+					assistantKeys.session(id),
+				);
+				n = (saved?.turns.at(-1)?.n ?? 0) + 1;
+			}
+			const turn: PanelTurn = { ...base, n, state: "running" };
+			const [question_, answering] = exchange(turn, NO_LIVE);
+			await follow(
+				id,
+				turn,
+				[
+					{ op: "add-turn", turn: question_ },
+					{ op: "add-turn", turn: answering },
+				],
+				(signal) =>
+					askTurn(
+						id,
+						{
+							question,
+							context: asked.map((c) => ({ ...c })),
+							page: page.slice(0, 200) || null,
+						},
+						signal,
+					),
+			);
+		},
+		[builtin, graph, running, chips, start, queryClient, page, follow],
+	);
+
+	const decide = useCallback(
+		async (request: PanelRequest, reply: Reply) => {
+			const id = current.current;
+			if (!id || running || deciding) return;
+			// The turn the request waits in: the session's waiting turn, drawn again as it carries on.
+			const saved = queryClient
+				.getQueryData<SessionDetail>(assistantKeys.session(id))
+				?.turns.filter((t) => t.state === "waiting")
+				.at(-1);
+			if (!saved) return;
+			setDeciding(request.id);
+			const turn: PanelTurn = { ...fromSaved(saved), state: "running" };
+			const decided: PanelRequest = {
+				...request,
+				state: reply === "deny" ? "denied" : "approved",
+				scope: reply === "deny" ? null : reply,
+				decided_at: new Date().toISOString(),
+			};
+			try {
+				await follow(
+					id,
+					turn,
+					[...exchange(turn, NO_LIVE), askOf(decided)].map((t) => ({
+						op: "add-turn" as const,
+						turn: t,
+					})),
+					(signal) => decideRequest(request.id, reply, signal),
+				);
+			} finally {
+				setDeciding(undefined);
+			}
+		},
+		[running, deciding, queryClient, follow],
 	);
 
 	const stop = useCallback(() => {
-		if (!graph || !sessionId || !live || live.state !== "running") return;
-		void stopRun(sessionId).catch(() => undefined);
-	}, [graph, sessionId, live]);
+		if (liveSession && running) {
+			void stopRun(liveSession).catch(() => undefined);
+			return;
+		}
+		// A turn held on the person's approval: stopping it denies the request, so the thread reads again.
+		const id = current.current;
+		if (!id) return;
+		void stopRun(id)
+			.then(() =>
+				Promise.all([
+					queryClient.invalidateQueries({
+						queryKey: assistantKeys.session(id),
+					}),
+					queryClient.invalidateQueries({ queryKey: assistantKeys.requests }),
+				]),
+			)
+			.catch(() => undefined);
+	}, [liveSession, running, queryClient]);
 
 	const value = useMemo<AssistantState>(
 		() => ({
+			builtin,
 			graph,
-			open: open && !!graph,
+			open: open && !!builtin,
 			setOpen,
 			toggle,
 			sessionId,
@@ -544,17 +666,21 @@ export function AssistantProvider({
 			removeChip,
 			pageContext,
 			setPageContext,
-			pick,
+			agent,
 			choose,
-			live,
-			stream: live?.state === "running" ? stream : null,
-			running,
+			live: shown,
+			stream: shown?.state === "running" ? stream : null,
+			running: shown?.state === "running",
+			busyElsewhere,
 			applied,
 			markApplied,
 			ask,
+			deciding,
+			decide,
 			stop,
 		}),
 		[
+			builtin,
 			graph,
 			open,
 			setOpen,
@@ -571,14 +697,16 @@ export function AssistantProvider({
 			removeChip,
 			pageContext,
 			setPageContext,
-			pick,
+			agent,
 			choose,
-			live,
+			shown,
 			stream,
-			running,
+			busyElsewhere,
 			applied,
 			markApplied,
 			ask,
+			deciding,
+			decide,
 			stop,
 		],
 	);
@@ -587,26 +715,5 @@ export function AssistantProvider({
 		<AssistantContext.Provider value={value}>
 			{children}
 		</AssistantContext.Provider>
-	);
-}
-
-/**
- * The LLM a new session would think with: the one picked, else the default when
- * it takes tools, else the first that does; the default without tools only
- * when none does, so the refusal says why.
- */
-export function nextLlm(
-	llms: AssistantLlm[] | undefined,
-	pick: LlmPick | null,
-): AssistantLlm | undefined {
-	if (!llms?.length) return undefined;
-	if (pick)
-		return llms.find(
-			(l) => l.connection_id === pick.connection_id && l.llm === pick.llm,
-		);
-	return (
-		llms.find((l) => l.default && l.tools) ??
-		llms.find((l) => l.tools) ??
-		llms.find((l) => l.default)
 	);
 }

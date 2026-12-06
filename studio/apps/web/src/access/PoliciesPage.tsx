@@ -268,7 +268,7 @@ function Counted({ label, n }: { label: string; n?: number }) {
 function PolicyRow({ policy: p }: { policy: Policy }) {
 	const used = [...new Set(p.attached.map((a) => a.kind))];
 	const stores = new Set(p.paths.map((x) => x.connection_id)).size;
-	const on = p.tools.filter((t) => t.on).length;
+	const on = p.tools.filter((t) => t.mode !== "deny").length;
 	return (
 		<TableRow>
 			<TableCell>

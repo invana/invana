@@ -5,7 +5,7 @@
  * |---|---|
  * | Identity | display name, username and email, all editable; a username or email change asks for the current password, and a new username shows what it keeps (the old name stays reserved and still signs in) before it saves |
  * | Password | the current one, a new one and a confirmation; other sign-ins end, API keys keep working |
- * | API keys | the user's own: create (the key shows once) and revoke |
+ * | API keys | the user's own: create (the key shows once), pick the agent each acts as over MCP (**Acts as**), and revoke; the `/mcp` address to paste into a client |
  * | Sign-in activity | the user's own sign-ins and failed attempts, from the access record, newest first |
  * | Danger zone | Deactivate my account asks in place, for the username; disabled for the last active platform admin, as the engine says |
  */
@@ -16,6 +16,11 @@ import {
 	type FieldValues,
 	Form,
 	FormField,
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
 	useForm,
 } from "@invana/forms";
 import {
@@ -32,9 +37,12 @@ import {
 } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
 import { useEffect, useState } from "react";
+import { useAgents } from "@/agents/queries";
 import { ago } from "@/app/ago";
+import { baseUrl } from "@/app/session";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
+	useActAs,
 	useApiKeys,
 	useChangePassword,
 	useCreateApiKey,
@@ -46,6 +54,7 @@ import {
 } from "./queries";
 
 const MIN_PASSWORD = 12;
+const NO_AGENT = "none";
 
 function Block({
 	title,
@@ -300,6 +309,8 @@ function ApiKeys() {
 	const keys = useApiKeys();
 	const create = useCreateApiKey();
 	const revoke = useRevokeApiKey();
+	const actAs = useActAs();
+	const agents = useAgents();
 	const [revoking, setRevoking] = useState<{ id: string; name: string } | null>(
 		null,
 	);
@@ -313,8 +324,11 @@ function ApiKeys() {
 	return (
 		<Block
 			title="API keys"
-			description="Your keys call Invana as you. A key shows once, when you create it."
+			description="Your keys call Invana as you. A key shows once, when you create it. An MCP client signs in with a key that acts as one of your agents, under its job."
 		>
+			<p className="text-muted-foreground">
+				MCP address: <code className="select-all">{`${baseUrl}/mcp`}</code>
+			</p>
 			<Form {...form}>
 				<form onSubmit={submit}>
 					<FieldGroup>
@@ -357,6 +371,7 @@ function ApiKeys() {
 					<TableHeader>
 						<TableRow>
 							<TableHead>Name</TableHead>
+							<TableHead>Acts as</TableHead>
 							<TableHead>Created</TableHead>
 							<TableHead>Last used</TableHead>
 							<TableHead />
@@ -366,6 +381,33 @@ function ApiKeys() {
 						{keys.data.map((k) => (
 							<TableRow key={k.id}>
 								<TableCell className="font-semibold">{k.name}</TableCell>
+								<TableCell>
+									<Select
+										value={k.agent_id ?? NO_AGENT}
+										disabled={!agents.data || actAs.isPending}
+										onValueChange={(v) =>
+											actAs.mutate({
+												id: k.id,
+												agentId: v === NO_AGENT ? null : v,
+											})
+										}
+									>
+										<SelectTrigger
+											aria-label={`${k.name} acts as`}
+											className="h-7 w-auto gap-1.5"
+										>
+											<SelectValue placeholder="No agent" />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value={NO_AGENT}>No agent</SelectItem>
+											{agents.data?.map((a) => (
+												<SelectItem key={a.id} value={a.id}>
+													{a.name}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</TableCell>
 								<TableCell className="text-muted-foreground">
 									{ago(k.created_at)}
 								</TableCell>
@@ -407,9 +449,9 @@ function ApiKeys() {
 			{keys.data?.length === 0 && (
 				<p className="text-muted-foreground">You have no API keys.</p>
 			)}
-			{(keys.error || create.error || revoke.error) && (
+			{(keys.error || create.error || revoke.error || actAs.error) && (
 				<ErrorAlert
-					error={keys.error ?? create.error ?? revoke.error}
+					error={keys.error ?? create.error ?? revoke.error ?? actAs.error}
 					title="API keys didn't update"
 				/>
 			)}

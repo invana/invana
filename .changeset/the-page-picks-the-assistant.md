@@ -1,0 +1,5 @@
+---
+"invana": patch
+---
+
+The page you are on picks the assistant: **Explore** on Explore, **Model** on Model and a Graph's records and data, **Access** on Access and **Agents** on Agents, so the Assistant button now works on Access and Agents too, with no Graph; anywhere else it is off with "Open Explore, Model, Access or Agents to ask". Each built-in keeps its own conversation (in each Graph for Explore and Model), and moving to another product opens that product's last one. The panel's header names the built-in, linking to its agent page to tune it, beside the conversation's title, History and New; History lists your conversations with that built-in. The Agent select in the composer still switches to any of your agents. Policy and agent proposals show in the thread with Accept and Reject like model changes, asking for a fresh sign-in when the change needs one and saying why when a step turned stale. Agents lists the four built-ins first, marked built in, and an agent has a **Skills** tab: every skill with its tools and what it may propose, a check on those it holds, saved with **Save**.

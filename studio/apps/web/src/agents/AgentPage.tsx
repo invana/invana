@@ -1,10 +1,11 @@
 /**
- * An agent: its header (the name, its LLM and job; **Run it**, off with no job; rename; delete, not the
- * Assistant) and four tabs, named in `?tab=`.
+ * An agent: its header (the name, built in or not, its LLM and job; **Run it**, off with no job; rename; delete,
+ * not a built-in) and five tabs, named in `?tab=`.
  *
  * | Tab | Shows |
  * |---|---|
  * | Instructions | the instructions in the full editor, saved on **Save**; with no job, a policy to pick |
+ * | Skills | every skill with its tools, a check on those it has, saved on **Save** (`SkillsTab`) |
  * | Access | its job, what it may see and call, where it sends (`AccessTab`) |
  * | LLM and limits | the LLM, the fallback and the limits (`LlmTab`) |
  * | Runs | its runs (`RunsView`) |
@@ -40,6 +41,7 @@ import { ago } from "@/app/ago";
 import { useCrumbName } from "@/app/crumbNames";
 import { PageHeader, StripTabs } from "@/app/pageParts";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
+import { BUILTINS, type BuiltinKey } from "@/assistant/builtins";
 import { isNotFound } from "@/model/isNotFound";
 import { AccessTab } from "./AccessTab";
 import { JobPicker } from "./JobPicker";
@@ -55,9 +57,11 @@ import {
 } from "./queries";
 import { RunItDialog } from "./RunItDialog";
 import { RunsView } from "./RunsPage";
+import { SkillsTab } from "./SkillsTab";
 
 const TABS: { key: AgentTab; label: string }[] = [
 	{ key: "instructions", label: "Instructions" },
+	{ key: "skills", label: "Skills" },
 	{ key: "access", label: "Access" },
 	{ key: "llm", label: "LLM and limits" },
 	{ key: "runs", label: "Runs" },
@@ -94,7 +98,8 @@ function Loaded({ agent }: { agent: Agent }) {
 				title={agent.name}
 				lead={
 					<>
-						{agent.builtin && "the assistant, built in · "}
+						{agent.builtin_key &&
+							`the ${BUILTINS[agent.builtin_key as BuiltinKey]?.product ?? ""} assistant, built in · `}
 						{llmLabel(agent.connection, agent.llm)}
 						{" · "}
 						{agent.job ? agent.job.name : "sees nothing"}
@@ -105,7 +110,7 @@ function Loaded({ agent }: { agent: Agent }) {
 						<Button size="sm" variant="ghost" onClick={() => setRenaming(true)}>
 							Rename
 						</Button>
-						{!agent.builtin && (
+						{!agent.builtin_key && (
 							<Button
 								size="sm"
 								variant="ghost"
@@ -147,16 +152,19 @@ function Loaded({ agent }: { agent: Agent }) {
 					key: t.key,
 					label: t.label,
 					count:
-						t.key === "access"
-							? (agent.job?.name ?? "sees nothing")
-							: t.key === "runs"
-								? agent.runs
-								: undefined,
+						t.key === "skills"
+							? agent.skills.length
+							: t.key === "access"
+								? (agent.job?.name ?? "sees nothing")
+								: t.key === "runs"
+									? agent.runs
+									: undefined,
 				}))}
 			/>
 			<div className="min-h-0 flex-1 overflow-auto">
 				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
 					{open === "instructions" && <InstructionsTab agent={agent} />}
+					{open === "skills" && <SkillsTab agent={agent} />}
 					{open === "access" && <AccessTab agent={agent} />}
 					{open === "llm" && <LlmTab agent={agent} />}
 					{open === "runs" && <RunsView agent={agent.id} />}

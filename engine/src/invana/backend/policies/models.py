@@ -68,6 +68,17 @@ class AttachedAs(StrEnum):
     CAP = "cap"  # an LLM provider's or MCP server's
 
 
+class Mode(StrEnum):
+    """What a job lets one tool do, strictest first."""
+
+    DENY = "deny"  # refused, back to the LLM
+    ASK = "ask"  # the person decides each call
+    ALLOW = "allow"  # runs as the person
+
+
+MODES = list(Mode)  # in order: a lower index is stricter
+
+
 class StepKind(StrEnum):
     """What one step of a run did."""
 
@@ -158,15 +169,17 @@ class PolicyPath(HasId, Base):
 
 
 class PolicyTool(HasId, Base):
-    """One tool of an MCP server a policy's agents may call."""
+    """One tool a policy names, with its mode: an MCP server's, or one of Invana's own."""
 
     __tablename__ = "policy_tools"
-    __table_args__ = (UniqueConstraint("policy_id", "connection_id", "tool"),)
+    __table_args__ = (UniqueConstraint("policy_id", "connection_id", "tool", postgresql_nulls_not_distinct=True),)
 
     policy_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("access_policies.id", ondelete="CASCADE"))
-    connection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("connections.id", ondelete="CASCADE"), index=True)
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )  # the MCP server; null for one of Invana's own tools
     tool: Mapped[str]
-    on: Mapped[bool] = mapped_column(default=False)
+    mode: Mapped[Mode] = mapped_column(_enum(Mode, "policy_tool_mode"), default=Mode.DENY)
 
 
 class PolicyAttachment(HasId, HasCreatedAt, Base):

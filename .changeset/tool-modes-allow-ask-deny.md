@@ -1,0 +1,5 @@
+---
+"invana": patch
+---
+
+A job sets each tool's mode: Allow, Ask or Deny, for an MCP server's tools and for Invana's own (one a job does not name is Allow; an MCP tool it does not name is not offered). A switch that was on is Allow, one that was off is Deny. Off in Settings or Deny in the job is a refused step, `access.tool_denied`, and the run carries on. Under Ask the turn waits for its person: the stream ends with a `request` event and `done` `state: waiting`; `POST /api/assistant/requests/{id}/approve` (`scope: once · session`) runs the call as saved and streams the turn on, `…/deny` tells the LLM the person denied it (`access.request_denied`). `GET /api/assistant/requests?state=` lists a person's requests. A request not decided in `INVANA_ASSISTANT_ASK_HOURS` (24 by default) expires in the daily sweep and its turn stops (`access.request_expired`); asking while a request waits is `assistant.busy`. `POST /api/policies/{id}/tools` now sets `{connection_id, tool, mode}`; a policy suggestion lists `to_allow`.

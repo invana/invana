@@ -17,6 +17,7 @@ import {
 import {
 	Button,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -237,13 +238,15 @@ export function NewModelDialog({
 							Why each choice was made. Change any of it in the draft.
 						</DialogDescription>
 					</DialogHeader>
-					<ul className="flex max-h-[50vh] flex-col gap-1 overflow-auto text-sm">
-						{drafted.reasons.map((r) => (
-							<li key={`${r.where}:${r.reason}`}>
-								<span className="font-semibold">{r.where}</span> · {r.reason}
-							</li>
-						))}
-					</ul>
+					<DialogBody>
+						<ul className="flex flex-col gap-1 text-sm">
+							{drafted.reasons.map((r) => (
+								<li key={`${r.where}:${r.reason}`}>
+									<span className="font-semibold">{r.where}</span> · {r.reason}
+								</li>
+							))}
+						</ul>
+					</DialogBody>
 					<DialogFooter>
 						<Button
 							onClick={() => {
@@ -271,68 +274,70 @@ export function NewModelDialog({
 								</DialogDescription>
 							</DialogHeader>
 
-							<ToggleGroup
-								type="single"
-								value={from}
-								onValueChange={(v) => v && setFrom(v as From)}
-								className="justify-start"
-							>
-								<ToggleGroupItem value="blank">Blank</ToggleGroupItem>
-								<ToggleGroupItem value="starter">A starter</ToggleGroupItem>
-								<ToggleGroupItem value="file">A file</ToggleGroupItem>
-								<ToggleGroupItem value="data">From the data</ToggleGroupItem>
-							</ToggleGroup>
+							<DialogBody className="flex flex-col gap-4">
+								<ToggleGroup
+									type="single"
+									value={from}
+									onValueChange={(v) => v && setFrom(v as From)}
+									className="justify-start"
+								>
+									<ToggleGroupItem value="blank">Blank</ToggleGroupItem>
+									<ToggleGroupItem value="starter">A starter</ToggleGroupItem>
+									<ToggleGroupItem value="file">A file</ToggleGroupItem>
+									<ToggleGroupItem value="data">From the data</ToggleGroupItem>
+								</ToggleGroup>
 
-							{from === "data" && schema.isPending && <Spinner />}
-							{from === "data" && schema.isError && (
-								<p role="alert" className="text-destructive text-sm">
-									{problemMessage(schema.error)}
-								</p>
-							)}
-							{from === "data" &&
-								schema.isSuccess &&
-								labelRows.length === 0 && (
-									<div className="grid gap-2 rounded-control border border-dashed p-3 text-sm">
-										<p>
-											This database holds no data yet. Start from a blank model,
-											a starter or a file, or load data into it first.
-										</p>
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											className="justify-self-start"
-											onClick={() => setFrom("blank")}
-										>
-											Start blank
-										</Button>
-									</div>
+								{from === "data" && schema.isPending && <Spinner />}
+								{from === "data" && schema.isError && (
+									<p role="alert" className="text-destructive text-sm">
+										{problemMessage(schema.error)}
+									</p>
+								)}
+								{from === "data" &&
+									schema.isSuccess &&
+									labelRows.length === 0 && (
+										<div className="grid gap-2 rounded-control border border-dashed p-3 text-sm">
+											<p>
+												This database holds no data yet. Start from a blank
+												model, a starter or a file, or load data into it first.
+											</p>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												className="justify-self-start"
+												onClick={() => setFrom("blank")}
+											>
+												Start blank
+											</Button>
+										</div>
+									)}
+
+								<FormField.ObjectField
+									key={from}
+									control={form.control}
+									name="model"
+									fields={fields}
+									labelPosition="top"
+									columns={2}
+								/>
+
+								{from === "file" && file?.format === "owl" && (
+									<OntologyPicker
+										graph={graph}
+										content={file.content}
+										picked={picked}
+										onPick={setPicked}
+										onClasses={setClassCount}
+									/>
 								)}
 
-							<FormField.ObjectField
-								key={from}
-								control={form.control}
-								name="model"
-								fields={fields}
-								labelPosition="top"
-								columns={2}
-							/>
-
-							{from === "file" && file?.format === "owl" && (
-								<OntologyPicker
-									graph={graph}
-									content={file.content}
-									picked={picked}
-									onPick={setPicked}
-									onClasses={setClassCount}
-								/>
-							)}
-
-							{failure && (
-								<p role="alert" className="text-destructive text-sm">
-									{problemMessage(failure)}
-								</p>
-							)}
+								{failure && (
+									<p role="alert" className="text-destructive text-sm">
+										{problemMessage(failure)}
+									</p>
+								)}
+							</DialogBody>
 
 							<DialogFooter>
 								<Button

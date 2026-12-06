@@ -27,6 +27,7 @@ import {
 import { useState } from "react";
 import { type Location, Navigate, useLocation } from "react-router";
 import { useAuth } from "./AuthProvider";
+import { returnTo } from "./returnTo";
 import { type HelpTopic, SignInHelp } from "./SignInHelp";
 
 const FIELDS: FieldConfig[] = [
@@ -180,7 +181,7 @@ export function SignInPage() {
 	});
 
 	if (status === "signed-in") {
-		return <Navigate to={from?.pathname ?? "/"} replace />;
+		return <Navigate to={returnTo(from)} replace />;
 	}
 
 	const submit = form.handleSubmit(async ({ login }: FieldValues) => {

@@ -206,7 +206,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create Key
-		 * @description Create an API key for the signed-in user.
+		 * @description Create an API key for the signed-in user, acting as one of their agents or none.
 		 */
 		post: operations["create_key_api_auth_api_keys_post"];
 		delete?: never;
@@ -232,7 +232,11 @@ export interface paths {
 		delete: operations["revoke_key_api_auth_api_keys__key_id__delete"];
 		options?: never;
 		head?: never;
-		patch?: never;
+		/**
+		 * Change Key
+		 * @description Set the agent one of the signed-in user's keys acts as over MCP, or none.
+		 */
+		patch: operations["change_key_api_auth_api_keys__key_id__patch"];
 		trace?: never;
 	};
 	"/api/access/events": {
@@ -2485,174 +2489,6 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	"/api/graphs/{graph}/assistant/llms": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Llms
-		 * @description The LLMs the caller may pick for a session: in use and allowed for their role, each saying if it takes tools.
-		 */
-		get: operations["llms_api_graphs__graph__assistant_llms_get"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/assistant/sessions": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Sessions
-		 * @description The caller's sessions in the Graph, newest first.
-		 */
-		get: operations["sessions_api_graphs__graph__assistant_sessions_get"];
-		put?: never;
-		/**
-		 * Start
-		 * @description Start a session with an LLM that is in use, that the caller's role may use and that takes tools.
-		 */
-		post: operations["start_api_graphs__graph__assistant_sessions_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/assistant/sessions/{session_id}": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Session Detail
-		 * @description One of the caller's sessions, with its turns.
-		 */
-		get: operations["session_detail_api_graphs__graph__assistant_sessions__session_id__get"];
-		put?: never;
-		post?: never;
-		/**
-		 * Remove
-		 * @description Delete one of the caller's sessions with its turns and proposals.
-		 */
-		delete: operations["remove_api_graphs__graph__assistant_sessions__session_id__delete"];
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/assistant/sessions/{session_id}/turns": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/**
-		 * Ask
-		 * @description Ask a question; the answer streams as it is made.
-		 */
-		post: operations["ask_api_graphs__graph__assistant_sessions__session_id__turns_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/assistant/proposals/{proposal_id}": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Proposal
-		 * @description One of the caller's proposals with its steps.
-		 */
-		get: operations["proposal_api_graphs__graph__assistant_proposals__proposal_id__get"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/accept": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/**
-		 * Accept
-		 * @description Accept a step: checked again, then applied as the caller; a stale step is refused with ``proposal.stale``.
-		 */
-		post: operations["accept_api_graphs__graph__assistant_proposals__proposal_id__steps__n__accept_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/reject": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/**
-		 * Reject
-		 * @description Reject a step; nothing changes but the step.
-		 */
-		post: operations["reject_api_graphs__graph__assistant_proposals__proposal_id__steps__n__reject_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/assistant/proposals/{proposal_id}/accept": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/**
-		 * Accept Every
-		 * @description Accept every open step in order; stops at the first that is stale or refused.
-		 */
-		post: operations["accept_every_api_graphs__graph__assistant_proposals__proposal_id__accept_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
 	"/api/assistant/preferences": {
 		parameters: {
 			query?: never;
@@ -2686,11 +2522,200 @@ export interface paths {
 		};
 		/**
 		 * All Sessions
-		 * @description The caller's sessions in every Graph, with counters, filtered and paged.
+		 * @description The caller's sessions in every Graph and on none, with counters, filtered by agent, Graph, LLM, state, a
+		 *     failed call and title, and paged; ``own_agents`` adds the caller's conversations with their own agents.
 		 */
 		get: operations["all_sessions_api_assistant_sessions_get"];
 		put?: never;
+		/**
+		 * Start
+		 * @description Start a session run by one of the caller's agents, on its LLM: in use, allowed for their role, taking tools.
+		 */
+		post: operations["start_api_assistant_sessions_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/sessions/{session_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Session Detail
+		 * @description One of the caller's sessions, with its turns.
+		 */
+		get: operations["session_detail_api_assistant_sessions__session_id__get"];
+		put?: never;
 		post?: never;
+		/**
+		 * Remove
+		 * @description Delete one of the caller's sessions with its turns and proposals.
+		 */
+		delete: operations["remove_api_assistant_sessions__session_id__delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/sessions/{session_id}/turns": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Ask
+		 * @description Ask a question; the answer streams as it is made.
+		 */
+		post: operations["ask_api_assistant_sessions__session_id__turns_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/requests": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * My Requests
+		 * @description The caller's tool requests, newest first; ``pending`` is what waits for them.
+		 */
+		get: operations["my_requests_api_assistant_requests_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/requests/{request_id}/approve": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Approve
+		 * @description Approve a tool request: its call runs as saved and the turn it waited in streams on.
+		 */
+		post: operations["approve_api_assistant_requests__request_id__approve_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/requests/{request_id}/deny": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Deny
+		 * @description Deny a tool request: the LLM is told the person denied it and the turn it waited in streams on.
+		 */
+		post: operations["deny_api_assistant_requests__request_id__deny_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/proposals/{proposal_id}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Proposal
+		 * @description One of the caller's proposals with its steps.
+		 */
+		get: operations["proposal_api_assistant_proposals__proposal_id__get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/proposals/{proposal_id}/steps/{n}/accept": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Accept
+		 * @description Accept a step: checked again, then applied as the caller; a stale step is refused with ``proposal.stale``.
+		 */
+		post: operations["accept_api_assistant_proposals__proposal_id__steps__n__accept_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/proposals/{proposal_id}/steps/{n}/reject": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Reject
+		 * @description Reject a step; nothing changes but the step.
+		 */
+		post: operations["reject_api_assistant_proposals__proposal_id__steps__n__reject_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/proposals/{proposal_id}/accept": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Accept Every
+		 * @description Accept every open step in order; stops at the first that is stale or refused.
+		 */
+		post: operations["accept_every_api_assistant_proposals__proposal_id__accept_post"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3373,10 +3398,11 @@ export interface paths {
 		get?: never;
 		put?: never;
 		/**
-		 * Tool On
-		 * @description Switch one MCP tool on in a policy, a fresh sign-in; and how many agents have it as their job.
+		 * Tool Mode
+		 * @description Set one tool's mode in a policy, a fresh sign-in when it shows more; and how many agents have it as their
+		 *     job.
 		 */
-		post: operations["tool_on_api_policies__policy_id__tools_post"];
+		post: operations["tool_mode_api_policies__policy_id__tools_post"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3416,7 +3442,7 @@ export interface paths {
 		};
 		/**
 		 * Agents
-		 * @description The caller's agents, the Assistant first, each with its job, LLM, runs in 30 days and runs from ``since``
+		 * @description The caller's agents, the built-ins first, each with its job, LLM, runs in 30 days and runs from ``since``
 		 *     (Studio sends the start of the person's today).
 		 */
 		get: operations["agents_api_agents_get"];
@@ -3426,6 +3452,46 @@ export interface paths {
 		 * @description Make an agent; it sees nothing until a policy is attached as its job.
 		 */
 		post: operations["create_api_agents_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/counts": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Counts
+		 * @description How many agents the caller has: built in, and their own.
+		 */
+		get: operations["counts_api_agents_counts_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/agents/skills": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Skills
+		 * @description Every skill an agent may hold, with its tools and the proposal kinds its ``propose`` may write.
+		 */
+		get: operations["skills_api_agents_skills_get"];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3461,8 +3527,8 @@ export interface paths {
 		};
 		/**
 		 * Runs
-		 * @description The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused), source and
-		 *     start (``since``).
+		 * @description The caller's runs, newest first, filtered by agent, status (``refused``: a step was refused; ``waiting``: its
+		 *     turn waits for a tool request to be decided), source and start (``since``).
 		 */
 		get: operations["runs_api_agents_runs_get"];
 		put?: never;
@@ -3533,7 +3599,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Remove
-		 * @description Delete an agent; its runs stay and read "agent deleted". The Assistant cannot be deleted.
+		 * @description Delete an agent; its runs stay and read "agent deleted". A built-in cannot be deleted.
 		 */
 		delete: operations["remove_api_agents__agent_id__delete"];
 		options?: never;
@@ -3592,10 +3658,10 @@ export interface paths {
 		get?: never;
 		put?: never;
 		/**
-		 * Run It
+		 * Run Agent
 		 * @description Run the agent in a Graph; the answer streams as an assistant turn's does.
 		 */
-		post: operations["run_it_api_agents__agent_id__run_post"];
+		post: operations["run_agent_api_agents__agent_id__run_post"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3761,6 +3827,7 @@ export interface components {
 			| "refresh_reused"
 			| "api_key_created"
 			| "api_key_revoked"
+			| "api_key_changed"
 			| "user_changed"
 			| "password_changed"
 			| "access_denied"
@@ -3946,6 +4013,14 @@ export interface components {
 			rows_refused_days: number;
 		};
 		/**
+		 * ActsAsIn
+		 * @description The agent a key acts as over MCP; null: none, and the key cannot use ``/mcp``.
+		 */
+		ActsAsIn: {
+			/** Agent Id */
+			agent_id: string | null;
+		};
+		/**
 		 * AdminUserOut
 		 * @description A user as a platform admin sees them.
 		 */
@@ -4027,6 +4102,16 @@ export interface components {
 			sees_nothing: boolean;
 		};
 		/**
+		 * AgentCounts
+		 * @description How many agents the person has: the built-ins, and the ones they made.
+		 */
+		AgentCounts: {
+			/** Builtin */
+			builtin: number;
+			/** Own */
+			own: number;
+		};
+		/**
 		 * AgentDestination
 		 * @description One place an agent sends: Private or Cloud, its cap, since when it sends there and what the agent gets.
 		 */
@@ -4069,7 +4154,8 @@ export interface components {
 		};
 		/**
 		 * AgentIn
-		 * @description An agent as it is saved: its name, instructions, LLM and limits; a field left null takes the person's.
+		 * @description An agent as it is saved: its name, instructions, skills, LLM and limits; a field left null takes the
+		 *     person's. ``skills`` left out keeps the agent's, or gives a new one ``graph.read`` and ``files``.
 		 */
 		AgentIn: {
 			/** Name */
@@ -4079,6 +4165,8 @@ export interface components {
 			 * @default
 			 */
 			instructions: string;
+			/** Skills */
+			skills?: string[] | null;
 			/** Connection Id */
 			connection_id?: string | null;
 			/** Llm */
@@ -4106,6 +4194,8 @@ export interface components {
 			 * @default
 			 */
 			instructions: string;
+			/** Skills */
+			skills: string[];
 			/** Connection Id */
 			connection_id?: string | null;
 			/** Llm */
@@ -4125,8 +4215,8 @@ export interface components {
 			 * Format: uuid
 			 */
 			id: string;
-			/** Builtin */
-			builtin: boolean;
+			/** Builtin Key */
+			builtin_key: string | null;
 			/** Connection */
 			connection: string | null;
 			/** Fallback Connection */
@@ -4192,13 +4282,15 @@ export interface components {
 		};
 		/**
 		 * ApiKeyIn
-		 * @description What a new API key is for, and optionally when it expires.
+		 * @description What a new API key is for, optionally when it expires, and the agent it acts as over MCP.
 		 */
 		ApiKeyIn: {
 			/** Name */
 			name: string;
 			/** Expires In Days */
 			expires_in_days?: number | null;
+			/** Agent Id */
+			agent_id?: string | null;
 		};
 		/**
 		 * ApiKeyOut
@@ -4223,6 +4315,16 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/** Agent Id */
+			agent_id: string | null;
+		};
+		/**
+		 * ApproveIn
+		 * @description What an approval covers: this call, or this tool for the rest of the conversation.
+		 */
+		ApproveIn: {
+			/** @default once */
+			scope: components["schemas"]["Scope"];
 		};
 		/**
 		 * Area
@@ -4230,27 +4332,6 @@ export interface components {
 		 * @enum {string}
 		 */
 		Area: "explore" | "model";
-		/**
-		 * AssistantLlm
-		 * @description An LLM the person may pick for a session: in use and allowed for their role; one without tools cannot run.
-		 */
-		AssistantLlm: {
-			/**
-			 * Connection Id
-			 * Format: uuid
-			 */
-			connection_id: string;
-			/** Connection */
-			connection: string;
-			/** Llm */
-			llm: string;
-			/** Title */
-			title: string;
-			/** Tools */
-			tools: boolean;
-			/** Default */
-			default: boolean;
-		};
 		/**
 		 * AttachIn
 		 * @description What to attach to: one agent (as its job) or one connection (as its cap).
@@ -4946,7 +5027,7 @@ export interface components {
 		};
 		/**
 		 * Covers
-		 * @description What a policy covers: its models with their field counts, the paths it opens and the tools it switches on.
+		 * @description What a policy covers: its models with their field counts, the paths it opens and the tools it does not deny.
 		 */
 		Covers: {
 			/** Models */
@@ -6846,8 +6927,8 @@ export interface components {
 			id: string;
 			/** Name */
 			name: string;
-			/** Builtin */
-			builtin: boolean;
+			/** Builtin Key */
+			builtin_key: string | null;
 			/** Job Id */
 			job_id: string | null;
 			/** Sends To */
@@ -6948,18 +7029,14 @@ export interface components {
 		};
 		/**
 		 * MapTool
-		 * @description A tool a policy switches.
+		 * @description A tool a policy names, with its mode.
 		 */
 		MapTool: {
-			/**
-			 * Connection Id
-			 * Format: uuid
-			 */
-			connection_id: string;
+			/** Connection Id */
+			connection_id: string | null;
 			/** Tool */
 			tool: string;
-			/** On */
-			on: boolean;
+			mode: components["schemas"]["Mode"];
 		};
 		/**
 		 * Mapping
@@ -7084,6 +7161,21 @@ export interface components {
 			taken_from: unknown;
 			/** Changed */
 			changed: boolean;
+		};
+		/**
+		 * Mode
+		 * @description What a job lets one tool do, strictest first.
+		 * @enum {string}
+		 */
+		Mode: "deny" | "ask" | "allow";
+		/**
+		 * ModeSet
+		 * @description A tool's mode set in a policy, and how many agents have that policy as their job and get it too.
+		 */
+		ModeSet: {
+			policy: components["schemas"]["PolicyOut"];
+			/** Agents */
+			agents: number;
 		};
 		/**
 		 * ModelDraft
@@ -7319,6 +7411,8 @@ export interface components {
 			key: string;
 			/** Expires At */
 			expires_at: string | null;
+			/** Agent Id */
+			agent_id: string | null;
 		};
 		/**
 		 * NewUserIn
@@ -7976,7 +8070,7 @@ export interface components {
 			 * Tools
 			 * @default []
 			 */
-			tools: components["schemas"]["ToolSwitch"][];
+			tools: components["schemas"]["ToolMode"][];
 		};
 		/**
 		 * PolicyOut
@@ -8014,7 +8108,7 @@ export interface components {
 			 * Tools
 			 * @default []
 			 */
-			tools: components["schemas"]["ToolSwitch"][];
+			tools: components["schemas"]["ToolMode"][];
 			/**
 			 * Id
 			 * Format: uuid
@@ -8669,6 +8763,58 @@ export interface components {
 			created: components["schemas"]["IndexInfo"][];
 		};
 		/**
+		 * RequestOut
+		 * @description A request as its person reads it: the arguments with each stand-in swapped back, and where it stands in its
+		 *     run.
+		 */
+		RequestOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Session Id
+			 * Format: uuid
+			 */
+			session_id: string;
+			/** Turn N */
+			turn_n: number;
+			/**
+			 * Step Id
+			 * Format: uuid
+			 */
+			step_id: string;
+			/** Tool */
+			tool: string;
+			/** Connection Id */
+			connection_id: string | null;
+			/** Connection */
+			connection: string | null;
+			/** Verb */
+			verb: string;
+			/** Destructive */
+			destructive: boolean;
+			/** Arguments */
+			arguments: {
+				[key: string]: unknown;
+			};
+			state: components["schemas"]["State"];
+			scope: components["schemas"]["Scope"] | null;
+			/** Decided At */
+			decided_at: string | null;
+			/**
+			 * Expires At
+			 * Format: date-time
+			 */
+			expires_at: string;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
+		/**
 		 * Row
 		 * @description A row of panels: it takes the height left (``fill``), or ``height`` px.
 		 */
@@ -8761,12 +8907,12 @@ export interface components {
 			/** Agent */
 			agent: string;
 			/** Graph */
-			graph: string;
+			graph: string | null;
 			/**
 			 * Source
 			 * @enum {string}
 			 */
-			source: "run_it" | "conversation";
+			source: "conversation" | "run_it" | "mcp";
 			/** Destination */
 			destination: string | null;
 			/** Llm */
@@ -8837,7 +8983,7 @@ export interface components {
 		RunStatus: "ok" | "refused" | "failed";
 		/**
 		 * RunTotals
-		 * @description The runs matching the filters but the status: how many, refused at a step, and running.
+		 * @description The runs matching the filters but the status: how many, refused at a step, running, and waiting.
 		 */
 		RunTotals: {
 			/** Runs */
@@ -8846,6 +8992,8 @@ export interface components {
 			refused: number;
 			/** Running */
 			running: number;
+			/** Waiting */
+			waiting: number;
 		};
 		/**
 		 * RunTurn
@@ -8894,6 +9042,12 @@ export interface components {
 			/** Note */
 			note: string;
 		};
+		/**
+		 * Scope
+		 * @description What an approval covers.
+		 * @enum {string}
+		 */
+		Scope: "once" | "session";
 		/**
 		 * ScopedRead
 		 * @description Nodes and the edges among them, by model names, inside a World.
@@ -9076,6 +9230,10 @@ export interface components {
 			 * Format: uuid
 			 */
 			id: string;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Graph */
+			graph: string | null;
 			/** Connection Id */
 			connection_id: string | null;
 			/** Connection */
@@ -9107,13 +9265,17 @@ export interface components {
 		};
 		/**
 		 * SessionIn
-		 * @description The LLM a session thinks with; both left out, the ``assistant`` default.
+		 * @description The agent a session runs as, on its LLM, and its Graph: one for Explore and Model, none for Access and
+		 *     Agents.
 		 */
 		SessionIn: {
-			/** Connection Id */
-			connection_id?: string | null;
-			/** Llm */
-			llm?: string | null;
+			/**
+			 * Agent Id
+			 * Format: uuid
+			 */
+			agent_id: string;
+			/** Graph */
+			graph?: string | null;
 		};
 		/**
 		 * SessionOut
@@ -9125,6 +9287,10 @@ export interface components {
 			 * Format: uuid
 			 */
 			id: string;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Graph */
+			graph: string | null;
 			/** Connection Id */
 			connection_id: string | null;
 			/** Connection */
@@ -9174,6 +9340,10 @@ export interface components {
 			 * Format: uuid
 			 */
 			id: string;
+			/** Agent Id */
+			agent_id: string | null;
+			/** Graph */
+			graph: string | null;
 			/** Connection Id */
 			connection_id: string | null;
 			/** Connection */
@@ -9198,8 +9368,6 @@ export interface components {
 			 * Format: date-time
 			 */
 			updated_at: string;
-			/** Graph */
-			graph: string;
 			/** State */
 			state: string;
 			/** Turns */
@@ -9390,6 +9558,36 @@ export interface components {
 			created_at: string;
 		};
 		/**
+		 * SkillOut
+		 * @description A skill as an agent's Skills tab lists it: its tools, each with its verb and description, and the proposal kinds
+		 *     it may write.
+		 */
+		SkillOut: {
+			/** Name */
+			name: string;
+			/** Title */
+			title: string;
+			/** Tools */
+			tools: components["schemas"]["SkillTool"][];
+			/** Kinds */
+			kinds: string[];
+		};
+		/**
+		 * SkillTool
+		 * @description One tool of a skill: its verb and what the LLM is told it is for.
+		 */
+		SkillTool: {
+			/** Name */
+			name: string;
+			/**
+			 * Verb
+			 * @enum {string}
+			 */
+			verb: "read" | "write";
+			/** Description */
+			description: string;
+		};
+		/**
 		 * SourceIn
 		 * @description A connection's dataset to load.
 		 */
@@ -9456,6 +9654,12 @@ export interface components {
 			/** Description */
 			description: string;
 		};
+		/**
+		 * State
+		 * @description Where a request is.
+		 * @enum {string}
+		 */
+		State: "pending" | "approved" | "denied" | "expired";
 		/**
 		 * Stats
 		 * @description What a source holds, and when it was read.
@@ -9800,15 +10004,6 @@ export interface components {
 			agents: components["schemas"]["AgentCount"][];
 		};
 		/**
-		 * SwitchedOn
-		 * @description A tool switched on in a policy, and how many agents have that policy as their job and gain it too.
-		 */
-		SwitchedOn: {
-			policy: components["schemas"]["PolicyOut"];
-			/** Agents */
-			agents: number;
-		};
-		/**
 		 * Syntax
 		 * @description How RDF is written.
 		 * @enum {string}
@@ -9973,20 +10168,15 @@ export interface components {
 		};
 		/**
 		 * ToolCheck
-		 * @description One tool the job names.
+		 * @description One tool the job names, its mode in the job and the mode it gets.
 		 */
 		ToolCheck: {
-			/**
-			 * Connection Id
-			 * Format: uuid
-			 */
-			connection_id: string;
+			/** Connection Id */
+			connection_id: string | null;
 			/** Tool */
 			tool: string;
-			/** Job */
-			job: boolean;
-			/** Gets */
-			gets: boolean;
+			job: components["schemas"]["Mode"];
+			gets: components["schemas"]["Mode"];
 			limited_by: components["schemas"]["Side"] | null;
 		};
 		/**
@@ -10031,17 +10221,16 @@ export interface components {
 			took_ms: number;
 		};
 		/**
-		 * ToolOnIn
-		 * @description One MCP tool to switch on in a policy.
+		 * ToolMode
+		 * @description One tool the job names, with its mode: an MCP server's, or one of Invana's own (``connection_id`` null).
 		 */
-		ToolOnIn: {
-			/**
-			 * Connection Id
-			 * Format: uuid
-			 */
-			connection_id: string;
+		ToolMode: {
+			/** Connection Id */
+			connection_id?: string | null;
 			/** Tool */
 			tool: string;
+			/** @default deny */
+			mode: components["schemas"]["Mode"];
 		};
 		/**
 		 * ToolOut
@@ -10084,24 +10273,6 @@ export interface components {
 			 * @default false
 			 */
 			is_error: boolean;
-		};
-		/**
-		 * ToolSwitch
-		 * @description One tool of an MCP server, on or off.
-		 */
-		ToolSwitch: {
-			/**
-			 * Connection Id
-			 * Format: uuid
-			 */
-			connection_id: string;
-			/** Tool */
-			tool: string;
-			/**
-			 * On
-			 * @default false
-			 */
-			on: boolean;
 		};
 		/**
 		 * ToolUsedBy
@@ -10278,7 +10449,7 @@ export interface components {
 		 * @description Where a turn is.
 		 * @enum {string}
 		 */
-		TurnState: "running" | "answered" | "stopped" | "failed";
+		TurnState: "running" | "waiting" | "answered" | "stopped" | "failed";
 		/**
 		 * TypeChangeOut
 		 * @description One edit to a type, with the version it was made in.
@@ -10834,12 +11005,12 @@ export interface components {
 			/** Agent */
 			agent: string;
 			/** Graph */
-			graph: string;
+			graph: string | null;
 			/**
 			 * Source
 			 * @enum {string}
 			 */
-			source: "run_it" | "conversation";
+			source: "conversation" | "run_it" | "mcp";
 			/** Destination */
 			destination: string | null;
 			/** Llm */
@@ -11155,7 +11326,7 @@ export interface components {
 		invana__backend__policies__overview__Kind: "llm" | "mcp";
 		/**
 		 * Suggestion
-		 * @description A draft policy, why each row is in it, how it was made, and the tools the person must switch on.
+		 * @description A draft policy, why each row is in it, how it was made, and the tools the person must allow.
 		 */
 		invana__backend__policies__suggest__Suggestion: {
 			/** Name */
@@ -11189,7 +11360,7 @@ export interface components {
 			 * Tools
 			 * @default []
 			 */
-			tools: components["schemas"]["ToolSwitch"][];
+			tools: components["schemas"]["ToolMode"][];
 			/** Why */
 			why?: {
 				[key: string]: string;
@@ -11199,8 +11370,8 @@ export interface components {
 			 * @enum {string}
 			 */
 			source: "llm" | "names";
-			/** To Switch On */
-			to_switch_on?: string[];
+			/** To Allow */
+			to_allow?: string[];
 			/**
 			 * Lines
 			 * @default 0
@@ -11610,6 +11781,48 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_key_api_auth_api_keys__key_id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				key_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ActsAsIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ApiKeyOut"];
+				};
 			};
 			/** @description Not Found */
 			404: {
@@ -16052,331 +16265,6 @@ export interface operations {
 			};
 		};
 	};
-	llms_api_graphs__graph__assistant_llms_get: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["AssistantLlm"][];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	sessions_api_graphs__graph__assistant_sessions_get: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["SessionOut"][];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	start_api_graphs__graph__assistant_sessions_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-			};
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["SessionIn"];
-			};
-		};
-		responses: {
-			/** @description Successful Response */
-			201: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["SessionOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	session_detail_api_graphs__graph__assistant_sessions__session_id__get: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				session_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["SessionDetail"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	remove_api_graphs__graph__assistant_sessions__session_id__delete: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				session_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			204: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content?: never;
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	ask_api_graphs__graph__assistant_sessions__session_id__turns_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				session_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["TurnIn"];
-			};
-		};
-		responses: {
-			/** @description step, block, done or error events */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"text/event-stream": unknown;
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	proposal_api_graphs__graph__assistant_proposals__proposal_id__get: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				proposal_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ProposalOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	accept_api_graphs__graph__assistant_proposals__proposal_id__steps__n__accept_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				proposal_id: string;
-				n: number;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ProposalOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	reject_api_graphs__graph__assistant_proposals__proposal_id__steps__n__reject_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				proposal_id: string;
-				n: number;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ProposalOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	accept_every_api_graphs__graph__assistant_proposals__proposal_id__accept_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				proposal_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["ProposalOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
 	my_preferences_api_assistant_preferences_get: {
 		parameters: {
 			query?: never;
@@ -16433,6 +16321,8 @@ export interface operations {
 	all_sessions_api_assistant_sessions_get: {
 		parameters: {
 			query?: {
+				agent?: string | null;
+				own_agents?: boolean;
 				graph?: string | null;
 				llm?: string | null;
 				state?: ("running" | "answered" | "stopped") | null;
@@ -16454,6 +16344,357 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["SessionPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	start_api_assistant_sessions_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["SessionIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SessionOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	session_detail_api_assistant_sessions__session_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SessionDetail"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	remove_api_assistant_sessions__session_id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	ask_api_assistant_sessions__session_id__turns_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["TurnIn"];
+			};
+		};
+		responses: {
+			/** @description step, block, request, done or error */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	my_requests_api_assistant_requests_get: {
+		parameters: {
+			query?: {
+				state?: components["schemas"]["State"] | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["RequestOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	approve_api_assistant_requests__request_id__approve_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				request_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ApproveIn"];
+			};
+		};
+		responses: {
+			/** @description step, block, request, done or error */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	deny_api_assistant_requests__request_id__deny_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				request_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description step, block, request, done or error */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"text/event-stream": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	proposal_api_assistant_proposals__proposal_id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				proposal_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	accept_api_assistant_proposals__proposal_id__steps__n__accept_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				proposal_id: string;
+				n: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	reject_api_assistant_proposals__proposal_id__steps__n__reject_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				proposal_id: string;
+				n: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	accept_every_api_assistant_proposals__proposal_id__accept_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				proposal_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
 				};
 			};
 			/** @description Validation Error */
@@ -17814,7 +18055,7 @@ export interface operations {
 			};
 		};
 	};
-	tool_on_api_policies__policy_id__tools_post: {
+	tool_mode_api_policies__policy_id__tools_post: {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -17825,7 +18066,7 @@ export interface operations {
 		};
 		requestBody: {
 			content: {
-				"application/json": components["schemas"]["ToolOnIn"];
+				"application/json": components["schemas"]["ToolMode"];
 			};
 		};
 		responses: {
@@ -17835,7 +18076,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["SwitchedOn"];
+					"application/json": components["schemas"]["ModeSet"];
 				};
 			};
 			/** @description Validation Error */
@@ -17982,6 +18223,46 @@ export interface operations {
 			};
 		};
 	};
+	counts_api_agents_counts_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AgentCounts"];
+				};
+			};
+		};
+	};
+	skills_api_agents_skills_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SkillOut"][];
+				};
+			};
+		};
+	};
 	llms_api_agents_llms_get: {
 		parameters: {
 			query?: never;
@@ -18007,9 +18288,16 @@ export interface operations {
 			query?: {
 				agent?: string | null;
 				status?:
-					| ("running" | "answered" | "stopped" | "failed" | "refused")
+					| (
+							| "running"
+							| "waiting"
+							| "answered"
+							| "stopped"
+							| "failed"
+							| "refused"
+					  )
 					| null;
-				source?: ("run_it" | "conversation") | null;
+				source?: ("conversation" | "run_it" | "mcp") | null;
 				since?: string | null;
 				offset?: number;
 				limit?: number;
@@ -18257,7 +18545,7 @@ export interface operations {
 			};
 		};
 	};
-	run_it_api_agents__agent_id__run_post: {
+	run_agent_api_agents__agent_id__run_post: {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -18272,7 +18560,7 @@ export interface operations {
 			};
 		};
 		responses: {
-			/** @description step, block, done or error events */
+			/** @description step, block, request, done or error */
 			200: {
 				headers: {
 					[name: string]: unknown;

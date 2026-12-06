@@ -3,14 +3,15 @@ import { AuthProvider } from "@invana-studio/auth";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { RouterProvider } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 import { queryClient } from "@/app/query";
-import { router } from "@/app/routes";
+import { routes } from "@/app/routes";
 import { auth } from "@/app/session";
 import "@/app/index.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
+const router = createBrowserRouter(routes);
 
 createRoot(root).render(
 	<StrictMode>

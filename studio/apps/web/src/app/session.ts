@@ -8,7 +8,9 @@
 import { createApiClient } from "@invana-studio/api-client";
 import { type Auth, createAuth } from "@invana-studio/auth";
 
-const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8200";
+/** Where the engine is: its API, and `/mcp` for an MCP client. */
+export const baseUrl =
+	import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8200";
 
 let session: Auth | undefined;
 

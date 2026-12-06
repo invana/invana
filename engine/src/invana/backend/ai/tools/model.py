@@ -1,26 +1,29 @@
-"""Proposing: the steps of one answer, checked against the draft as it would be on accept.
+"""``model.propose``: the proposal kinds that change models and stitches, checked against the draft as it would be on
+accept, and applied as the person through the functions that do it by hand.
 
-``propose`` checks every step against the draft as it would be on accept (each step
-seeing the ones before it) and saves them; it changes no model. Each step keeps what
-it changes (``target``), what it sets (``args``) and what it was proposed against
-(``base``: the draft's id, the type keys it reads, the steps it needs, the issues
-found then)::
+The check applies the steps in order to each model's draft in memory, each seeing the ones before it, and changes no
+model. Each step keeps what it changes (``target``), what it sets (``args``) and what it was proposed against
+(``base``: the draft's id and the type keys it reads). Steps keep the order written, except that a step reading a type a
+later step makes (adds, or renames to) moves after it. Accepting a step checks it again: a draft is started when the
+model has none, and a step whose draft was published or discarded, or whose type is gone, is ``Stale``::
 
-    proposal = await propose(session, graph, session_id, turn_id, "Add iata to airport", [
+    result = await call(run, "propose", {"summary": "Add iata", "steps": [
         {"kind": "property.add", "model": "AirRoutes", "type": "airport", "args": {"name": "iata"}},
-    ])
+    ]})
 """
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.ai.proposals import ARGS, Proposal, ProposalOut, ProposalStep, StepIn, proposal_out
+from invana.backend.ai.proposals import Planned, ProposalStep, Proposing, Stale, StepIn, Written, step_refused
+from invana.backend.ai.tools.registry import kind, skill
 from invana.backend.core.errors import ValidationFailed
-from invana.backend.graphs.graphs import Graph
+from invana.backend.graphdata.run import Acting, guarded_graph
+from invana.backend.ontology.actors import Caller, caller_of
 from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, NodeTypeShape, Property
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
@@ -29,12 +32,24 @@ from invana.backend.ontology.models.store import (
     NodeTypePatch,
     active_version,
     actives,
+    add_edge_type,
+    add_node_type,
     draft_version,
     get_model,
+    remove_edge_type,
+    remove_node_type,
+    start_draft,
+    update_edge_type,
+    update_node_type,
     version_content,
 )
 from invana.backend.ontology.models.validate import validate_content
-from invana.backend.ontology.stitches import StitchIn, StitchKind
+from invana.backend.ontology.stitches import StitchIn, StitchKind, declare_stitch
+
+if TYPE_CHECKING:
+    from invana.backend.ai.runtime import Context
+
+MODEL_PROPOSE = skill("model.propose", "Propose model changes")
 
 
 @dataclass
@@ -246,24 +261,20 @@ def _check_stitch(plan: _Planned, data: StitchIn, published: dict[str, Content])
             plan.issues.append(f"{model}.{type_name} has no property {prop}.")
 
 
-def _parse(raw: dict[str, Any], i: int) -> tuple[StepIn, BaseModel | None]:
-    """A step as the LLM wrote it, with its ``args`` read as what the hand-made function takes."""
-    try:
-        step = StepIn.model_validate(raw)
-        if step.kind != "stitch.declare" and not step.model:
-            raise ValidationFailed(f"Step {i} ({step.kind}) needs the model it changes.")
-        if step.kind not in ("node_type.add", "edge_type.add", "stitch.declare") and not step.type:
-            raise ValidationFailed(f"Step {i} ({step.kind}) needs the type it changes.")
-        if step.kind in ("property.change", "property.remove") and not step.property:
-            raise ValidationFailed(f"Step {i} ({step.kind}) needs the property it changes.")
-        if step.kind == "property.change":
+def _require(w: Written) -> None:
+    """Refuse a model step that does not name what it changes, or a property change to fields a property lacks."""
+    step = w.step
+    if step.kind != "stitch.declare" and not step.model:
+        raise ValidationFailed(f"Step {w.i} ({step.kind}) needs the model it changes.")
+    if step.kind not in ("node_type.add", "edge_type.add", "stitch.declare") and not step.type:
+        raise ValidationFailed(f"Step {w.i} ({step.kind}) needs the type it changes.")
+    if step.kind in ("property.change", "property.remove") and not step.property:
+        raise ValidationFailed(f"Step {w.i} ({step.kind}) needs the property it changes.")
+    if step.kind == "property.change":
+        try:
             Property.model_validate({"name": step.property} | step.args)  # only fields a property has
-        model = ARGS.get(step.kind)
-        return step, model.model_validate(step.args) if model else None
-    except ValidationError as error:
-        first = error.errors()[0]
-        where = ".".join(str(p) for p in first["loc"])
-        raise ValidationFailed(f"Step {i}: {where} {first['msg']}.") from None
+        except ValidationError as error:
+            raise step_refused(w.i, error) from None
 
 
 def _needs(step: StepIn, args: BaseModel | None) -> set[str]:
@@ -306,49 +317,42 @@ def _next(left: list[tuple[StepIn, BaseModel | None]], sims: dict[str, _Sim]) ->
     return next((i for i in range(len(left)) if ready(i)), 0)
 
 
-async def propose(
-    session: AsyncSession,
-    graph: Graph,
-    session_id: uuid.UUID,
-    turn_id: uuid.UUID,
-    summary: str,
-    steps: list[dict[str, Any]],
-) -> ProposalOut:
-    """Check ``steps`` against the drafts as they would be on accept, and save them as a proposal.
+async def check_model(p: Proposing, written: list[Written]) -> None:
+    """Check model and stitch steps against the drafts as they would be on accept, and add them to the proposal.
 
-    Steps keep the order written, except that a step reading a type a later step makes
-    (adds, or renames to) moves after it. A malformed step refuses the whole proposal,
-    so the LLM can write it again; a step that would not fit is kept with its issues, so
-    the person sees why.
+    A step that would not fit is kept with its issues, so the person sees why; ``On publish:`` issues (a type with no
+    key) go on the last step that touches the type.
     """
-    if not steps:
-        raise ValidationFailed("A proposal needs at least one step.")
-    parsed = [_parse(raw, i) for i, raw in enumerate(steps, 1)]
+    assert p.graph is not None  # a model kind needs the session's Graph
+    for w in written:
+        _require(w)
+    parsed = [(w.step, w.args) for w in written]
     sims: dict[str, _Sim] = {}
     for model_name in dict.fromkeys(s.model for s, _ in parsed if s.model is not None):
-        model = await get_model(session, graph, model_name)
-        draft = await draft_version(session, model)
-        version = draft or await active_version(session, model)
-        content = await version_content(session, version) if version else Content()
+        model = await get_model(p.session, p.graph, model_name)
+        draft = await draft_version(p.session, model)
+        version = draft or await active_version(p.session, model)
+        content = await version_content(p.session, version) if version else Content()
         sims[model_name] = _Sim(model, draft.id if draft else None, content)
     published: dict[str, Content] | None = None
+    first = len(p.planned) + 1  # this check's steps are numbered after those already planned
     plans: list[_Planned] = []
     while parsed:
         step, args = parsed.pop(_next(parsed, sims))
-        plan = _Planned(n=len(plans) + 1, kind=step.kind, target={}, args=step.args)
+        plan = _Planned(n=first + len(plans), kind=step.kind, target={}, args=step.args)
         if args is not None:
             plan.args = args.model_dump(mode="json", exclude_unset=True)
         if step.kind == "stitch.declare":
             assert isinstance(args, StitchIn)
             if published is None:
-                published = {m.name: c for m, c in await actives(session, graph)}
+                published = {m.name: c for m, c in await actives(p.session, p.graph)}
             _check_stitch(plan, args, published)
         else:
             assert step.model is not None
             plan.sim = sims[step.model]
             _simulate(plan.sim, plan, step, args)
         plans.append(plan)
-    last = {id(p.shape): p for p in plans if p.shape is not None}  # publish issues go on a type's last step
+    last = {id(x.shape): x for x in plans if x.shape is not None}  # publish issues go on a type's last step
     for plan in last.values():
         assert plan.sim is not None and plan.shape is not None
         name = plan.shape.name
@@ -357,18 +361,110 @@ async def propose(
             for i in validate_content(plan.sim.content)
             if i.where == name or i.where.startswith(f"{name}.")
         ]
-    proposal = Proposal(session_id=session_id, turn_id=turn_id, graph_id=graph.id, summary=summary or "Changes")
-    session.add(proposal)
-    await session.flush()
     for plan in plans:
-        base: dict[str, Any] = {"issues": plan.issues, "after": sorted(plan.after)}
+        base = {}
         if plan.sim is not None:
-            base |= {"draft": str(plan.sim.draft_id) if plan.sim.draft_id else None, "keys": sorted(plan.keys)}
-        session.add(
-            ProposalStep(
-                proposal_id=proposal.id, n=plan.n, kind=plan.kind, target=plan.target, args=plan.args, base=base
-            )
-        )
-    await session.flush()
-    await session.refresh(proposal)
-    return await proposal_out(session, proposal)
+            base = {"draft": str(plan.sim.draft_id) if plan.sim.draft_id else None, "keys": sorted(plan.keys)}
+        p.planned.append(Planned(plan.kind, plan.target, plan.args, base, plan.issues, plan.after))
+
+
+def _located(content: Content, target: dict[str, Any]) -> NodeTypeShape | EdgeTypeShape:
+    """The type a step changes in the draft: by key, or by name when this proposal added it."""
+    types: list[Any] = content.node_types if target["on"] == "node" else content.edge_types
+    key = target.get("type_key")
+    found = next((t for t in types if (str(t.key) == key if key else t.name == target["type"])), None)
+    if found is None:
+        raise Stale(f"The draft no longer has {target['type']}.")
+    return found
+
+
+def _properties(owner: NodeTypeShape | EdgeTypeShape, step: ProposalStep) -> list[Property]:
+    name = step.target["property"]
+    existing = next((p for p in owner.properties if p.name == name), None)
+    if step.kind == "property.add":
+        if existing is not None:
+            raise Stale(f"{owner.name} already has {name}.")
+        return [*owner.properties, Property.model_validate(step.args)]
+    if existing is None:
+        raise Stale(f"{owner.name} no longer has {name}.")
+    if step.kind == "property.remove":
+        return [p for p in owner.properties if p.name != name]
+    changed = Property.model_validate(existing.model_dump() | step.args)
+    return [changed if p.name == name else p for p in owner.properties]
+
+
+async def _change(session: AsyncSession, model: Model, content: Content, step: ProposalStep, actor: Caller) -> None:
+    """Apply one draft step through the function that does it by hand, as the person, naming the proposal."""
+    kind, args = step.kind, step.args
+    by = {"actor": actor, "proposal_id": step.proposal_id}
+    if kind == "node_type.add":
+        await add_node_type(session, model, NodeTypeIn.model_validate(args), **by)
+        return
+    if kind == "edge_type.add":
+        await add_edge_type(session, model, EdgeTypeIn.model_validate(args), **by)
+        return
+    found = _located(content, step.target)
+    if kind == "node_type.change":
+        await update_node_type(session, model, found.key, NodeTypePatch.model_validate(args), **by)
+    elif kind == "node_type.remove":
+        await remove_node_type(session, model, found.key, **by)
+    elif kind == "edge_type.change":
+        await update_edge_type(session, model, found.key, EdgeTypePatch.model_validate(args), **by)
+    elif kind == "edge_type.remove":
+        await remove_edge_type(session, model, found.key, **by)
+    elif isinstance(found, NodeTypeShape):
+        await update_node_type(session, model, found.key, NodeTypePatch(properties=_properties(found, step)), **by)
+    else:
+        await update_edge_type(session, model, found.key, EdgeTypePatch(properties=_properties(found, step)), **by)
+
+
+async def accept_model(
+    session: AsyncSession, ctx: Context, step: ProposalStep, steps: list[ProposalStep]
+) -> dict[str, Any]:
+    """Check a model or stitch step again and apply it as the person; what it made, or ``Stale``."""
+    assert ctx.graph is not None  # a model step's proposal is in its Graph
+    if step.kind == "stitch.declare":
+        acting = Acting(session, ctx.pool, ctx.principal, ctx.settings, ctx.record)
+        connector = await guarded_graph(acting, ctx.graph.id)
+        data = StitchIn.model_validate(step.args)
+        stitch = await declare_stitch(session, ctx.graph, connector, data, created_by=ctx.principal.user_id)
+        return {"stitch": str(stitch.id)}
+    model = await session.get(Model, uuid.UUID(step.target["model_id"]))
+    if model is None:
+        raise Stale(f"The model {step.target['model']} is gone.")
+    draft = await draft_version(session, model)
+    base = step.base.get("draft")
+    started = {s.result.get("started") for s in steps if s.result}  # drafts this proposal started
+    if (base is not None and (draft is None or str(draft.id) != base)) or (
+        base is None and draft is not None and str(draft.id) not in started
+    ):
+        raise Stale(f"{model.name}'s draft changed since this was proposed: it was published or discarded.")
+    new = None
+    if draft is None:
+        draft = await start_draft(session, model)
+        new = str(draft.id)
+    content = await version_content(session, draft)
+    keys = {str(t.key) for t in [*content.node_types, *content.edge_types]}
+    if not set(step.base.get("keys", [])) <= keys:
+        raise Stale(f"A type this step reads is gone from {model.name}'s draft.")
+    await _change(session, model, content, step, caller_of(ctx.principal))
+    return {"draft": draft.number, **({"started": new} if new else {})}
+
+
+for name, args, hint in (
+    ("node_type.add", NodeTypeIn, "{name, label?, properties?}"),
+    ("node_type.change", NodeTypePatch, "the fields to change"),
+    ("node_type.remove", None, "none"),
+    ("edge_type.add", EdgeTypeIn, "{name, source, target, type?}"),
+    ("edge_type.change", EdgeTypePatch, "the fields to change"),
+    ("edge_type.remove", None, "none"),
+    ("property.add", Property, "{name, range?, key?, required?, index?}"),
+    ("property.change", None, "the fields to change"),
+    ("property.remove", None, "none"),
+    (
+        "stitch.declare",
+        StitchIn,
+        "{kind: anchor|relationship, from_model, from_type, to_model, to_type, from_property?, to_property?, type?}",
+    ),
+):
+    kind(name, MODEL_PROPOSE, args, hint, check_model, accept_model, graph=True)

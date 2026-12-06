@@ -11,6 +11,7 @@ import os
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,11 +25,13 @@ from invana.backend.ai.preferences import AssistantPreferences, delete_expired
 from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.runtime import Context, begin
 from invana.backend.ai.sessions import Session, Turn, TurnState, fail_stale_turns
-from invana.backend.ai.tools import ToolRun, run_tool
+from invana.backend.ai.tools.registry import BUILTINS, SKILLS, ToolRun, call
+from invana.backend.connectors.connections import Connection
+from invana.backend.core.errors import InvanaError, ValidationFailed
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.store import actives
-from invana.backend.policies.compiled import Reach, graph_view, load_policy
+from invana.backend.policies.compiled import Reach, compile_reach, graph_view, load_policy
 from invana.backend.policies.gateway import Gateway
 from tests.conftest import Account
 
@@ -36,7 +39,7 @@ NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688")
 GREMLIN = {"url": os.environ.get("INVANA_TEST_GREMLIN_URL", "ws://localhost:8183/gremlin")}
 OLLAMA = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://127.0.0.1:11435")
 LLM = "qwen2.5:0.5b"
-NO_TOOLS = "all-minilm:latest"
+SESSIONS = "/api/assistant/sessions"
 
 
 @pytest.fixture(autouse=True)
@@ -122,6 +125,17 @@ def _setup(
     return graph, admin, admin
 
 
+def _builtin(client: TestClient, headers: dict, key: str = "explore") -> str:
+    """The id of the person's built-in ``key``."""
+    return next(a["id"] for a in client.get("/api/agents", headers=headers).json() if a["builtin_key"] == key)
+
+
+def _start(client: TestClient, headers: dict, agent: str | None = None, graph: str | None = "airways") -> Any:
+    """Start a session run by ``agent``, Explore when left out, in ``graph``."""
+    body = {"agent_id": agent or _builtin(client, headers), "graph": graph}
+    return client.post(SESSIONS, json=body, headers=headers)
+
+
 def _events(client: TestClient, url: str, headers: dict, question: str) -> list[tuple[str, dict]]:
     events = []
     with client.stream("POST", url, json={"question": question}, headers=headers) as response:
@@ -146,9 +160,10 @@ def test_the_tools_answer_the_llm_schema_and_counts_and_never_a_record_value(
             user = await session.scalar(select(User).where(User.username == "grace"))
             graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
         principal = Principal(user.id, user.username, "access_token")
-        result = await run_tool(
-            ToolRun(state.database, state.connector_pool, principal, state.settings, None, graph.id), name, args
+        run = ToolRun(
+            state.database, state.connector_pool, principal, state.settings, None, graph.id, skills=frozenset(SKILLS)
         )
+        result = await call(run, name, args)
         return result.text, result.blocks
 
     overview, _ = client.portal.call(as_analyst, "read_global_model", {})
@@ -169,14 +184,54 @@ def test_the_tools_answer_the_llm_schema_and_counts_and_never_a_record_value(
         assert "Dublin" not in text and "DUB" not in text and "SNN" not in text
 
 
+def test_the_starter_reaches_a_graph_made_after_it_and_a_policy_naming_models_does_not(
+    client: TestClient, add_user: Callable[..., Account], airports: None, gremlin_airports: None
+) -> None:
+    _, admin, _ = _setup(client, add_user)  # Ollama capped by Metadata only
+    model_agent = _builtin(client, admin, "model")  # the built-ins exist before the later Graph
+    named = client.post(
+        "/api/policies",
+        json={"name": "Airways only", "models": [{"graph": "airways", "model": "Air", "default_level": "readable"}]},
+        headers=admin,
+    ).json()["id"]
+    db = client.post(
+        "/api/connections", json={"name": "later-db", "kind": "tinkergraph", "config": GREMLIN}, headers=admin
+    )
+    client.post("/api/graphs", json={"name": "later", "connection_id": db.json()["id"]}, headers=admin)
+    client.post("/api/graphs/later/models/draft-from-data", json={"name": "Air", "labels": ["airport"]}, headers=admin)
+    assert client.post("/api/graphs/later/models/Air/publish", json={"note": "t"}, headers=admin).status_code == 200
+    state = client.app.state
+
+    async def models_seen(graph_name: str) -> list[str]:
+        async with state.database.session() as session:
+            user = await session.scalar(select(User).where(User.username == "grace"))
+            graph = await session.scalar(select(Graph).where(Graph.name == graph_name))
+            ollama = await session.scalar(select(Connection).where(Connection.name == "ollama"))
+            reach = await compile_reach(session, agent_id=uuid.UUID(model_agent), destination=ollama, graph=graph)
+        principal = Principal(user.id, user.username, "access_token")
+        run = ToolRun(
+            state.database, state.connector_pool, principal, state.settings, None, graph.id, reach=reach,
+            skills=frozenset(SKILLS),
+        )  # fmt: skip
+        return [m["model"] for m in json.loads((await call(run, "read_global_model", {})).text)["models"]]
+
+    later_by_starter = client.portal.call(models_seen, "later")
+    ollama = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["name"] == "ollama")
+    client.post(f"/api/policies/{named}/attachments", json={"connection_id": ollama}, headers=admin)
+
+    assert later_by_starter == ["Air"]  # the job and the cap are both the starter: every Graph, made later too
+    assert client.portal.call(models_seen, "later") == []  # the cap names airways' Air only
+    assert client.portal.call(models_seen, "airways") == ["Air"]
+
+
 def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
     client: TestClient, add_user: Callable[..., Account], graphdb: tuple[str, dict]
 ) -> None:
-    graph, _, analyst = _setup(client, add_user, graphdb=graphdb)
-    at = f"{graph}/assistant/sessions"
+    _, _, analyst = _setup(client, add_user, graphdb=graphdb)
+    at = SESSIONS
 
     for _ in range(4):
-        started = client.post(at, json={}, headers=analyst)
+        started = _start(client, analyst)
         assert started.status_code == 201, started.text
         session = started.json()
         events = _events(
@@ -185,7 +240,7 @@ def test_a_question_streams_its_tool_steps_and_answer_and_the_turn_is_kept(
         if any(kind == "step" for kind, _ in events):
             break
     kept = client.get(f"{at}/{session['id']}", headers=analyst).json()
-    listed = client.get(at, headers=analyst).json()
+    listed = client.get(at, params={"graph": "airways"}, headers=analyst).json()["sessions"]
 
     kinds = [kind for kind, _ in events]
     done = events[-1][1]
@@ -330,8 +385,8 @@ def test_the_gap_before_a_turn_splits_into_the_persons_approval_and_idle(
             return str(decided.id), str(pending.id)
 
     decided_id, pending_id = client.portal.call(seed)
-    got = client.get(f"/api/graphs/airways/assistant/sessions/{decided_id}", headers=analyst).json()
-    still = client.get(f"/api/graphs/airways/assistant/sessions/{pending_id}", headers=analyst).json()
+    got = client.get(f"{SESSIONS}/{decided_id}", headers=analyst).json()
+    still = client.get(f"{SESSIONS}/{pending_id}", headers=analyst).json()
 
     first, second, third = got["turns"]
     assert (first["approval_ms"], first["idle_ms"]) == (0, 0)
@@ -485,37 +540,33 @@ def test_a_person_who_keeps_them_for_ever_loses_nothing_to_the_sweep(
     assert client.portal.call(seed_and_sweep) == 0
 
 
-def test_the_llms_a_session_may_pick_are_those_in_use(
+def test_a_session_runs_on_its_agents_llm_and_starts_none_once_that_llm_is_off(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    graph, admin, analyst = _setup(client, add_user)
+    _, admin, analyst = _setup(client, add_user)
     llm_id = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["kind"] == "ollama")
+    agent = client.post("/api/agents", json={"name": "finder", "connection_id": llm_id, "llm": LLM}, headers=analyst)
 
-    for_analyst = client.get(f"{graph}/assistant/llms", headers=analyst).json()
-    switched_off = {"llms": {LLM: {"in_use": False}}}
-    client.patch(f"/api/connections/{llm_id}/llms", json=switched_off, headers=admin)
-    after = client.get(f"{graph}/assistant/llms", headers=analyst).json()
-    started = client.post(f"{graph}/assistant/sessions", json={"connection_id": llm_id, "llm": LLM}, headers=analyst)
+    started = _start(client, analyst, agent.json()["id"])
+    client.patch(f"/api/connections/{llm_id}/llms", json={"llms": {LLM: {"in_use": False}}}, headers=admin)
+    refused = _start(client, analyst, agent.json()["id"])
 
-    assert [(c["connection"], c["llm"], c["tools"], c["default"]) for c in for_analyst] == [("ollama", LLM, True, True)]
-    assert after == []
-    assert (started.status_code, started.json()["code"]) == (422, "assistant.no_llm")
+    assert started.status_code == 201
+    assert (started.json()["agent_id"], started.json()["llm"]) == (agent.json()["id"], LLM)
+    assert (refused.status_code, refused.json()["code"]) == (422, "assistant.no_llm")
 
 
-def test_an_llm_that_takes_no_tools_is_listed_but_starts_no_session(
+def test_another_persons_agent_starts_no_session(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    graph, admin, analyst = _setup(client, add_user)
-    llm_id = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["kind"] == "ollama")
-    client.patch(f"/api/connections/{llm_id}/llms", json={"llms": {NO_TOOLS: {"in_use": True}}}, headers=admin)
+    _, grace, _ = _setup(client, add_user)
+    bobs = client.post("/api/agents", json={"name": "bobs"}, headers=_bearer(client, add_user("bob"))).json()
 
-    listed = client.get(f"{graph}/assistant/llms", headers=analyst).json()
-    started = client.post(
-        f"{graph}/assistant/sessions", json={"connection_id": llm_id, "llm": NO_TOOLS}, headers=analyst
-    )
+    started = _start(client, grace, bobs["id"])
+    no_agent = client.post(SESSIONS, json={"graph": "airways"}, headers=grace)
 
-    assert [(c["llm"], c["tools"]) for c in listed] == [(NO_TOOLS, False), (LLM, True)]
-    assert (started.status_code, started.json()["code"]) == (422, "assistant.llm_no_tools")
+    assert (started.status_code, started.json()["code"]) == (404, "not_found")
+    assert no_agent.status_code == 422
 
 
 async def _running_turn(client: TestClient, session_id: str, username: str) -> int:
@@ -532,13 +583,13 @@ async def _running_turn(client: TestClient, session_id: str, username: str) -> i
 def test_no_llm_another_persons_session_and_a_running_turn_are_refused(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    graph, admin, analyst = _setup(client, add_user, default=False)
-    at = f"{graph}/assistant/sessions"
+    _, admin, analyst = _setup(client, add_user, default=False)
+    at = SESSIONS
     llm_id = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["kind"] == "ollama")
 
-    no_default = client.post(at, json={}, headers=analyst)
-    off = client.post(at, json={"connection_id": llm_id, "llm": "nosuch:1b"}, headers=analyst)
-    mine = client.post(at, json={"connection_id": llm_id, "llm": LLM}, headers=analyst).json()
+    no_default = _start(client, analyst)
+    agent = client.post("/api/agents", json={"name": "finder", "connection_id": llm_id, "llm": LLM}, headers=analyst)
+    mine = _start(client, analyst, agent.json()["id"]).json()
     by_other = client.get(f"{at}/{mine['id']}", headers=_bearer(client, add_user("bob")))
     turns = f"{at}/{mine['id']}/turns"
     client.portal.call(_running_turn, client, mine["id"], "grace")
@@ -547,7 +598,7 @@ def test_no_llm_another_persons_session_and_a_running_turn_are_refused(
     again = client.post(f"/api/agents/runs/{mine['id']}/stop", headers=analyst)
     after = client.get(f"{at}/{mine['id']}", headers=analyst).json()
 
-    assert [(r.status_code, r.json()["code"]) for r in (no_default, off)] == [(422, "assistant.no_llm")] * 2
+    assert (no_default.status_code, no_default.json()["code"]) == (422, "assistant.no_llm")
     assert by_other.status_code == 404  # another person's session is not found
     assert (busy.status_code, busy.json()["code"]) == (409, "assistant.busy")
     assert stopped.status_code == 204
@@ -556,17 +607,28 @@ def test_no_llm_another_persons_session_and_a_running_turn_are_refused(
 
 
 async def _propose(client: TestClient, username: str, session_id: str, steps: list[dict]) -> tuple[dict, list[dict]]:
-    """Run the propose tool as ``username`` inside a turn of their session, as the runtime would, without the LLM."""
+    """Run the propose tool as ``username`` inside a turn of their session, as the runtime would, without the LLM:
+    in the session's Graph, or on none, as its agent."""
     state = client.app.state
     async with state.database.session() as session:
         user = await session.scalar(select(User).where(User.username == username))
-        graph = await session.scalar(select(Graph).where(Graph.name == "airways"))
+        row = await session.get(Session, uuid.UUID(session_id))
+        graph = await session.get(Graph, row.graph_id) if row.graph_id else None
     principal = Principal(user.id, user.username, "access_token")
     ctx = Context(state.database, state.connector_pool, state.settings, principal, None, graph)
-    begun = await begin(ctx, uuid.UUID(session_id), "Change the model", [], None)
-    run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, graph.id)
+    begun = await begin(ctx, row.id, "Change it", [], None)
+    run = ToolRun(
+        state.database,
+        state.connector_pool,
+        principal,
+        state.settings,
+        None,
+        graph.id if graph else None,
+        skills=begun.skills,
+        agent_id=row.agent_id,
+    )
     run.session_id, run.turn_id = begun.session_id, begun.turn_id
-    result = await run_tool(run, "propose", {"summary": "Change the model", "steps": steps})
+    result = await call(run, "propose", {"summary": "Change the model", "steps": steps})
     return json.loads(result.text), result.blocks
 
 
@@ -599,7 +661,7 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
 ) -> None:
     graph, admin, _ = _setup(client, add_user)
     modeller = admin
-    session = client.post(f"{graph}/assistant/sessions", json={}, headers=modeller).json()
+    session = _start(client, modeller).json()
     country = {
         "kind": "node_type.add",
         "model": "Air",
@@ -607,7 +669,7 @@ def test_accepted_steps_land_in_the_draft_in_order_and_nothing_reaches_the_datab
     }
 
     told, blocks = client.portal.call(_propose, client, "grace", session["id"], [IATA, country])
-    accepted = client.post(f"{graph}/assistant/proposals/{told['proposal']}/accept", headers=modeller)
+    accepted = client.post(f"/api/assistant/proposals/{told['proposal']}/accept", headers=modeller)
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
         indexed = driver.execute_query("SHOW INDEXES YIELD properties WHERE 'iata' IN properties").records
 
@@ -635,9 +697,9 @@ KEY = [{"name": "code", "key": True}]
 def test_a_step_that_reads_a_type_a_later_step_makes_moves_after_it(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
-    graph, admin, _ = _setup(client, add_user)
+    _, admin, _ = _setup(client, add_user)
     modeller = admin
-    session = client.post(f"{graph}/assistant/sessions", json={}, headers=modeller).json()
+    session = _start(client, modeller).json()
     written = [
         {
             "kind": "edge_type.add",
@@ -667,14 +729,14 @@ def test_a_step_whose_draft_was_discarded_is_stale_and_changes_nothing(
     client: TestClient, add_user: Callable[..., Account], airports: None
 ) -> None:
     graph, admin, _ = _setup(client, add_user)
-    session = client.post(f"{graph}/assistant/sessions", json={}, headers=admin).json()
+    session = _start(client, admin).json()
     client.post(f"{graph}/models/Air/draft", headers=admin)
 
     told, _ = client.portal.call(_propose, client, "grace", session["id"], [IATA])
     client.delete(f"{graph}/models/Air/draft", headers=admin)
     client.post(f"{graph}/models/Air/draft", headers=admin)  # v2 again, but another draft
-    accepted = client.post(f"{graph}/assistant/proposals/{told['proposal']}/steps/1/accept", headers=admin)
-    step = client.get(f"{graph}/assistant/proposals/{told['proposal']}", headers=admin).json()["steps"][0]
+    accepted = client.post(f"/api/assistant/proposals/{told['proposal']}/steps/1/accept", headers=admin)
+    step = client.get(f"/api/assistant/proposals/{told['proposal']}", headers=admin).json()["steps"][0]
 
     assert (accepted.status_code, accepted.json()["code"]) == (409, "proposal.stale")
     assert step["state"] == "stale" and "published or discarded" in step["reason"]
@@ -688,18 +750,98 @@ def test_a_proposal_is_its_persons_alone_and_another_person_cannot_decide_it(
 ) -> None:
     graph, admin, _ = _setup(client, add_user)
     other = _bearer(client, add_user("bob"))
-    session = client.post(f"{graph}/assistant/sessions", json={}, headers=admin).json()
+    session = _start(client, admin).json()
 
     told, _ = client.portal.call(_propose, client, "grace", session["id"], [IATA])
-    at = f"{graph}/assistant/proposals/{told['proposal']}"
+    at = f"/api/assistant/proposals/{told['proposal']}"
     by_other = client.post(f"{at}/steps/1/accept", headers=other)
     rejected = client.post(f"{at}/steps/1/reject", headers=admin)
     versions = client.get(f"{graph}/models/Air/versions", headers=admin).json()
 
-    assert by_other.status_code == 404  # not their Graph
+    assert by_other.status_code == 404  # not their proposal
     assert rejected.json()["steps"][0]["state"] == "rejected"
     assert [v["number"] for v in versions] == [1]
     assert _decided(client, admin) == [("proposal_rejected", 200, "grace", 1, None)]
+
+
+READERS = {"name": "Readers", "models": [{"graph": "airways", "model": "Air", "default_level": "readable"}]}
+
+
+def _on_none(client: TestClient, headers: dict, key: str) -> str:
+    """A session of the built-in ``key`` on no Graph."""
+    return _start(client, headers, _builtin(client, headers, key), graph=None).json()["id"]
+
+
+def test_a_policy_and_an_agent_proposed_on_no_graph_are_accepted_as_the_person(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, admin, grace = _setup(client, add_user)
+    decide = "/api/assistant/proposals/{}/accept"
+
+    def proposed(key: str, step: dict) -> dict:
+        return client.portal.call(_propose, client, "grace", _on_none(client, grace, key), [step])[0]
+
+    made = proposed("agents", {"kind": "agent.create", "args": {"name": "Finder"}})
+    agent = client.post(decide.format(made["proposal"]), headers=grace)
+    policy = proposed("access", {"kind": "policy.create", "args": READERS})
+    created = client.post(decide.format(policy["proposal"]), headers=grace)
+    job = proposed("access", {"kind": "policy.attach", "policy": "Readers", "agent": "Finder"})
+    attached = client.post(decide.format(job["proposal"]), headers=grace)
+    finder = next(a for a in client.get("/api/agents", headers=grace).json() if a["name"] == "Finder")
+
+    assert [r.status_code for r in (agent, created, attached)] == [200, 200, 200], attached.text
+    assert [s["kind"] for p in (made, policy, job) for s in p["steps"]] == [
+        "agent.create",
+        "policy.create",
+        "policy.attach",
+    ]
+    assert (finder["skills"], finder["job"]["name"]) == (["graph.read", "files"], "Readers")
+    assert [d[:4] for d in _decided(client, admin)] == [("proposal_accepted", 200, "grace", 1)] * 3
+
+
+def test_an_agent_never_proposes_on_itself_or_its_job_nor_a_kind_outside_its_skills(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, _, grace = _setup(client, add_user)
+    mine = client.post("/api/policies", json={"name": "Mine"}, headers=grace).json()
+    client.post(
+        f"/api/policies/{mine['id']}/attachments", json={"agent_id": _builtin(client, grace, "access")}, headers=grace
+    )
+
+    def refused(step: dict) -> InvanaError:
+        with pytest.raises(InvanaError) as error:
+            client.portal.call(_propose, client, "grace", _on_none(client, grace, "access"), [step])
+        return error.value
+
+    own_job = refused({"kind": "policy.change", "policy": "Mine", "args": {"note": "More"}})
+    attach_to_itself = refused({"kind": "policy.attach", "policy": "Metadata only", "agent": "Access"})
+    not_its_skill = refused({"kind": "agent.create", "args": {"name": "Helper"}})
+
+    assert (own_job.code, attach_to_itself.code) == ("access.self", "access.self")
+    assert (
+        not_its_skill.code == "validation_failed"
+        and "agent.create is not a kind you may propose" in not_its_skill.detail
+    )
+    assert client.get("/api/policies", headers=grace).json()[1]["note"] == ""  # nothing proposed, nothing changed
+
+
+def test_a_policy_step_is_stale_once_the_policy_moved_and_changes_nothing(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, _, grace = _setup(client, add_user)
+    readers = client.post("/api/policies", json=READERS, headers=grace).json()
+    access = _on_none(client, grace, "access")
+
+    told, _ = client.portal.call(
+        _propose, client, "grace", access, [{"kind": "policy.change", "policy": "Readers", "args": {"note": "Finders"}}]
+    )
+    client.put(f"/api/policies/{readers['id']}", json=READERS | {"note": "By hand"}, headers=grace)
+    accepted = client.post(f"/api/assistant/proposals/{told['proposal']}/steps/1/accept", headers=grace)
+    step = client.get(f"/api/assistant/proposals/{told['proposal']}", headers=grace).json()["steps"][0]
+
+    assert (accepted.status_code, accepted.json()["code"]) == (409, "proposal.stale")
+    assert step["state"] == "stale" and "Readers changed since this was proposed" in step["reason"]
+    assert client.get(f"/api/policies/{readers['id']}", headers=grace).json()["note"] == "By hand"
 
 
 def test_which_records_keep_what_a_run_counts_and_the_count_and_preview_show_it(
@@ -737,9 +879,17 @@ def test_which_records_keep_what_a_run_counts_and_the_count_and_preview_show_it(
         reach = Reach(job=policy, cap=policy, job_view=view, cap_view=view)
         principal = Principal(user.id, user.username, "access_token")
         run = ToolRun(
-            state.database, state.connector_pool, principal, state.settings, None, g.id, reach=reach, gate=gates[0]
+            state.database,
+            state.connector_pool,
+            principal,
+            state.settings,
+            None,
+            g.id,
+            reach=reach,
+            gate=gates[0],
+            skills=frozenset(SKILLS),
         )
-        return (await run_tool(run, name, args)).text
+        return (await call(run, name, args)).text
 
     found = json.loads(client.portal.call(as_job, "find_records", {"model": "Air", "type": "airport"}))
     named = {"model": "Air", "type": "airport", "where": {"name": "AIRPORT_NAME_1"}}
@@ -756,3 +906,52 @@ def test_which_records_keep_what_a_run_counts_and_the_count_and_preview_show_it(
     assert found["rows"] == [{"code": "DUB", "name": "AIRPORT_NAME_1"}]  # Readable is the value, Masked a stand-in
     assert (by_stand_in["total"], by_stand_in["rows"]) == (1, found["rows"])  # the stand-in filters as its value
     assert typed["records"] == 1
+
+
+def test_an_access_session_has_no_graph_and_find_records_there_takes_one(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, _, grace = _setup(client, add_user)
+    state = client.app.state
+    access = _start(client, grace, _builtin(client, grace, "access"), graph=None)
+    explore_on_none = _start(client, grace, graph=None)
+
+    async def as_access() -> tuple[dict, str]:
+        async with state.database.session() as session:
+            user = await session.scalar(select(User).where(User.username == "grace"))
+        principal = Principal(user.id, user.username, "access_token")
+        skills = frozenset(s.name for s in BUILTINS["access"].skills)
+        run = ToolRun(state.database, state.connector_pool, principal, state.settings, None, skills=skills)
+        found = await call(run, "find_records", {"graph": "airways", "model": "Air", "type": "airport", "q": "Dub"})
+        unnamed = ToolRun(state.database, state.connector_pool, principal, state.settings, None, skills=skills)
+        with pytest.raises(ValidationFailed) as refused:
+            await call(unnamed, "find_records", {"model": "Air", "type": "airport"})
+        return json.loads(found.text), refused.value.detail
+
+    found, unnamed = client.portal.call(as_access)
+    by_access = client.get(SESSIONS, params={"agent": access.json()["agent_id"]}, headers=grace).json()
+
+    assert access.status_code == 201 and access.json()["graph"] is None
+    assert (explore_on_none.status_code, explore_on_none.json()["code"]) == (422, "validation_failed")
+    assert found["total"] == 1
+    assert "list_graphs" in unnamed
+    assert [r["id"] for r in by_access["sessions"]] == [access.json()["id"]]
+
+
+def test_agents_history_lists_conversations_with_the_persons_own_agents_and_never_another_built_ins(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, _, grace = _setup(client, add_user)
+    finder = client.post("/api/agents", json={"name": "finder"}, headers=grace).json()["id"]
+    agents = _builtin(client, grace, "agents")
+    on_agents = _on_none(client, grace, "agents")
+    own_on_none = _start(client, grace, finder, graph=None).json()["id"]
+    own_in_graph = _start(client, grace, finder).json()["id"]
+    explore = _start(client, grace).json()["id"]
+
+    history = client.get(SESSIONS, params={"agent": agents, "own_agents": True}, headers=grace).json()
+    built_in_only = client.get(SESSIONS, params={"agent": agents}, headers=grace).json()
+
+    assert {s["id"] for s in history["sessions"]} == {on_agents, own_on_none, own_in_graph}
+    assert explore not in {s["id"] for s in history["sessions"]}
+    assert [s["id"] for s in built_in_only["sessions"]] == [on_agents]

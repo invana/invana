@@ -19,6 +19,7 @@
  * | `AddMenu` | a ghost **+ Add a field** that opens the things it can add |
  * | `SWATCH` | a rung's tone as a swatch and as text |
  * | `modelLabel` | `Graph › Model` |
+ * | `TOOL_MODES` · `ModeBadge` | a tool's mode, Allow · Ask · Deny: the three-way control's options, and as a badge |
  */
 
 import { Checkbox } from "@invana/forms";
@@ -46,13 +47,35 @@ import {
 	Popover,
 	PopoverContent,
 	PopoverTrigger,
+	type SegmentedOption,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@invana/ui";
+import type { components } from "@invana-studio/api-client";
 import { Bot, ChevronDown, Cloud, EyeOff, Plus, Server, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+
+/** What a job lets one tool do. */
+export type ToolMode = components["schemas"]["Mode"];
+
+/** A tool's mode as the three-way control offers it, each in its own tone. */
+export const TOOL_MODES: (SegmentedOption & { value: ToolMode })[] = [
+	{ value: "allow", label: "Allow", tone: "success" },
+	{ value: "ask", label: "Ask", tone: "warning" },
+	{ value: "deny", label: "Deny", tone: "destructive" },
+];
+
+/** A tool's mode as a badge, in the control's tone: `Ask`. */
+export function ModeBadge({ mode }: { mode: ToolMode }) {
+	const m = TOOL_MODES.find((o) => o.value === mode);
+	return (
+		<Badge variant="soft" size="xs" tone={m?.tone}>
+			{m?.label ?? mode}
+		</Badge>
+	);
+}
 
 export const KIND: Record<string, string> = {
 	agent: "agent",

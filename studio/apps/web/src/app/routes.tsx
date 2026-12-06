@@ -1,10 +1,11 @@
 /**
- * Every route in Studio. Pages that need a signed-in user sit under `RequireAuth`.
+ * Every route in Studio, as a map another app may compose with its own before making the router
+ * (`createBrowserRouter([...theirs, ...routes])`). Pages that need a signed-in user sit under `RequireAuth`.
  * Settings is not a route: it is a modal over any page (`settings/route.ts`).
  * A route names its left columns and its crumbs in its `handle` (`ShellHandle`).
  */
 import { RequireAuth, SIGN_IN_PATH, SignInPage } from "@invana-studio/auth";
-import { createBrowserRouter, Navigate, useParams } from "react-router";
+import { Navigate, type RouteObject, useParams } from "react-router";
 import { ActivityPage } from "@/access/ActivityPage";
 import { CheckPage } from "@/access/CheckPage";
 import { EventsPage } from "@/access/EventsPage";
@@ -73,7 +74,7 @@ function GraphIndex() {
 	return <Navigate to={entry.data ?? explorePaths.home(graph)} replace />;
 }
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
 	{ path: SIGN_IN_PATH, element: <SignInPage /> },
 	{
 		element: <RequireAuth />,
@@ -336,4 +337,4 @@ export const router = createBrowserRouter([
 		],
 	},
 	{ path: "*", element: <Navigate to="/" replace /> },
-]);
+];

@@ -8,9 +8,14 @@
  * a 401. What is refused before the stream starts (busy, no LLM) throws the
  * engine's problem body, as every other call here does.
  *
- *     for await (const event of askTurn(graph, sessionId, { question, context }, signal)) {
- *       // { event: "step" | "block" | "done" | "error", data }
+ *     for await (const event of askTurn(sessionId, { question, context }, signal)) {
+ *       // { event: "step" | "block" | "request" | "done" | "error", data }
  *     }
+ *
+ * A tool its job sets to **Ask** ends the stream with a `request` and `done` (`waiting`); deciding it answers
+ * the same turn's stream as it carries on:
+ *
+ *     for await (const event of decideRequest(requestId, "once", signal)) { … }   // "session" · "deny"
  */
 import type { components } from "@invana-studio/api-client";
 import {
@@ -23,7 +28,6 @@ import { api } from "@/app/session";
 import { modelKeys } from "@/model/queries";
 
 type S = components["schemas"];
-export type AssistantLlm = S["AssistantLlm"];
 export type SessionOut = S["SessionOut"];
 export type SessionDetail = S["SessionDetail"];
 export type TurnOut = S["TurnOut"];
@@ -38,11 +42,14 @@ export interface Round {
 }
 export type TurnIn = S["TurnIn"];
 export type ProposalOut = S["ProposalOut"];
+/** A tool request as the person's list reads it, its arguments with stand-ins swapped back. */
+export type RequestOut = S["RequestOut"];
 
 /** One event of a streamed turn, as the engine names it. */
 export type TurnEvent =
 	| { event: "step"; data: ToolCall }
 	| { event: "block"; data: EngineBlock }
+	| { event: "request"; data: ToolRequest }
 	| { event: "done"; data: TurnDone }
 	| { event: "error"; data: { code: string; detail: string } };
 
@@ -76,13 +83,30 @@ export interface ToolCall {
 	tokens_out?: number;
 }
 
+/**
+ * A call its job sets to **Ask**, as the turn's `request` event carries it: the tool, its server (none for
+ * Invana's own), its verb and `destructive` mark, the arguments with stand-ins swapped back, when it expires.
+ */
+export interface ToolRequest {
+	id: string;
+	tool: string;
+	connection: string | null;
+	verb?: string;
+	destructive?: boolean;
+	arguments: Record<string, unknown>;
+	expires_at: string;
+}
+
+/** The person's answer to a request: **Approve once**, **Approve for this conversation**, or **Deny**. */
+export type Reply = "once" | "session" | "deny";
+
 /** One block of an answer, as the engine writes it: `text`, `proposal` or `filters`. */
 export type EngineBlock = { kind: string } & Record<string, unknown>;
 
 /** The end of a turn: its number, state, blocks, tool calls, tokens and time. */
 export interface TurnDone {
 	n: number;
-	state: "answered" | "stopped";
+	state: "answered" | "stopped" | "waiting";
 	blocks: EngineBlock[];
 	tools: ToolCall[];
 	tokens_in: number;
@@ -101,89 +125,75 @@ async function unwrap<T>(
 }
 
 export const assistantKeys = {
-	all: (graph: string) => ["graphs", graph, "assistant"] as const,
-	llms: (graph: string) => ["graphs", graph, "assistant", "llms"] as const,
-	sessions: (graph: string) =>
-		["graphs", graph, "assistant", "sessions"] as const,
-	session: (graph: string, id: string) =>
-		["graphs", graph, "assistant", "sessions", id] as const,
-	proposal: (graph: string, id: string) =>
-		["graphs", graph, "assistant", "proposals", id] as const,
+	all: ["assistant"] as const,
+	sessions: (agent: string, graph: string | undefined, ownAgents: boolean) =>
+		["assistant", "sessions", agent, graph ?? "", ownAgents] as const,
+	session: (id: string) => ["assistant", "session", id] as const,
+	proposal: (id: string) => ["assistant", "proposals", id] as const,
+	requests: ["assistant", "requests"] as const,
 };
 
-const llmsQuery = (graph: string) => ({
-	queryKey: assistantKeys.llms(graph),
-	queryFn: () =>
-		unwrap(
-			api.GET("/api/graphs/{graph}/assistant/llms", {
-				params: { path: { graph } },
-			}),
-		),
-});
-
-/** The LLMs the person may pick: in use, each saying whether it takes tools. */
-export function useAssistantLlms(graph: string, enabled = true) {
-	return useQuery({ ...llmsQuery(graph), enabled });
-}
-
-/** The same list, read now if it is not loaded yet — a question asked before the picker filled. */
-export function useEnsureAssistantLlms(graph: string) {
-	const queries = useQueryClient();
-	return () => queries.ensureQueryData(llmsQuery(graph));
-}
-
-/** The person's sessions in the Graph, newest first. */
-export function useAssistantSessions(graph: string, enabled = true) {
+/**
+ * The person's sessions with one agent, newest first: in the Graph for Explore and Model, on none for the others.
+ * `ownAgents` adds their conversations with their own agents (not a built-in), as the Agents built-in's History lists.
+ */
+export function useAssistantSessions(
+	agent: string | undefined,
+	graph: string | undefined,
+	enabled = true,
+	ownAgents = false,
+) {
 	return useQuery({
-		queryKey: assistantKeys.sessions(graph),
-		enabled,
+		queryKey: assistantKeys.sessions(agent ?? "", graph, ownAgents),
+		enabled: enabled && !!agent,
 		queryFn: () =>
 			unwrap(
-				api.GET("/api/graphs/{graph}/assistant/sessions", {
-					params: { path: { graph } },
+				api.GET("/api/assistant/sessions", {
+					params: {
+						query: { agent, own_agents: ownAgents, graph, limit: 200 },
+					},
 				}),
 			),
+		select: (page) => page.sessions,
 	});
 }
 
 /** One of the person's sessions, with its turns. */
 export function useAssistantSession(
-	graph: string,
 	id: string | null,
 	/** Read it again this often (ms) while a turn runs. */
 	refetchMs: number | false = false,
 ) {
 	return useQuery({
-		queryKey: assistantKeys.session(graph, id ?? ""),
+		queryKey: assistantKeys.session(id ?? ""),
 		enabled: id !== null,
 		refetchInterval: refetchMs,
-		queryFn: () => readSession(graph, id ?? ""),
+		queryFn: () => readSession(id ?? ""),
 	});
 }
 
 /** One of the person's sessions with its turns, as `useAssistantSession` reads it. */
-export function readSession(graph: string, id: string) {
+export function readSession(id: string) {
 	return unwrap(
-		api.GET("/api/graphs/{graph}/assistant/sessions/{session_id}", {
-			params: { path: { graph, session_id: id } },
+		api.GET("/api/assistant/sessions/{session_id}", {
+			params: { path: { session_id: id } },
 		}),
 	);
 }
 
-/** Start a session with the LLM picked, or the assistant default when none is. */
-export function useStartSession(graph: string) {
+/** Start a session run by an agent, on its LLM: in the Graph for Explore and Model, on none for the others. */
+export function useStartSession() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (pick: { connection_id: string; llm: string } | null) =>
+		mutationFn: ({ agent, graph }: { agent: string; graph?: string }) =>
 			unwrap(
-				api.POST("/api/graphs/{graph}/assistant/sessions", {
-					params: { path: { graph } },
-					body: pick ?? {},
+				api.POST("/api/assistant/sessions", {
+					body: { agent_id: agent, graph: graph ?? null },
 				}),
 			),
 		onSuccess: () =>
 			queryClient.invalidateQueries({
-				queryKey: assistantKeys.sessions(graph),
+				queryKey: ["assistant", "sessions"],
 			}),
 	});
 }
@@ -199,15 +209,14 @@ export function stopRun(sessionId: string) {
 
 /** Ask a question; yields the turn's events as they arrive. */
 export async function* askTurn(
-	graph: string,
 	sessionId: string,
 	body: TurnIn,
 	signal: AbortSignal,
 ): AsyncGenerator<TurnEvent> {
 	const { response, error } = await api.POST(
-		"/api/graphs/{graph}/assistant/sessions/{session_id}/turns",
+		"/api/assistant/sessions/{session_id}/turns",
 		{
-			params: { path: { graph, session_id: sessionId } },
+			params: { path: { session_id: sessionId } },
 			body,
 			parseAs: "stream",
 			signal,
@@ -250,17 +259,51 @@ function parse(frame: string): TurnEvent | undefined {
 	return { event: name, data: JSON.parse(data) } as TurnEvent;
 }
 
+// ── tool requests ───────────────────────────────────────────────────────────
+
+/** The person's tool requests, newest first: pending, approved, denied and expired. */
+export function useRequests() {
+	return useQuery({
+		queryKey: assistantKeys.requests,
+		queryFn: () => unwrap(api.GET("/api/assistant/requests")),
+	});
+}
+
+/** Approve (once, or for this conversation) or deny a request; yields its turn's events as it carries on. */
+export async function* decideRequest(
+	id: string,
+	reply: Reply,
+	signal: AbortSignal,
+): AsyncGenerator<TurnEvent> {
+	const path = { params: { path: { request_id: id } } };
+	const { response, error } =
+		reply === "deny"
+			? await api.POST("/api/assistant/requests/{request_id}/deny", {
+					...path,
+					parseAs: "stream",
+					signal,
+				})
+			: await api.POST("/api/assistant/requests/{request_id}/approve", {
+					...path,
+					body: { scope: reply },
+					parseAs: "stream",
+					signal,
+				});
+	if (error !== undefined) throw error;
+	yield* turnEvents(response);
+}
+
 // ── proposals ───────────────────────────────────────────────────────────────
 
 /** Each proposal as it stands now; a proposal block in a turn is a snapshot of when it was made. */
-export function useProposals(graph: string, ids: string[]) {
+export function useProposals(ids: string[]) {
 	return useQueries({
 		queries: ids.map((id) => ({
-			queryKey: assistantKeys.proposal(graph, id),
+			queryKey: assistantKeys.proposal(id),
 			queryFn: () =>
 				unwrap(
-					api.GET("/api/graphs/{graph}/assistant/proposals/{proposal_id}", {
-						params: { path: { graph, proposal_id: id } },
+					api.GET("/api/assistant/proposals/{proposal_id}", {
+						params: { path: { proposal_id: id } },
 					}),
 				),
 		})),
@@ -272,45 +315,44 @@ export type Decision =
 	| { proposal: string; action: "accept" | "reject"; n: number }
 	| { proposal: string; action: "accept-all" };
 
-function decide(graph: string, d: Decision) {
-	const at = { graph, proposal_id: d.proposal };
+function decide(d: Decision) {
+	const at = { proposal_id: d.proposal };
 	if (d.action === "accept-all")
 		return unwrap(
-			api.POST("/api/graphs/{graph}/assistant/proposals/{proposal_id}/accept", {
+			api.POST("/api/assistant/proposals/{proposal_id}/accept", {
 				params: { path: at },
 			}),
 		);
 	const path = { ...at, n: d.n };
 	return unwrap(
 		d.action === "accept"
-			? api.POST(
-					"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/accept",
-					{ params: { path } },
-				)
-			: api.POST(
-					"/api/graphs/{graph}/assistant/proposals/{proposal_id}/steps/{n}/reject",
-					{ params: { path } },
-				),
+			? api.POST("/api/assistant/proposals/{proposal_id}/steps/{n}/accept", {
+					params: { path },
+				})
+			: api.POST("/api/assistant/proposals/{proposal_id}/steps/{n}/reject", {
+					params: { path },
+				}),
 	);
 }
 
 /**
  * Accept or reject through the engine, as the person. The proposal comes back
  * whole; a refused or stale step is saved by the engine, so the proposal is
- * read again either way, and an accept marks the models, drafts, versions,
- * stitches and the global model stale.
+ * read again either way. An accept in a Graph marks its models, drafts,
+ * versions, stitches and the global model stale; the caller marks what a
+ * policy or agent step changes.
  */
-export function useDecide(graph: string) {
+export function useDecide(graph: string | undefined) {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: (d: Decision) => decide(graph, d),
+		mutationFn: (d: Decision) => decide(d),
 		onSuccess: (data, d) =>
-			queries.setQueryData(assistantKeys.proposal(graph, d.proposal), data),
+			queries.setQueryData(assistantKeys.proposal(d.proposal), data),
 		onSettled: (_data, _error, d) => {
 			void queries.invalidateQueries({
-				queryKey: assistantKeys.proposal(graph, d.proposal),
+				queryKey: assistantKeys.proposal(d.proposal),
 			});
-			if (d.action === "reject") return;
+			if (d.action === "reject" || !graph) return;
 			for (const key of [
 				modelKeys.models(graph),
 				modelKeys.global(graph),

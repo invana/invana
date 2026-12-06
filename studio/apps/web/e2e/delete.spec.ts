@@ -146,6 +146,7 @@ test("a World is blocked by a board that reads it, then deleted", async ({
 	await page.goto(`/g/${E2E_GRAPH}/explore`);
 	await page.getByRole("button", { name: "World" }).click();
 	await page.getByRole("menuitemradio", { name }).click();
+	await page.getByRole("button", { name: "Model explorer" }).click();
 	await page.getByRole("button", { name: /^airport / }).click();
 	await expect(page).toHaveURL(/\/explore\/boards\//);
 

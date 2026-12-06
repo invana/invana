@@ -1,7 +1,9 @@
-"""Assistant sessions: one person's conversation with the assistant in one Graph, and its turns.
+"""Assistant sessions: one person's conversation with one of their agents, in one Graph or none, and its turns.
 
-A session belongs to its person and reads in the Graph's default World; its LLM is
-the one picked when it started (a connection and an LLM in use on it). Each turn is
+A session belongs to its person and reads in its Graph's default World (Explore's and Model's are on a Graph;
+Access's and Agents' are on none); it is run by one of the person's agents, and its LLM is that agent's when it
+started (a connection and an LLM in use on it). ``source`` says how it started: a conversation, **Run it** or an MCP
+client. Each turn is
 one question and its answer: the context chips as they were, the answer's blocks,
 the tool calls the runtime made, and the engine's token counts and timing::
 
@@ -9,15 +11,16 @@ the tool calls the runtime made, and the engine's token counts and timing::
                       title="Which airports have no country?")
     turn = Turn(session_id=session.id, n=1, question="Which airports have no country?")
 
-Starting one checks its LLM first: an LLM provider's LLM that is in use, that the
-person's role may use, and that takes tools; none named, the ``assistant`` default.
-``list_assistant_llms`` lists what may be picked, by the same check::
+Starting one checks the agent's LLM first: an LLM provider's LLM that is in use, that
+the person's role may use, and that takes tools; an agent with none uses the
+``assistant`` default. ``list_assistant_llms`` lists what an agent may run on, by the
+same check::
 
     choices = await list_assistant_llms(session, pool, principal)               # [AssistantLlm(llm=…, tools=True)]
 
-    started = await start_session(session, pool, principal, graph)              # the assistant default
-    mine = await list_sessions(session, graph, principal)                        # newest first
-    detail = await get_session(session, graph, principal, started.id)            # with its turns
+    started = await start_session(session, pool, principal, agent.id, graph)    # on the agent's LLM
+    mine = await list_all_sessions(session, principal, agent_id=agent.id)        # newest first
+    detail = await get_session(session, principal, started.id)                   # with its turns
 
 A session is its person's: another person's reads as not found. Asking is ``runtime.ask``.
 """
@@ -28,7 +31,19 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Enum, ForeignKey, UniqueConstraint, delete, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Enum,
+    ForeignKey,
+    LargeBinary,
+    UniqueConstraint,
+    and_,
+    delete,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, aliased, mapped_column
@@ -55,6 +70,7 @@ class TurnState(StrEnum):
     """Where a turn is."""
 
     RUNNING = "running"
+    WAITING = "waiting"  # a tool call waits for its person to approve or deny it
     ANSWERED = "answered"
     STOPPED = "stopped"  # the person stopped it; what was read is kept
     FAILED = "failed"
@@ -67,13 +83,23 @@ class TurnLimit(StrEnum):
     TOKENS = "tokens"  # an agent's max_run_tokens were spent
 
 
+class Source(StrEnum):
+    """How a session started."""
+
+    CONVERSATION = "conversation"  # a question in the assistant's panel
+    RUN_IT = "run_it"  # an agent's Run it
+    MCP = "mcp"  # an outside client over MCP
+
+
 class Session(HasId, HasTimestamps, Base):
-    """One person's conversation with the assistant in one Graph."""
+    """One person's conversation with one of their agents, in one Graph or none."""
 
     __tablename__ = "assistant_sessions"
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), index=True)
+    graph_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("graphs.id", ondelete="CASCADE"), index=True
+    )  # null for a session on no Graph (Access, Agents)
     connection_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("connections.id", ondelete="SET NULL")
     )  # the LLM's provider; null once it is deleted
@@ -86,7 +112,9 @@ class Session(HasId, HasTimestamps, Base):
     agent_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("agents.id", ondelete="SET NULL"), index=True
     )  # the agent it is a run of; null once the agent is deleted
-    run_it: Mapped[bool] = mapped_column(default=False, server_default="false")  # started by Run it, not a conversation
+    source: Mapped[Source] = mapped_column(
+        _enum(Source, "assistant_session_source"), default=Source.CONVERSATION, server_default=Source.CONVERSATION
+    )
 
 
 class Turn(HasId, HasCreatedAt, Base):
@@ -112,6 +140,9 @@ class Turn(HasId, HasCreatedAt, Base):
     took_ms: Mapped[float] = mapped_column(default=0.0)
     limit: Mapped[TurnLimit | None] = mapped_column(_enum(TurnLimit, "assistant_turn_limit"))  # null: answered freely
     limit_at: Mapped[int | None]  # the limit's value in effect then
+    resume: Mapped[bytes | None] = mapped_column(
+        LargeBinary
+    )  # encrypted: what the LLM was sent and the turn's counters while it waits; cleared when it settles
 
 
 class ConnectionReport(BaseModel):
@@ -212,6 +243,8 @@ class SessionOut(BaseModel):
     """A session, as its person lists it."""
 
     id: uuid.UUID
+    agent_id: uuid.UUID | None  # the agent it runs as; null once it is deleted
+    graph: str | None  # its Graph's name; null for a session on none
     connection_id: uuid.UUID | None
     connection: str | None  # the LLM provider's name; null once it is deleted
     llm: str
@@ -234,8 +267,11 @@ class SessionDetail(SessionOut):
 
 async def _out(session: AsyncSession, row: Session) -> SessionOut:
     connection = await session.get(Connection, row.connection_id) if row.connection_id else None
+    graph = await session.get(Graph, row.graph_id) if row.graph_id else None
     return SessionOut(
         id=row.id,
+        agent_id=row.agent_id,
+        graph=graph.name if graph else None,
         connection_id=row.connection_id,
         connection=connection.name if connection else None,
         llm=row.llm,
@@ -348,20 +384,27 @@ async def start_session(
     session: AsyncSession,
     pool: ConnectorPool,
     principal: Principal,
-    graph: Graph,
-    connection_id: uuid.UUID | None = None,
-    llm: str | None = None,
+    agent_id: uuid.UUID,
+    graph: Graph | None,
     record: CallRecord | None = None,
 ) -> SessionOut:
-    """Start a session in ``graph`` with a checked LLM, run by the person's Assistant; its title is its first
-    question."""
-    connection, picked = await assistant_llm(session, pool, principal, connection_id, llm, record)
-    from invana.backend.ai.agents import assistant_of  # noqa: PLC0415 — agents reads sessions
+    """Start a session run by one of the person's agents, on that agent's LLM, checked; an agent with no LLM of its
+    own thinks with the ``assistant`` default. Explore and Model work in ``graph``, Access and Agents on none; the
+    person's own agent in either. Its title is its first question."""
+    from invana.backend.ai.agents import Agent  # noqa: PLC0415 — agents reads sessions
+    from invana.backend.ai.tools.registry import BUILTINS  # noqa: PLC0415 — the tools read sessions
 
-    agent = await assistant_of(session, principal.user_id)
+    agent = await session.get(Agent, agent_id)
+    if agent is None or agent.user_id != principal.user_id:
+        raise NotFound("No such agent.")
+    built = BUILTINS.get(agent.builtin_key or "")
+    if built is not None and built.graph != (graph is not None):
+        where = "in a Graph: name one" if built.graph else "on no Graph: leave graph out"
+        raise ValidationFailed(f"{agent.name} works {where}.")
+    connection, picked = await assistant_llm(session, pool, principal, agent.connection_id, agent.llm, record)
     row = Session(
         user_id=principal.user_id,
-        graph_id=graph.id,
+        graph_id=graph.id if graph else None,
         connection_id=connection.id,
         llm=picked,
         title="",
@@ -373,20 +416,9 @@ async def start_session(
     return await _out(session, row)
 
 
-async def list_sessions(session: AsyncSession, graph: Graph, principal: Principal) -> list[SessionOut]:
-    """The person's sessions in ``graph``, newest first."""
-    rows = await session.scalars(
-        select(Session)
-        .where(Session.graph_id == graph.id, Session.user_id == principal.user_id)
-        .order_by(Session.updated_at.desc())
-    )
-    return [await _out(session, r) for r in rows]
-
-
 class SessionSummary(SessionOut):
     """A session in a list across Graphs, with the engine's counters; Studio only formats them."""
 
-    graph: str
     state: str  # ``running`` while a turn runs, ``stopped`` when the last was stopped, else ``answered``
     turns: int
     calls: int
@@ -406,21 +438,20 @@ class SessionPage(BaseModel):
     llms: list[str]  # every LLM they have used, for the filter
 
 
-def _summary(out: SessionOut, graph: str, turns: list[Turn]) -> SessionSummary:
+def _summary(out: SessionOut, turns: list[Turn]) -> SessionSummary:
     """``out`` with the counters of ``turns`` (oldest first)."""
     calls = [c for t in turns for c in t.tools]
     last = turns[-1] if turns else None
     took = (last.created_at - turns[0].created_at).total_seconds() * 1000 + last.took_ms if last else 0.0
     state = (
         "running"
-        if any(t.state is TurnState.RUNNING for t in turns)
+        if any(t.state in (TurnState.RUNNING, TurnState.WAITING) for t in turns)
         else "stopped"
         if last and last.state is TurnState.STOPPED
         else "answered"
     )
     return SessionSummary(
         **out.model_dump(),
-        graph=graph,
         state=state,
         turns=len(turns),
         calls=len(calls),
@@ -436,6 +467,8 @@ async def list_all_sessions(
     session: AsyncSession,
     principal: Principal,
     *,
+    agent_id: uuid.UUID | None = None,
+    own_agents: bool = False,
     graph: str | None = None,
     llm: str | None = None,
     state: str | None = None,
@@ -444,13 +477,28 @@ async def list_all_sessions(
     offset: int = 0,
     limit: int = 12,
 ) -> SessionPage:
-    """The person's sessions in every Graph, the latest turn first, filtered and paged; never another person's."""
+    """The person's sessions in every Graph and on none, the latest turn first, filtered by agent, Graph, LLM, state,
+    a failed call and title, and paged; never another person's.
+
+    ``own_agents`` adds the person's conversations with their own agents (not a built-in), in any Graph or none, to
+    ``agent_id``'s sessions: the Agents built-in's History lists both, as **Open the conversation** opens them there.
+    """
+    from invana.backend.ai.agents import Agent  # noqa: PLC0415 — agents reads sessions
+
     query = (
-        select(Session, Graph.name)
-        .join(Graph, Graph.id == Session.graph_id)
+        select(Session)
+        .outerjoin(Graph, Graph.id == Session.graph_id)
         .where(Session.user_id == principal.user_id)
         .order_by(Session.updated_at.desc())
     )
+    which = []
+    if agent_id:
+        which.append(Session.agent_id == agent_id)
+    if own_agents:
+        own = select(Agent.id).where(Agent.user_id == principal.user_id, Agent.builtin_key.is_(None))
+        which.append(and_(Session.source == Source.CONVERSATION, Session.agent_id.in_(own)))
+    if which:
+        query = query.where(or_(*which))
     if graph:
         query = query.where(Graph.name == graph)
     if llm:
@@ -458,16 +506,16 @@ async def list_all_sessions(
     if q:
         query = query.where(Session.title.ilike(f"%{q}%"))
     found: list[SessionSummary] = []
-    for row, graph_name in (await session.execute(query)).all():
+    for row in await session.scalars(query):
         turns = list(await session.scalars(select(Turn).where(Turn.session_id == row.id).order_by(Turn.n)))
-        summary = _summary(await _out(session, row), graph_name, turns)
+        summary = _summary(await _out(session, row), turns)
         if (state and summary.state != state) or (failed and not summary.failed):
             continue
         found.append(summary)
     kept = (
         await session.execute(
             select(Graph.name, Session.llm)
-            .join(Graph, Graph.id == Session.graph_id)
+            .outerjoin(Graph, Graph.id == Session.graph_id)
             .where(Session.user_id == principal.user_id)
             .distinct()
         )
@@ -475,16 +523,16 @@ async def list_all_sessions(
     return SessionPage(
         sessions=found[offset : offset + limit],
         total=len(found),
-        graphs=sorted({g for g, _ in kept}),
+        graphs=sorted({g for g, _ in kept if g is not None}),
         llms=sorted({m for _, m in kept}),
     )
 
 
-async def own_session(session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID) -> Session:
-    """The person's session ``session_id`` in ``graph``; another person's is not found."""
+async def own_session(session: AsyncSession, principal: Principal, session_id: uuid.UUID) -> Session:
+    """The person's session ``session_id``; another person's is not found."""
     row = await session.get(Session, session_id)
-    if row is None or row.graph_id != graph.id or row.user_id != principal.user_id:
-        raise NotFound(f"No session {session_id} in {graph.name}.")
+    if row is None or row.user_id != principal.user_id:
+        raise NotFound(f"No session {session_id}.")
     return row
 
 
@@ -551,9 +599,7 @@ async def conversation(session: AsyncSession, row: Session) -> list[Turn]:
     return [*await inherited(session, row), *own]
 
 
-async def get_session(
-    session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID
-) -> SessionDetail:
+async def get_session(session: AsyncSession, principal: Principal, session_id: uuid.UUID) -> SessionDetail:
     """The person's session with its turns."""
     from invana.backend.ai.proposals import (  # noqa: PLC0415 - proposals import this module
         Proposal,
@@ -561,7 +607,7 @@ async def get_session(
         StepState,
     )
 
-    row = await own_session(session, graph, principal, session_id)
+    row = await own_session(session, principal, session_id)
     out = await _out(session, row)
     turns = await conversation(session, row)
     ids = {t.session_id for t in turns} | {row.id}
@@ -623,9 +669,9 @@ def held() -> ColumnElement[bool]:
     )
 
 
-async def delete_session(session: AsyncSession, graph: Graph, principal: Principal, session_id: uuid.UUID) -> None:
+async def delete_session(session: AsyncSession, principal: Principal, session_id: uuid.UUID) -> None:
     """Delete the person's session, its turns and its proposals; a board's, or one a fork reads, only loses its text."""
-    row = await own_session(session, graph, principal, session_id)
+    row = await own_session(session, principal, session_id)
     if await session.scalar(select(Session.id).where(Session.id == row.id, held())):
         await clear_text(session, [row.id])
         return

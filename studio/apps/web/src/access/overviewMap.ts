@@ -125,7 +125,7 @@ export function overviewMap(
 			subtitle:
 				a.status === "sees_nothing"
 					? "sees nothing"
-					: a.builtin
+					: a.builtin_key
 						? "the assistant"
 						: "agent",
 			hue: HUE.agent,
@@ -173,10 +173,10 @@ export function overviewMap(
 				id: to,
 				lane: "reach",
 				title: t.tool,
-				subtitle: storeName(t.connection_id) ?? "tool",
+				subtitle: (t.connection_id && storeName(t.connection_id)) ?? "tool",
 				hue: HUE.tool,
 			});
-			edge(t.on ? "tool" : "none", id, to);
+			edge(t.mode === "allow" ? "tool" : "none", id, to);
 		}
 	}
 	for (const pid of caps) {

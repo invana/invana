@@ -129,7 +129,6 @@ test("a person tags a property pii, deprecates its type, and a tag guardrail fin
 	await expect(
 		page.getByText("deprecated", { exact: true }).first(),
 	).toBeVisible();
-	await expect(page.getByText("Deprecated.")).toBeVisible();
 	const cell = page
 		.getByRole("row", { name: new RegExp(`^${PROP}\\b`) })
 		.first();

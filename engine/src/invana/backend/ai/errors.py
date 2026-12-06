@@ -18,10 +18,17 @@ class AssistantLlmNoTools(ValidationFailed):
 
 
 class AssistantBusy(Conflict):
-    """A turn is running in this session; it ends, or is stopped, before the next."""
+    """A turn is running or waiting for its person in this session; it ends, or is stopped, before the next."""
 
     code = "assistant.busy"
     title = "A turn is running"
+
+
+class RequestDecided(Conflict):
+    """A tool request already approved, denied or expired: it is decided once."""
+
+    code = "request.decided"
+    title = "The request is decided"
 
 
 class AssistantBoardConversation(Conflict):

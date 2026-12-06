@@ -7,7 +7,8 @@ is made, the gateway's check reads dicts, never the database::
     reach = await compile_reach(session, agent_id=agent.id, destination=provider, graph=graph)
     reach.field("Care.Patient", "name")       # Resolved(level=Level.MASKED, limited_by="cap")
     reach.path(store.id, "notes/a.md")        # Resolved(access=FileAccess.READ, limited_by="job")
-    reach.tool(server.id, "post_message", in_settings=True)  # Resolved(on=False, limited_by="job")
+    reach.tool(server.id, "post_message", in_settings=True)  # Resolved(mode=Mode.DENY, limited_by="job")
+    reach.tool(None, "read_model")            # Resolved(mode=Mode.ALLOW): Invana's own, not named by the job
 
 What a call carries is the lowest of the agent's **job**, the destination's **cap** and what **people** see (the
 Graph's guardrails). A field's level in one policy: a ``Model.Type.field`` row, else a ``Model.Type`` row, else a
@@ -16,8 +17,9 @@ not cover is Hidden. The built-in **Metadata only** covers every model at Metada
 
 A path: ``*`` matches within one folder and ``**`` across folders (``matches``); the most specific glob that matches
 wins, and a ``none`` that matches always wins; a store or path not listed is None. A cap limits reading only; writing
-is the job's alone. A tool: its switch in Settings, then in the job; the cap must be attached, and limits only what
-the call carries.
+is the job's alone. A tool: its switch in Settings, then its mode in the job, the stricter winning; a job that does
+not name one of Invana's own tools allows it, one that does not name an MCP tool denies it. An MCP server's cap must
+be attached, and limits only what the call carries.
 """
 
 import functools
@@ -41,6 +43,7 @@ from invana.backend.policies.models import (
     AttachedAs,
     FileAccess,
     Level,
+    Mode,
     PolicyAttachment,
     PolicyField,
     PolicyModel,
@@ -91,7 +94,7 @@ class Policy:
     fields: tuple[PolicyField, ...]
     records: tuple[PolicyRecords, ...]
     paths: dict[uuid.UUID, tuple[tuple[str, FileAccess], ...]]
-    tools: dict[uuid.UUID, dict[str, bool]]
+    tools: dict[uuid.UUID | None, dict[str, Mode]]  # server (None: Invana's own) → tool → mode
 
     def path(self, connection_id: uuid.UUID, path: str) -> FileAccess:
         """How much of ``path`` on the store ``connection_id`` this policy gives."""
@@ -102,9 +105,10 @@ class Policy:
             return FileAccess.NONE
         return max(matched, key=lambda m: len(m[0].replace("*", "")))[1]
 
-    def tool(self, connection_id: uuid.UUID, tool: str) -> bool:
-        """Whether this policy switches ``tool`` of the server ``connection_id`` on."""
-        return self.tools.get(connection_id, {}).get(tool, False)
+    def tool(self, connection_id: uuid.UUID | None, tool: str) -> Mode:
+        """This policy's mode for ``tool`` of the server ``connection_id`` (None: one of Invana's own); one it does not
+        name is ``allow`` for Invana's own and ``deny`` for an MCP server's."""
+        return self.tools.get(connection_id, {}).get(tool, Mode.ALLOW if connection_id is None else Mode.DENY)
 
 
 _POLICIES: dict[tuple[uuid.UUID, int], Policy] = {}
@@ -125,9 +129,9 @@ async def load_policy(session: AsyncSession, policy_id: uuid.UUID) -> Policy | N
     paths: dict[uuid.UUID, list[tuple[str, FileAccess]]] = {}
     for p in await session.scalars(rows(PolicyPath)):  # type: ignore[call-overload]
         paths.setdefault(p.connection_id, []).append((p.path, p.access))
-    tools: dict[uuid.UUID, dict[str, bool]] = {}
+    tools: dict[uuid.UUID | None, dict[str, Mode]] = {}
     for t in await session.scalars(rows(PolicyTool)):  # type: ignore[call-overload]
-        tools.setdefault(t.connection_id, {})[t.tool] = t.on
+        tools.setdefault(t.connection_id, {})[t.tool] = t.mode
     policy = Policy(
         id=row.id,
         name=row.name,
@@ -184,8 +188,8 @@ class Resolved:
 
     level: Level | None = None
     access: FileAccess | None = None
-    on: bool | None = None
-    job: Level | FileAccess | bool | None = None
+    mode: Mode | None = None
+    job: Level | FileAccess | Mode | None = None
     cap: Level | FileAccess | bool | None = None
     limited_by: Side | None = None
 
@@ -234,17 +238,19 @@ class Reach:
             return Resolved(access=FileAccess.NONE, job=job, cap=cap, limited_by="cap")
         return Resolved(access=FileAccess.READ, job=job, cap=cap)
 
-    def tool(self, server_id: uuid.UUID, tool: str, *, in_settings: bool) -> Resolved:
-        """Whether the agent may call ``tool`` of a server: on in Settings (``in_settings``, the guard's switch) and in
-        the job, with a cap attached."""
+    def tool(self, server_id: uuid.UUID | None, tool: str, *, in_settings: bool = True) -> Resolved:
+        """The mode the agent calls ``tool`` of a server (None: one of Invana's own) at: off in Settings
+        (``in_settings``, the guard's switch) is ``deny``, then the job's mode; an MCP tool needs a cap attached. With
+        no job, Invana's own tools are ``allow``, as the gateway refuses what a job-less agent sends."""
         if not in_settings:
-            return Resolved(on=False, limited_by="settings")
-        job = self.job.tool(server_id, tool) if self.job else False
-        if not job:
-            return Resolved(on=False, job=job, limited_by="job")
-        if self.cap is None:
-            return Resolved(on=False, job=job, limited_by="cap")
-        return Resolved(on=True, job=job, cap=True)
+            return Resolved(mode=Mode.DENY, limited_by="settings")
+        default = Mode.ALLOW if server_id is None else Mode.DENY
+        job = self.job.tool(server_id, tool) if self.job else default
+        if job is Mode.DENY:
+            return Resolved(mode=Mode.DENY, job=job, limited_by="job")
+        if server_id is not None and self.cap is None:
+            return Resolved(mode=Mode.DENY, job=job, limited_by="cap")
+        return Resolved(mode=job, job=job, cap=server_id is not None, limited_by="job" if job is Mode.ASK else None)
 
 
 async def attached(

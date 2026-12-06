@@ -206,5 +206,6 @@ test("the dataset source opens from ?open=dataset", async ({ page }) => {
 	await expect(
 		upload.getByRole("combobox", { name: "Connection" }),
 	).toBeVisible();
-	await upload.getByRole("button", { name: "Close" }).click();
+	await page.keyboard.press("Escape");
+	await expect(upload).toBeHidden();
 });

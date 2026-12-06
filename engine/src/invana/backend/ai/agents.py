@@ -1,10 +1,12 @@
-"""Agents: the assistant set up for a job, its instructions and the LLM it runs on.
+"""Agents: the assistant set up for a job, its instructions, its skills and the LLM it runs on.
 
 An agent is its person's, in every Graph. What it may see, change and call is its **job**, an access policy
-attached to it; with none it sees nothing and cannot run. Each person has one built-in agent, **Assistant**, made
-on first read, which runs every conversation and starts with the policy **Metadata only** as its job::
+attached to it; with none it sees nothing and cannot run. What it is offered is the tools of its **skills**. Each
+person has four built-in agents, one per product (**Explore**, **Model**, **Access**, **Agents**), made on first read
+with the policy **Metadata only** as their job; they can be renamed and tuned, never deleted::
 
     agent = Agent(user_id=user.id, name="Records finder", instructions="Find the records a question names.")
+    explore, model, access, agents = await builtins_of(session, user.id)
 
 A run is an ``assistant_sessions`` row with ``agent_id``; its steps are the gateway's ``run_steps``.
 """
@@ -14,8 +16,8 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import ForeignKey, Index, UniqueConstraint, func, literal, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import ForeignKey, Index, Text, UniqueConstraint, func, literal, select, text, update
+from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -42,21 +44,28 @@ from invana.backend.policies.models import (
 )
 from invana.backend.policies.starter import ensure_starter
 
-ASSISTANT = "Assistant"  # the built-in agent's name
+NEW_AGENT_SKILLS = ["graph.read", "files"]  # what an agent the person makes starts with
 
 
 class Agent(HasId, HasTimestamps, Base):
-    """Instructions, the LLM they run on, and limits."""
+    """Instructions, skills, the LLM they run on, and limits."""
 
     __tablename__ = "agents"
     __table_args__ = (
         UniqueConstraint("user_id", "name"),
-        Index("uq_agents_user_id_builtin", "user_id", unique=True, postgresql_where=text("builtin")),
+        Index(
+            "uq_agents_user_id_builtin_key",
+            "user_id",
+            "builtin_key",
+            unique=True,
+            postgresql_where=text("builtin_key IS NOT NULL"),
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     name: Mapped[str]  # unique per person
-    builtin: Mapped[bool] = mapped_column(default=False)  # true only for the person's Assistant
+    builtin_key: Mapped[str | None]  # the product of a built-in (explore · model · access · agents); null: the person's
+    skills: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")  # offered their tools
     instructions: Mapped[str] = mapped_column(default="")
     connection_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("connections.id", ondelete="SET NULL")
@@ -69,24 +78,50 @@ class Agent(HasId, HasTimestamps, Base):
     max_run_tokens: Mapped[int | None]  # per run; null: no limit
 
 
-async def assistant_of(session: AsyncSession, user_id: uuid.UUID) -> Agent:
-    """The person's built-in Assistant, made with **Metadata only** as its job when it is missing."""
-    found = await session.scalar(select(Agent).where(Agent.user_id == user_id, Agent.builtin))
-    if found is not None:
-        return found
-    made = await session.scalar(
-        insert(Agent)
-        .values(id=uuid.uuid7(), user_id=user_id, name=ASSISTANT, builtin=True, instructions="")
-        .on_conflict_do_nothing()
-        .returning(Agent.id)
-    )
-    agent = await session.scalar(select(Agent).where(Agent.user_id == user_id, Agent.builtin))
-    if made is not None and agent is not None:
+async def _free_name(session: AsyncSession, user_id: uuid.UUID, name: str) -> None:
+    """Rename the person's own agent named ``name``, if they have one, to ``<name> 2`` (or the next free number)."""
+    own = await session.scalar(select(Agent).where(Agent.user_id == user_id, Agent.name == name))
+    if own is None:
+        return
+    taken = set(await session.scalars(select(Agent.name).where(Agent.user_id == user_id)))
+    own.name = next(f"{name} {n}" for n in range(2, len(taken) + 3) if f"{name} {n}" not in taken)
+    await session.flush()
+
+
+async def builtins_of(session: AsyncSession, user_id: uuid.UUID) -> list[Agent]:
+    """The person's built-in assistants in product order, each one missing made with **Metadata only** as its job.
+
+    An own agent already holding a built-in's name is renamed ``<name> 2`` first.
+    """
+    from invana.backend.ai.tools.registry import BUILTINS  # noqa: PLC0415 — the tools read agents
+
+    def found() -> Any:
+        return session.scalars(select(Agent).where(Agent.user_id == user_id, Agent.builtin_key.is_not(None)))
+
+    held = {a.builtin_key: a for a in await found()}
+    missing = [b for b in BUILTINS.values() if b.key not in held]
+    if missing:
         starter = await ensure_starter(session)
-        session.add(PolicyAttachment(policy_id=starter.id, agent_id=agent.id, kind=AttachedAs.JOB))
+        for b in missing:
+            await _free_name(session, user_id, b.name)
+            made = await session.scalar(
+                insert(Agent)
+                .values(
+                    id=uuid.uuid7(), user_id=user_id, name=b.name, builtin_key=b.key, skills=[s.name for s in b.skills]
+                )
+                .on_conflict_do_nothing()
+                .returning(Agent.id)
+            )
+            if made is not None:
+                session.add(PolicyAttachment(policy_id=starter.id, agent_id=made, kind=AttachedAs.JOB))
         await session.flush()
-    assert agent is not None
-    return agent
+        held = {a.builtin_key: a for a in await found()}
+    return [held[k] for k in BUILTINS if k in held]
+
+
+async def builtin_of(session: AsyncSession, user_id: uuid.UUID, key: str) -> Agent:
+    """The person's built-in ``key`` (``explore``, ``model``, ``access``, ``agents``), made when missing."""
+    return next(a for a in await builtins_of(session, user_id) if a.builtin_key == key)
 
 
 class AgentNameTaken(Conflict):
@@ -108,10 +143,12 @@ class AgentNoJob(Conflict):
 
 
 class AgentIn(BaseModel):
-    """An agent as it is saved: its name, instructions, LLM and limits; a field left null takes the person's."""
+    """An agent as it is saved: its name, instructions, skills, LLM and limits; a field left null takes the
+    person's. ``skills`` left out keeps the agent's, or gives a new one ``graph.read`` and ``files``."""
 
     name: str = Field(min_length=1, max_length=80)
     instructions: str = Field(default="", max_length=40_000)
+    skills: list[str] | None = None  # names of registry skills
     connection_id: uuid.UUID | None = None
     llm: str | None = None
     fallback_connection_id: uuid.UUID | None = None
@@ -154,7 +191,8 @@ class AgentOut(AgentIn):
     """An agent with its job, the limits in effect, its LLM's story and the engine's counts of its runs."""
 
     id: uuid.UUID
-    builtin: bool
+    builtin_key: str | None  # explore · model · access · agents for a built-in; null for the person's own
+    skills: list[str]
     connection: str | None  # the LLM provider's name
     fallback_connection: str | None  # the fallback provider's name
     in_effect: Limits
@@ -211,7 +249,7 @@ async def _out(session: AsyncSession, agent: Agent, settings: Settings, runs_fro
     return AgentOut(
         **AgentIn.model_validate(agent, from_attributes=True).model_dump(),
         id=agent.id,
-        builtin=agent.builtin,
+        builtin_key=agent.builtin_key,
         connection=await _name(session, agent.connection_id),
         fallback_connection=await _name(session, agent.fallback_connection_id),
         in_effect=Limits(
@@ -240,12 +278,34 @@ async def _own(session: AsyncSession, principal: Principal, agent_id: uuid.UUID)
 async def list_agents(
     session: AsyncSession, principal: Principal, settings: Settings, *, since: datetime | None = None
 ) -> list[AgentOut]:
-    """The person's agents, the Assistant first, then by name; ``runs_since`` counts each one's runs from ``since``."""
-    await assistant_of(session, principal.user_id)
-    rows = await session.scalars(
-        select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.builtin.desc(), Agent.name)
+    """The person's agents, the built-ins first in product order, then by name; ``runs_since`` counts each one's runs
+    from ``since``."""
+    builtins = await builtins_of(session, principal.user_id)
+    own = await session.scalars(
+        select(Agent).where(Agent.user_id == principal.user_id, Agent.builtin_key.is_(None)).order_by(Agent.name)
     )
-    return [await _out(session, a, settings, since) for a in rows]
+    return [await _out(session, a, settings, since) for a in [*builtins, *own]]
+
+
+class AgentCounts(BaseModel):
+    """How many agents the person has: the built-ins, and the ones they made."""
+
+    builtin: int
+    own: int
+
+
+async def agent_counts(session: AsyncSession, principal: Principal) -> AgentCounts:
+    """How many of the person's agents are built in and how many are their own, the built-ins made if missing."""
+    await builtins_of(session, principal.user_id)
+    builtin, own = (
+        await session.execute(
+            select(
+                func.count().filter(Agent.builtin_key.is_not(None)),
+                func.count().filter(Agent.builtin_key.is_(None)),
+            ).where(Agent.user_id == principal.user_id)
+        )
+    ).one()
+    return AgentCounts(builtin=builtin, own=own)
 
 
 async def get_agent(session: AsyncSession, principal: Principal, settings: Settings, agent_id: uuid.UUID) -> AgentOut:
@@ -274,16 +334,21 @@ async def save_agent(
     data: AgentIn,
     agent_id: uuid.UUID | None = None,
 ) -> AgentOut:
-    """Make an agent, or save one; it sees nothing until a job is attached. Saving an agent with a job so that it
-    sends to a Cloud LLM provider it did not send to (its LLM, else the person's default, or its fallback) needs a
-    fresh sign-in."""
+    """Make an agent, or save one; it sees nothing until a job is attached. A skill that is not one is refused.
+    Saving an agent with a job so that it sends to a Cloud LLM provider it did not send to (its LLM, else the person's
+    default, or its fallback) needs a fresh sign-in."""
+    from invana.backend.ai.tools.registry import SKILLS  # noqa: PLC0415 — the tools read agents
     from invana.backend.policies.overview import llms_of  # noqa: PLC0415 — overview reads agents
 
+    if unknown := [s for s in data.skills or [] if s not in SKILLS]:
+        raise ValidationFailed(f"{', '.join(unknown)} is not a skill; the skills are {', '.join(SKILLS)}.")
     agent = await _own(session, principal, agent_id) if agent_id else Agent(user_id=principal.user_id)
     before = set(await llms_of(session, agent)) if agent_id else set()
     with session.no_autoflush:  # a taken name is raised by the flush below, as agent.name_taken
-        for key, value in data.model_dump().items():
+        for key, value in data.model_dump(exclude={"skills"}).items():
             setattr(agent, key, value)
+        if data.skills is not None or not agent_id:
+            agent.skills = list(dict.fromkeys(data.skills if data.skills is not None else NEW_AGENT_SKILLS))
         if agent_id and await _job(session, agent.id) is not None:
             added = [c for c in await llms_of(session, agent) if c not in before]
             await _fresh_for_cloud(session, principal, added)
@@ -308,10 +373,10 @@ async def _fresh_for_cloud(session: AsyncSession, principal: Principal, connecti
 
 
 async def delete_agent(session: AsyncSession, principal: Principal, agent_id: uuid.UUID) -> None:
-    """Delete an agent but the Assistant; its runs stay and read "agent deleted"."""
+    """Delete an agent but a built-in; its runs stay and read "agent deleted"."""
     agent = await _own(session, principal, agent_id)
-    if agent.builtin:
-        raise ValidationFailed("The Assistant cannot be deleted.")
+    if agent.builtin_key is not None:
+        raise ValidationFailed(f"{agent.name} is built in: rename or tune it, it cannot be deleted.")
     await session.delete(agent)
     await session.flush()
 
@@ -325,7 +390,7 @@ async def start_run(
     record: CallRecord | None = None,
 ) -> uuid.UUID:
     """Open a run of the agent in ``graph``: a session on its LLM (else the person's default); refused with no job."""
-    from invana.backend.ai.sessions import Session, assistant_llm  # noqa: PLC0415 — sessions reads agents
+    from invana.backend.ai.sessions import Session, Source, assistant_llm  # noqa: PLC0415 — sessions reads agents
 
     agent = await _own(session, principal, agent_id)
     if await _job(session, agent.id) is None:
@@ -338,11 +403,14 @@ async def start_run(
         llm=llm,
         title="",
         agent_id=agent.id,
-        run_it=True,
+        source=Source.RUN_IT,
     )
     session.add(row)
     await session.flush()
     return row.id
+
+
+RunSource = Literal["conversation", "run_it", "mcp"]  # a question in a conversation, Run it, or an MCP client
 
 
 class FellBack(BaseModel):
@@ -358,13 +426,13 @@ class RunOut(BaseModel):
     id: uuid.UUID
     agent_id: uuid.UUID | None
     agent: str  # "agent deleted" once it is gone
-    graph: str
-    source: Literal["run_it", "conversation"]  # started by Run it, or a question in a conversation
+    graph: str | None  # null for a run on no Graph (Access, Agents)
+    source: RunSource
     destination: str | None  # the LLM provider it sent to; null once it is deleted
     llm: str
     fell_back_to: FellBack | None  # its first step at an LLM that is not the run's own
     title: str
-    state: str | None  # the last turn's: running · answered · stopped · failed
+    state: str | None  # the last turn's: running · waiting · answered · stopped · failed
     steps: int
     refused: int
     tokens_in: int
@@ -433,11 +501,12 @@ class RunDetail(RunOut):
 
 
 class RunTotals(BaseModel):
-    """The runs matching the filters but the status: how many, refused at a step, and running."""
+    """The runs matching the filters but the status: how many, refused at a step, running, and waiting."""
 
     runs: int
     refused: int
     running: int
+    waiting: int  # the last turn waits for its person to decide a tool request
 
 
 class RunPage(BaseModel):
@@ -448,7 +517,7 @@ class RunPage(BaseModel):
     totals: RunTotals
 
 
-RunStatus = Literal["running", "answered", "stopped", "failed", "refused"]
+RunStatus = Literal["running", "waiting", "answered", "stopped", "failed", "refused"]
 
 
 async def list_runs(
@@ -457,7 +526,7 @@ async def list_runs(
     *,
     agent_id: uuid.UUID | None = None,
     status: RunStatus | None = None,
-    source: Literal["run_it", "conversation"] | None = None,
+    source: RunSource | None = None,
     since: datetime | None = None,
     run_id: uuid.UUID | None = None,
     offset: int = 0,
@@ -494,7 +563,7 @@ async def list_runs(
             func.coalesce(steps.c.tokens_out, 0),
             Connection.name,
         )
-        .join(Graph, Graph.id == Session.graph_id)
+        .outerjoin(Graph, Graph.id == Session.graph_id)
         .outerjoin(Agent, Agent.id == Session.agent_id)
         .outerjoin(Connection, Connection.id == Session.connection_id)
         .outerjoin(steps, steps.c.session_id == Session.id)
@@ -505,7 +574,7 @@ async def list_runs(
     if run_id is not None:
         query = query.where(Session.id == run_id)
     if source is not None:
-        query = query.where(Session.run_it.is_(source == "run_it"))
+        query = query.where(Session.source == source)
     if since is not None:
         query = query.where(Session.created_at >= since)
     has_refused = func.coalesce(steps.c.refused, 0) > 0
@@ -516,6 +585,7 @@ async def list_runs(
                 func.count(),
                 func.count().filter(all_.c.refused_steps > 0),
                 func.count().filter(all_.c.state == TurnState.RUNNING),
+                func.count().filter(all_.c.state == TurnState.WAITING),
             ).select_from(all_)
         )
     ).one()
@@ -529,13 +599,13 @@ async def list_runs(
     return RunPage(
         runs=[_run(*r, fell_back_to=fell.get(r[0].id)) for r in rows],
         total=total or 0,
-        totals=RunTotals(runs=counted[0], refused=counted[1], running=counted[2]),
+        totals=RunTotals(runs=counted[0], refused=counted[1], running=counted[2], waiting=counted[3]),
     )
 
 
 def _run(
     s: Any,
-    graph: str,
+    graph: str | None,
     agent: str | None,
     state: Any,
     steps: int,
@@ -551,7 +621,7 @@ def _run(
         agent_id=s.agent_id,
         agent=agent or "agent deleted",
         graph=graph,
-        source="run_it" if s.run_it else "conversation",
+        source=s.source.value,
         destination=destination,
         llm=s.llm,
         fell_back_to=fell_back_to,
@@ -724,8 +794,10 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
 
 
 async def stop_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID) -> None:
-    """Stop the run's running turn; it ends before its next step, and what it read is kept."""
+    """Stop the run's running turn, which ends before its next step, or its waiting one, whose pending request is
+    denied; what it read is kept."""
     from invana.backend.ai.sessions import Session, Turn, TurnState  # noqa: PLC0415 — sessions reads agents
+    from invana.backend.ai.tools.requests import stop_waiting  # noqa: PLC0415 — requests reads sessions
 
     run = await session.get(Session, run_id)
     if run is None or run.user_id != principal.user_id:
@@ -737,5 +809,5 @@ async def stop_run(session: AsyncSession, principal: Principal, run_id: uuid.UUI
         .values(state=TurnState.STOPPED, took_ms=func.extract("epoch", func.now() - Turn.created_at) * 1000)
         .returning(Turn.n)
     )
-    if not stopped.all():
-        raise AgentNotRunning("This run has no turn running.")
+    if not stopped.all() and not await stop_waiting(session, run.id):
+        raise AgentNotRunning("This run has no turn running or waiting.")

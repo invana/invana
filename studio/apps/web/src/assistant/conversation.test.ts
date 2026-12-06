@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { exchange, type PanelTurn } from "./conversation";
+import {
+	askOf,
+	type EngineStep,
+	exchange,
+	lands,
+	type PanelRequest,
+	type PanelTurn,
+	requestsByTurn,
+	stepWhat,
+} from "./conversation";
 
 const turn = (limit: PanelTurn["limit"], limit_at: number | null) =>
 	({
@@ -33,5 +42,85 @@ describe("exchange", () => {
 			"analyst",
 			"assistant",
 		]);
+	});
+});
+
+const step = (kind: string, target: Record<string, unknown>): EngineStep => ({
+	n: 1,
+	kind,
+	target,
+	args: {},
+	issues: [],
+	state: "open",
+	reason: null,
+});
+
+describe("policy and agent steps", () => {
+	it("name the policy, the agent, or both, and say they save as by hand", () => {
+		expect(stepWhat({ policy: "Reminders", policy_id: "p" })).toBe("Reminders");
+		expect(stepWhat({ policy: "Reminders", agent: "hearing-reminder" })).toBe(
+			"Reminders → hearing-reminder",
+		);
+		expect(stepWhat({ agent: "run-summariser" })).toBe("run-summariser");
+		expect(lands([step("policy.change", { policy: "Reminders" })])).toBe(
+			"Accepting saves the policy as you would by hand",
+		);
+		expect(lands([step("agent.create", { agent: "run-summariser" })])).toBe(
+			"Accepting saves the agent as you would by hand",
+		);
+	});
+
+	it("still name a model step by its model, type and property", () => {
+		expect(stepWhat({ model: "Air", type: "airport", property: "iata" })).toBe(
+			"Air.airport.iata",
+		);
+	});
+});
+
+describe("tool requests", () => {
+	const request = (over: Partial<PanelRequest>): PanelRequest => ({
+		id: "r1",
+		tool: "find_records",
+		connection: null,
+		verb: "read",
+		arguments: { type: "airport", where: { country: "DE" } },
+		expires_at: "2026-12-05T10:00:00Z",
+		...over,
+	});
+
+	it("draws an approved request after the turn it waited in, as answered for this conversation", () => {
+		const r = request({ state: "approved", scope: "session", turn_n: 2 });
+		expect(requestsByTurn([r]).get(2)).toEqual([r]);
+		expect(askOf(r)).toMatchObject({
+			id: "req-r1",
+			kind: "ask",
+			state: "answered",
+			value: "session",
+			ask: {
+				kind: "approval",
+				tool: "find_records",
+				verb: "Read",
+				args: [
+					{ name: "type", value: "airport" },
+					{ name: "where", value: '{"country":"DE"}' },
+				],
+			},
+		});
+	});
+
+	it("keeps a pending request open with no outcome, and an expired one closed", () => {
+		const pending = askOf(request({ connection: "slack", tool: "post" }));
+		expect(pending).toMatchObject({ state: "pending", value: undefined });
+		expect(pending.ask).toMatchObject({
+			tool: "slack › post",
+			outcome: undefined,
+			busy: false,
+		});
+		// Being decided, it stays open and its buttons wait.
+		expect(askOf(request({}), "r1")).toMatchObject({
+			state: "pending",
+			ask: { busy: true },
+		});
+		expect(askOf(request({ state: "expired" })).state).toBe("expired");
 	});
 });

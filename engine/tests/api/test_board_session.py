@@ -124,7 +124,7 @@ def test_deleting_a_boards_conversation_clears_its_text_and_the_sweep_never_remo
     graph, headers, made = _made(client, add_user)
     board, state = made["boards"][0], client.app.state
 
-    deleted = client.delete(f"{graph}/assistant/sessions/{made['sessions'][0]}", headers=headers)
+    deleted = client.delete(f"/api/assistant/sessions/{made['sessions'][0]}", headers=headers)
     p = client.get(f"{graph}/boards/{board}/provenance", headers=headers).json()
 
     async def old_sweep() -> tuple[int, int]:
@@ -160,11 +160,12 @@ def test_a_board_and_its_session_name_each_other_and_a_turn_on_another_board_is_
     def ask(session: uuid.UUID, board: uuid.UUID):
         context = [{"kind": "board", "ref": str(board), "label": "a board"}]
         return client.post(
-            f"{graph}/assistant/sessions/{session}/turns", json={"question": "x", "context": context}, headers=headers
+            f"/api/assistant/sessions/{session}/turns", json={"question": "x", "context": context}, headers=headers
         )
 
     boards = [client.get(f"{graph}/boards/{b}", headers=headers).json()["session_id"] for b in (one, two)]
-    sessions = {s["id"]: s["board"] for s in client.get(f"{graph}/assistant/sessions", headers=headers).json()}
+    listed = client.get("/api/assistant/sessions", params={"graph": "airways"}, headers=headers).json()["sessions"]
+    sessions = {s["id"]: s["board"] for s in listed}
     from_its_session = ask(linked, two)  # session one is board one's conversation
     from_a_free_session = ask(free, one)  # board one has its own conversation
 
@@ -183,7 +184,7 @@ def test_a_fork_reads_its_parents_turns_without_copying_them_and_clearing_the_pa
 
     forked = client.post(f"{graph}/boards/{board}/fork", headers=headers)
     fork = forked.json()
-    read = client.get(f"{graph}/assistant/sessions/{fork['session_id']}", headers=headers).json()
+    read = client.get(f"/api/assistant/sessions/{fork['session_id']}", headers=headers).json()
     made_by = client.get(f"{graph}/boards/{fork['id']}/provenance", headers=headers).json()
     nowhere = client.post(f"{graph}/boards/{uuid.uuid4()}/fork", headers=headers)
 
@@ -192,8 +193,8 @@ def test_a_fork_reads_its_parents_turns_without_copying_them_and_clearing_the_pa
             return await s.scalar(select(func.count()).select_from(Turn).where(Turn.session_id == fork["session_id"]))
 
     copied = client.portal.call(own_turns)
-    client.delete(f"{graph}/assistant/sessions/{parent}", headers=headers)
-    after = client.get(f"{graph}/assistant/sessions/{fork['session_id']}", headers=headers).json()
+    client.delete(f"/api/assistant/sessions/{parent}", headers=headers)
+    after = client.get(f"/api/assistant/sessions/{fork['session_id']}", headers=headers).json()
 
     assert forked.status_code == 201, forked.text
     assert (fork["title"], fork["spec"]["rows"][0]["panels"][0]["id"]) == ("one · fork", "a")
@@ -233,7 +234,7 @@ def test_a_fork_at_an_earlier_turn_takes_the_board_as_it_stood_then_and_a_turn_i
     at_one = client.post(f"{graph}/boards/{board}/fork", json={"turn": 1}, headers=headers).json()
     at_last = client.post(f"{graph}/boards/{board}/fork", headers=headers).json()
     unread = client.post(f"{graph}/boards/{board}/fork", json={"turn": 5}, headers=headers)
-    read = client.get(f"{graph}/assistant/sessions/{at_one['session_id']}", headers=headers).json()
+    read = client.get(f"/api/assistant/sessions/{at_one['session_id']}", headers=headers).json()
 
     assert at_one["spec"]["rows"][0]["panels"][0]["id"] == "a"  # the board before turn 2 changed it
     assert at_last["spec"]["rows"][0]["panels"][0]["id"] == "b"

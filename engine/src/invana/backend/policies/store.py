@@ -41,10 +41,12 @@ from invana.backend.policies.destinations import DestinationKind, destination_ki
 from invana.backend.policies.errors import PolicyInUse, PolicyInvalid, PolicyNotFound
 from invana.backend.policies.models import (
     LEVELS,
+    MODES,
     AccessPolicy,
     AttachedAs,
     FileAccess,
     Level,
+    Mode,
     PolicyAttachment,
     PolicyField,
     PolicyModel,
@@ -89,12 +91,12 @@ class PathAccess(BaseModel):
     access: FileAccess
 
 
-class ToolSwitch(BaseModel):
-    """One tool of an MCP server, on or off."""
+class ToolMode(BaseModel):
+    """One tool the job names, with its mode: an MCP server's, or one of Invana's own (``connection_id`` null)."""
 
-    connection_id: uuid.UUID
+    connection_id: uuid.UUID | None = None
     tool: str
-    on: bool = False
+    mode: Mode = Mode.DENY
 
 
 class PolicyIn(BaseModel):
@@ -106,7 +108,7 @@ class PolicyIn(BaseModel):
     fields: list[FieldLevel] = []
     records: list[WhichRecords] = []
     paths: list[PathAccess] = []
-    tools: list[ToolSwitch] = []
+    tools: list[ToolMode] = []
 
 
 class AttachmentOut(BaseModel):
@@ -238,7 +240,7 @@ async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -
             for p in await session.scalars(rows(PolicyPath))
         ],
         tools=[
-            ToolSwitch(connection_id=t.connection_id, tool=t.tool, on=t.on)
+            ToolMode(connection_id=t.connection_id, tool=t.tool, mode=t.mode)
             for t in await session.scalars(rows(PolicyTool))
         ],
         attached=attached,
@@ -327,8 +329,18 @@ def shows_more(before: PolicyIn | None, after: PolicyIn) -> bool:
         held = paths.get((p.connection_id, p.path), FileAccess.NONE)
         if ACCESS_ORDER.index(p.access) > ACCESS_ORDER.index(held):
             return True
-    tools = {(t.connection_id, t.tool): t.on for t in was.tools}
-    return any(t.on and not tools.get((t.connection_id, t.tool), False) for t in after.tools)
+    tools = {(t.connection_id, t.tool): t.mode for t in was.tools}
+    named = {(t.connection_id, t.tool) for t in after.tools}
+    unnamed = [  # a mode the job no longer names falls back: allow for Invana's own tools
+        ToolMode(connection_id=c, tool=t, mode=Mode.ALLOW) for c, t in tools if c is None and (c, t) not in named
+    ]
+    return any(MODES.index(t.mode) > MODES.index(_mode(tools, t)) for t in [*after.tools, *unnamed])
+
+
+def _mode(was: dict[tuple[uuid.UUID | None, str], Mode], tool: ToolMode) -> Mode:
+    """The mode ``tool`` had before: as named, else allow for one of Invana's own and deny for an MCP server's."""
+    default = Mode.ALLOW if tool.connection_id is None else Mode.DENY
+    return was.get((tool.connection_id, tool.tool), default)
 
 
 def node_type(models: list[tuple[Model, Content]], type_name: str) -> NodeTypeShape | None:
@@ -380,8 +392,13 @@ async def check_tabs(session: AsyncSession, principal: Principal, data: PolicyIn
     for p in data.paths:
         if p.connection_id not in mine:
             raise PolicyInvalid("A file store in Files is not one of your connections.")
+    from invana.backend.ai.tools.registry import REGISTRY  # noqa: PLC0415 - the tools read policies
+
     for t in data.tools:
-        if t.connection_id not in mine or not issubclass(connector_kind(mine[t.connection_id].kind), ToolConnector):
+        if t.connection_id is None:
+            if t.tool not in REGISTRY:
+                raise PolicyInvalid(f"Invana has no tool {t.tool}.")
+        elif t.connection_id not in mine or not issubclass(connector_kind(mine[t.connection_id].kind), ToolConnector):
             raise PolicyInvalid("A server in Tools is not one of your MCP servers.")
     keys = [
         *((m.graph, m.model) for m in data.models),
@@ -415,7 +432,7 @@ async def _write_tabs(session: AsyncSession, row: AccessPolicy, data: PolicyIn, 
         PolicyPath(policy_id=row.id, connection_id=p.connection_id, path=p.path, access=p.access) for p in data.paths
     )
     session.add_all(
-        PolicyTool(policy_id=row.id, connection_id=t.connection_id, tool=t.tool, on=t.on) for t in data.tools
+        PolicyTool(policy_id=row.id, connection_id=t.connection_id, tool=t.tool, mode=t.mode) for t in data.tools
     )
 
 
@@ -514,22 +531,22 @@ async def save_policy(
     return await _out(session, principal, row)
 
 
-class SwitchedOn(BaseModel):
-    """A tool switched on in a policy, and how many agents have that policy as their job and gain it too."""
+class ModeSet(BaseModel):
+    """A tool's mode set in a policy, and how many agents have that policy as their job and get it too."""
 
     policy: PolicyOut
     agents: int  # agents whose job is this policy
 
 
-async def switch_on(
-    session: AsyncSession, principal: Principal, context: AccessContext, policy_id: uuid.UUID, tool: ToolSwitch
-) -> SwitchedOn:
-    """Switch one MCP tool on in one of the caller's policies, as a whole save of its tabs: a fresh sign-in, one
-    ``policy_changed`` event. A tool already on changes nothing and asks for no sign-in."""
+async def set_tool_mode(
+    session: AsyncSession, principal: Principal, context: AccessContext, policy_id: uuid.UUID, tool: ToolMode
+) -> ModeSet:
+    """Set one tool's mode in one of the caller's policies, as a whole save of its tabs: one ``policy_changed`` event,
+    and a fresh sign-in when the mode shows more (``deny`` → ``ask`` → ``allow``)."""
     before = await get_policy(session, principal, policy_id)
     tabs = PolicyIn.model_validate(before.model_dump())
     rest = [t for t in tabs.tools if (t.connection_id, t.tool) != (tool.connection_id, tool.tool)]
-    tabs.tools = [*rest, ToolSwitch(connection_id=tool.connection_id, tool=tool.tool, on=True)]
+    tabs.tools = [*rest, tool]
     saved = await save_policy(session, principal, context, tabs, policy_id)
     agents = await session.scalar(
         select(func.count()).where(
@@ -537,7 +554,7 @@ async def switch_on(
             PolicyAttachment.kind == AttachedAs.JOB,
         )
     )
-    return SwitchedOn(policy=saved, agents=agents or 0)
+    return ModeSet(policy=saved, agents=agents or 0)
 
 
 async def delete_policy(

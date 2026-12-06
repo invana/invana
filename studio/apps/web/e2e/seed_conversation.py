@@ -8,7 +8,9 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 
+import invana.backend.models  # noqa: F401 — every table, so foreign keys resolve
 from invana.backend.access.identity.models import User
+from invana.backend.ai.agents import builtin_of
 from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.sessions import Session, Turn, TurnState
 from invana.backend.core.config import get_settings
@@ -59,7 +61,8 @@ async def main() -> None:
         user = await session.scalar(select(User).where(User.username == "e2e"))
         graph = await session.scalar(select(Graph).where(Graph.owner_id == user.id).limit(1))
         await session.execute(delete(Session).where(Session.user_id == user.id, Session.title.in_([TITLE, RUNNING])))
-        row = Session(user_id=user.id, graph_id=graph.id, llm="e2e-llm", title=TITLE)
+        explore = await builtin_of(session, user.id, "explore")
+        row = Session(user_id=user.id, graph_id=graph.id, agent_id=explore.id, llm="e2e-llm", title=TITLE)
         session.add(row)
         await session.flush()
         proposal_id = uuid.uuid4()
@@ -92,7 +95,7 @@ async def main() -> None:
             rounds=[think(0, 60_200, 3000, 1), think(1, 64_000, 2000, 0)],
             tools=[call("read_records", "count airport", 63_200, 800, 0)],
         )
-        live = Session(user_id=user.id, graph_id=graph.id, llm="e2e-llm", title=RUNNING)
+        live = Session(user_id=user.id, graph_id=graph.id, agent_id=explore.id, llm="e2e-llm", title=RUNNING)
         session.add(live)
         await session.flush()
         session.add(

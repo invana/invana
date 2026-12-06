@@ -1,5 +1,6 @@
-"""Agents: each person's own, the Assistant first with **Metadata only** as its job; a new one sees nothing and is
-not run; runs carry the engine's counts and outlive their agent; a policy is drafted from its instructions.
+"""Agents: each person's own, the four built-ins first with **Metadata only** as their job; a new one sees nothing
+and is not run; runs carry the engine's counts and outlive their agent; a policy is drafted from its instructions;
+the Access and Agents tools read the person's own policies, agents and runs.
 
 Runs on the test Postgres; the Graph and the runs are written straight to it, so no graph database is touched. One
 run goes to the e2e ``ollama`` (``qwen2.5:0.5b``), to end at its step limit.
@@ -10,13 +11,16 @@ import json
 import os
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from invana.backend.access.identity.models import User
+from invana.backend.access.identity.models import Principal, User
 from invana.backend.ai.sessions import Session, Turn, TurnState
+from invana.backend.ai.tools import access, agents
+from invana.backend.ai.tools.registry import ToolRun, call
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
@@ -45,7 +49,7 @@ def _graph_and_runs(settings: Settings, username: str, agent_id: str) -> None:
                 )
                 session.add(talk)
                 await session.flush()
-                for state, refusal in ((StepState.SENT, None), (StepState.REFUSED, "access.tool_off")):
+                for state, refusal in ((StepState.SENT, None), (StepState.REFUSED, "access.tool_denied")):
                     session.add(
                         RunStep(
                             session_id=talk.id,
@@ -86,7 +90,7 @@ def _left_running(settings: Settings, session_id: str) -> None:
     asyncio.run(run())
 
 
-def test_the_assistant_comes_first_with_the_starter_and_a_new_agent_sees_nothing_and_is_not_run(
+def test_the_four_built_ins_come_first_once_and_a_new_agent_sees_nothing_and_is_not_run(
     client: TestClient, settings: Settings, add_user: Callable[..., Account]
 ) -> None:
     me = _bearer(client, add_user("grace"))
@@ -94,24 +98,42 @@ def test_the_assistant_comes_first_with_the_starter_and_a_new_agent_sees_nothing
 
     made = client.post("/api/agents", json={"name": "Records finder", "instructions": "Find records."}, headers=me)
     twice = client.post("/api/agents", json={"name": "Records finder"}, headers=me)
+    not_a_skill = client.post("/api/agents", json={"name": "Odd", "skills": ["graph.write"]}, headers=me)
     listed = client.get("/api/agents", headers=me).json()
+    again = client.get("/api/agents", headers=me).json()
     agent = made.json()["id"]
-    renamed = client.put(f"/api/agents/{agent}", json={"name": "Assistant"}, headers=me)
+    renamed = client.put(f"/api/agents/{agent}", json={"name": "Explore"}, headers=me)
     _graph_and_runs(settings, "grace", agent)
     refused = client.post(f"/api/agents/{agent}/run", json={"graph": "care"}, headers=me)
     theirs = client.get(f"/api/agents/{agent}", headers=ada)
-    assistant = listed[0]["id"]
-    kept = client.delete(f"/api/agents/{assistant}", headers=me)
+    explore = listed[0]["id"]
+    kept = client.delete(f"/api/agents/{explore}", headers=me)
+    tuned = client.put(f"/api/agents/{explore}", json={"name": "Explorer", "instructions": "Be brief."}, headers=me)
+    counts = client.get("/api/agents/counts", headers=me).json()
+    their_counts = client.get("/api/agents/counts", headers=ada).json()
 
-    assert [(a["name"], a["builtin"], (a["job"] or {}).get("name")) for a in listed] == [
-        ("Assistant", True, "Metadata only"),
-        ("Records finder", False, None),
+    assert [(a["name"], a["builtin_key"], (a["job"] or {}).get("name")) for a in listed] == [
+        ("Explore", "explore", "Metadata only"),
+        ("Model", "model", "Metadata only"),
+        ("Access", "access", "Metadata only"),
+        ("Agents", "agents", "Metadata only"),
+        ("Records finder", None, None),
     ]
+    assert [a["id"] for a in again] == [a["id"] for a in listed]  # a second read makes none
+    assert made.json()["skills"] == ["graph.read", "files"]
+    assert (not_a_skill.status_code, not_a_skill.json()["code"]) == (422, "validation_failed")
     assert (twice.status_code, twice.json()["code"]) == (409, "agent.name_taken")
     assert (renamed.status_code, renamed.json()["code"]) == (409, "agent.name_taken")
     assert (refused.status_code, refused.json()["code"]) == (409, "agent.no_job")
     assert theirs.status_code == 404
-    assert kept.status_code == 422
+    assert (kept.status_code, kept.json()["code"]) == (422, "validation_failed")
+    assert (tuned.json()["name"], tuned.json()["instructions"], tuned.json()["builtin_key"]) == (
+        "Explorer",
+        "Be brief.",
+        "explore",
+    )
+    assert tuned.json()["skills"] == ["graph.read", "boards", "model.propose", "files"]  # left out: kept
+    assert (counts, their_counts) == ({"builtin": 4, "own": 1}, {"builtin": 4, "own": 0})
 
 
 def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
@@ -135,7 +157,7 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
     after = client.get("/api/agents/runs", headers=me).json()["runs"][0]
 
     assert page["total"] == 1
-    assert page["totals"] == {"runs": 1, "refused": 1, "running": 0}
+    assert page["totals"] == {"runs": 1, "refused": 1, "running": 0, "waiting": 0}
     assert conversations["total"] == 1
     assert page["runs"][0]["source"] == "conversation"
     assert {k: page["runs"][0][k] for k in ("agent", "steps", "refused", "tokens_in")} == {
@@ -145,7 +167,7 @@ def test_runs_carry_the_engines_counts_and_read_agent_deleted_once_it_is_gone(
         "tokens_in": 20,
     }
     assert stopped.status_code == 204 and timed["state"] == "stopped" and timed["took_ms"] >= 3000
-    assert [(s["state"], s["refusal"]) for s in one["run_steps"]] == [("sent", None), ("refused", "access.tool_off")]
+    assert [(s["state"], s["refusal"]) for s in one["run_steps"]] == [("sent", None), ("refused", "access.tool_denied")]
     assert [s["line"] for s in one["run_steps"]] == ["the Graph · m · 10 tokens", "the Graph · m · refused by a policy"]
     assert (one["tokens"], one["by_kind"]["llm"], one["fell_back_to"], one["turns"]) == (20, 2, None, [])
     assert next(a for a in today if a["id"] == agent)["runs_since"] == 1
@@ -219,10 +241,10 @@ def test_a_policy_is_drafted_from_the_instructions_with_its_tools_left_off(
     draft = client.post("/api/policies/suggest", json={"agent_id": agent["id"]}, headers=admin).json()
 
     assert (draft["name"], draft["source"]) == ("Pager job", "names")  # no LLM for drafting: the names it spells out
-    assert draft["tools"] == [{"connection_id": hook, "tool": "send", "on": False}]
-    assert draft["to_switch_on"] == ["alerts/send"]
+    assert draft["tools"] == [{"connection_id": hook, "tool": "send", "mode": "deny"}]
+    assert draft["to_allow"] == ["alerts/send"]
 
-    tabs = {"name": draft["name"], "tools": [{"connection_id": hook, "tool": "send", "on": True}]}
+    tabs = {"name": draft["name"], "tools": [{"connection_id": hook, "tool": "send", "mode": "allow"}]}
     made = client.post(
         "/api/policies", params={"drafted_for": agent["id"], "attach": "true"}, json=tabs, headers=admin
     ).json()
@@ -249,3 +271,65 @@ def test_a_policy_is_drafted_from_the_instructions_with_its_tools_left_off(
     assert not_mine.status_code == 404  # another person's agent
     assert [(d["name"], d["kind"], d["cap"], d["gets"]) for d in where] == [("alerts", "mcp", None, "nothing")]
     assert covers == {"models": [], "paths": [], "tools": ["send"]}
+
+
+def test_the_access_and_agents_tools_read_the_persons_own_policies_agents_and_runs(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    me = _bearer(client, add_user("grace"))
+    agent = client.post("/api/agents", json={"name": "Helper"}, headers=me).json()["id"]
+    _graph_and_runs(settings, "grace", agent)
+    state = client.app.state  # type: ignore[attr-defined]
+    skills = frozenset({"access.read", "agents.read"})
+
+    async def read() -> dict[str, Any]:
+        async with state.database.session() as session:
+            user = await session.scalar(select(User).where(User.username == "grace"))
+        run = ToolRun(
+            state.database, state.connector_pool, Principal(user.id, "grace", "t"), settings, None, skills=skills
+        )
+        texts = {
+            name: json.loads((await call(run, name, args)).text)
+            for name, args in (
+                ("list_agents", {}),
+                ("list_policies", {}),
+                ("read_policy", {"policy": "Metadata only"}),
+                ("check_access", {"agent": "Explore", "destination": "care"}),
+                ("policy_impact", {"policy": "Metadata only", "fields": []}),
+                ("read_activity", {"state": "refused"}),
+                ("read_agent", {"agent": "Helper"}),
+                ("list_runs", {"agent": "Helper"}),
+            )
+        }
+        texts["read_run"] = json.loads((await call(run, "read_run", {"run": texts["list_runs"]["runs"][0]["id"]})).text)
+        texts["openings"] = [await access.opening(run), await agents.opening(run)]
+        return texts
+
+    read_ = client.portal.call(read)
+
+    assert read_["list_policies"]["policies"] == [
+        {
+            "name": "Metadata only",
+            "attached": ["job of Explore", "job of Model", "job of Access", "job of Agents"],
+            "graphs": ["care"],
+            "built_in": True,
+        }
+    ]
+    assert (read_["read_policy"]["built_in"], read_["read_policy"]["records"]) == (True, [])
+    assert (read_["check_access"]["job"], read_["check_access"]["can_run"]) == ("Metadata only", False)
+    assert read_["policy_impact"] == {"gains": []}
+    assert [(s["agent"], s["refusal"]) for s in read_["read_activity"]["steps"]] == [("Helper", "access.tool_denied")]
+    assert [(a["name"], a.get("built_in")) for a in read_["list_agents"]["agents"]] == [
+        ("Explore", "explore"),
+        ("Model", "model"),
+        ("Access", "access"),
+        ("Agents", "agents"),
+        ("Helper", None),
+    ]
+    assert (read_["read_agent"]["skills"], read_["read_agent"]["job"]) == (["graph.read", "files"], None)
+    assert read_["list_runs"]["total"] == 1 and "title" not in read_["list_runs"]["runs"][0]  # a title is a question
+    assert [s.get("refusal") for s in read_["read_run"]["steps"]] == [None, "access.tool_denied"]
+    assert read_["openings"][0].splitlines()[1] == "- Metadata only (built in): job of Explore, job of Model, " + (
+        "job of Access, job of Agents"
+    )
+    assert "- Helper: no job, sees nothing; last run" in read_["openings"][1]

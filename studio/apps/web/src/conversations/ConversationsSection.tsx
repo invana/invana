@@ -262,10 +262,9 @@ export function ConversationsSection() {
 											setConfirming(yes ? s.id : null);
 										}}
 										onDelete={() =>
-											remove.mutate(
-												{ graph: s.graph, id: s.id },
-												{ onSuccess: () => setConfirming(null) },
-											)
+											remove.mutate(s.id, {
+												onSuccess: () => setConfirming(null),
+											})
 										}
 										deleting={remove.isPending && confirming === s.id}
 										error={
@@ -431,9 +430,8 @@ function TracePanel({
 }: Parameters<typeof Row>[0]) {
 	const navigate = useNavigate();
 	const goOn = () =>
-		navigate(`${modelPaths.global(s.graph)}?assistant=${s.id}`);
+		s.graph && navigate(`${modelPaths.global(s.graph)}?assistant=${s.id}`);
 	const detail = useAssistantSession(
-		s.graph,
 		s.id,
 		s.state === "running" ? 2000 : false,
 	);
@@ -533,7 +531,7 @@ function TracePanel({
 			</span>
 			<CallSheet
 				trace={trace}
-				where={{ graph: s.graph, llm: s.llm, connection: s.connection }}
+				where={{ graph: s.graph ?? "", llm: s.llm, connection: s.connection }}
 				selected={picked}
 				title={s.title}
 				onSelect={pick}

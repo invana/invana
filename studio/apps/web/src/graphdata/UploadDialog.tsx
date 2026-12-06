@@ -22,6 +22,7 @@ import {
 import {
 	Button,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
@@ -217,7 +218,7 @@ export function UploadDialog({
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && close()}>
-			<DialogContent className="flex max-h-[90vh] flex-col gap-4 sm:max-w-4xl">
+			<DialogContent className="gap-4 sm:max-w-4xl">
 				<Form {...form}>
 					<DialogHeader>
 						<DialogTitle>
@@ -234,7 +235,7 @@ export function UploadDialog({
 					</DialogHeader>
 					<StageTrail steps={trail(step)} aria-label="Steps" />
 
-					<div className="min-h-0 overflow-auto">
+					<DialogBody>
 						{step === "source" && (
 							<div className="flex flex-col gap-3">
 								<RadioGroup
@@ -589,7 +590,7 @@ export function UploadDialog({
 								)}
 							</div>
 						)}
-					</div>
+					</DialogBody>
 
 					{error && (
 						<p role="alert" className="text-destructive text-sm">

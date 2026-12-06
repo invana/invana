@@ -13,9 +13,9 @@
 	"dependencies": {
 		"@invana-studio/api-client": "workspace:*",
 		"@invana-studio/connector-icons": "workspace:*",
-		"@invana/forms": "^0.0.39",
-		"@invana/themes": "^0.0.39",
-		"@invana/ui": "^0.0.39",
+		"@invana/forms": "^0.0.40",
+		"@invana/themes": "^0.0.40",
+		"@invana/ui": "^0.0.40",
 		"lucide-react": "^1.24.0",
 		"zustand": "^5.1.0"
 	},

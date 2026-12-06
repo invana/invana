@@ -1,7 +1,8 @@
 /**
  * Agents › Runs (AGP-6): every run of every agent the person has; a conversation with the assistant is
  * the assistant's runs, one per question. Filters (agent, status, from, when) and the page live in the address,
- * and the engine filters, counts and pages. A row opens its run.
+ * and the engine filters, counts and pages. A row opens its run; a run waiting for the person's approval reads
+ * **waiting for you** and opens on its approval card.
  *
  * `RunsView` is the table with its filters; an agent's Runs tab shows it fixed to that agent.
  */
@@ -35,6 +36,7 @@ import {
 
 const STATUSES = [
 	{ value: "running", label: "Running" },
+	{ value: "waiting", label: "Waiting for you" },
 	{ value: "answered", label: "Finished" },
 	{ value: "stopped", label: "Stopped" },
 	{ value: "failed", label: "Failed" },
@@ -48,6 +50,8 @@ const WHEN = [{ value: "today", label: "Today" }];
 
 /** A run's state as the kit's run status, and its word. */
 export function RunState({ run }: { run: Pick<Run, "state" | "refused"> }) {
+	if (run.state === "waiting")
+		return <RunStatusText status="awaiting_approval" label="waiting for you" />;
 	if (run.refused > 0)
 		return (
 			<RunStatusText
@@ -183,7 +187,8 @@ export function RunsView({ agent }: { agent?: string }) {
 					<span className="text-muted-foreground text-sm">
 						{count(runs.data.totals.runs, "run")} ·{" "}
 						{runs.data.totals.refused.toLocaleString()} refused ·{" "}
-						{runs.data.totals.running.toLocaleString()} running
+						{runs.data.totals.running.toLocaleString()} running ·{" "}
+						{runs.data.totals.waiting.toLocaleString()} waiting
 					</span>
 				)}
 			</div>

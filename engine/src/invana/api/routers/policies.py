@@ -37,10 +37,10 @@ from invana.backend.policies.overview import (
 from invana.backend.policies.records import CountIn, Matched, Preview, PreviewIn, count_matching, preview
 from invana.backend.policies.store import (
     HistoryRow,
+    ModeSet,
     PolicyIn,
     PolicyOut,
-    SwitchedOn,
-    ToolSwitch,
+    ToolMode,
     attach,
     delete_policy,
     detach,
@@ -48,7 +48,7 @@ from invana.backend.policies.store import (
     list_policies,
     policy_history,
     save_policy,
-    switch_on,
+    set_tool_mode,
 )
 from invana.backend.policies.suggest import AgentFit, Drafting, Fit, Suggestion, fit, fits_of_policy, suggest
 
@@ -62,15 +62,6 @@ class AttachIn(BaseModel):
 
     agent_id: uuid.UUID | None = None
     connection_id: uuid.UUID | None = None
-
-
-class ToolOnIn(BaseModel):
-    """One MCP tool to switch on in a policy."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    connection_id: uuid.UUID
-    tool: str
 
 
 class SuggestIn(BaseModel):
@@ -236,16 +227,17 @@ async def as_it_sees_it(
 
 
 @router.post("/{policy_id}/tools")
-async def tool_on(
+async def tool_mode(
     policy_id: uuid.UUID,
-    body: ToolOnIn,
+    body: ToolMode,
     principal: CurrentPrincipal,
     database: DatabaseDep,
     context: AccessContextDep,
-) -> SwitchedOn:
-    """Switch one MCP tool on in a policy, a fresh sign-in; and how many agents have it as their job."""
+) -> ModeSet:
+    """Set one tool's mode in a policy, a fresh sign-in when it shows more; and how many agents have it as their
+    job."""
     async with database.session() as session:
-        return await switch_on(session, principal, context, policy_id, ToolSwitch(**body.model_dump(), on=True))
+        return await set_tool_mode(session, principal, context, policy_id, body)
 
 
 @router.put("/{policy_id}")

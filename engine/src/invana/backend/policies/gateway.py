@@ -3,7 +3,8 @@
 One ``Gateway`` serves one run (an assistant turn, an agent's run, or an API call with no agent). Each step is
 written as a ``run_steps`` row before it is sent, with one ``step_fields`` row per field it carries and the text it
 sends, encrypted; a step that cannot be written is refused (``access.log_unavailable``). An agent's step needs a
-job and its destination a cap, else it is refused and the refusal is a step too::
+job and its destination a cap, else it is refused and the refusal is a step too. A run for the person's own outside
+client (``outside``: MCP) has no cap: its job alone limits what it gets, and its steps count as Cloud::
 
     gate = Gateway(database, box, user_id=me.id, agent_id=agent.id, graph=graph, session_id=s.id, turn_n=3)
     reach = await gate.reach(provider)                    # job, cap and people, resolved for this destination
@@ -52,6 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import Database
+from invana.backend.core.errors import ValidationFailed
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
@@ -212,6 +214,7 @@ class Gateway:
         session_id: uuid.UUID | None = None,
         turn_n: int | None = None,
         board_id: uuid.UUID | None = None,
+        outside: bool = False,
     ) -> None:
         self.database = database
         self.box = box
@@ -221,6 +224,7 @@ class Gateway:
         self.session_id = session_id
         self.turn_n = turn_n
         self.board_id = board_id
+        self.outside = outside  # an outside client, the person's own: no cap limits it, every step counts as Cloud
         self.stand_ins = StandIns(box, key.encode(), session_id)
         self._reaches: dict[uuid.UUID | None, Reach] = {}
         self._private: dict[uuid.UUID, bool] = {}
@@ -257,14 +261,24 @@ class Gateway:
                 )
                 self.held |= set(held)
 
+    def on(self, graph: Graph) -> None:
+        """Read on ``graph`` from now on: a run with no Graph of its own reads on the one a tool names, one a turn."""
+        if self.graph is not None and self.graph.id != graph.id:
+            raise ValidationFailed(f"This turn reads {self.graph.name}; ask about {graph.name} in a new question.")
+        if self.graph is None:
+            self.graph = graph
+            self._reaches.clear()
+
     async def reach(self, destination: Connection | None) -> Reach:
         """What this run's agent may carry to ``destination`` (None: the engine itself, for a query)."""
         key = destination.id if destination else None
         if key not in self._reaches:
             async with self.database.session() as session:
-                self._reaches[key] = await compile_reach(
+                self._reaches[key] = found = await compile_reach(
                     session, agent_id=self.agent_id, destination=destination, graph=self.graph
                 )
+                if self.outside:
+                    found.cap_view = found.job_view  # the job alone limits what the person's own client gets
                 if destination is not None:
                     self._private[destination.id] = await is_private(destination, await private_networks(session))
         return self._reaches[key]
@@ -402,7 +416,11 @@ class Gateway:
                         name=name,
                         job_policy_id=reach.job.id if reach.job else None,
                         cap_policy_id=reach.cap.id if reach.cap else None,
-                        private=self._private.get((via or destination).id) if destination else None,
+                        private=False
+                        if self.outside
+                        else self._private.get((via or destination).id)
+                        if destination
+                        else None,
                         state=StepState.REFUSED if refused else StepState.OPEN,
                         refusal=refused.code if refused else None,
                         refusal_detail={"detail": refused.detail, **refused.extra} if refused else None,
@@ -492,11 +510,13 @@ class Gateway:
         rows: int | None = None,
         values: dict[str, Level] | None = None,
         stand_ins: dict[str, int] | None = None,
+        refused: Refused | None = None,
     ) -> None:
         """Close a step: sent or failed, with its tokens, time and, for a query or a list, its rows; a sent step adds
         to the day's roll-up, and a sent file read to what the session holds. ``values``: the fields a query sent the
         LLM values of, at their level, with ``stand_ins`` the values sent as stand-ins; a Readable one the session
-        holds from then on."""
+        holds from then on. ``refused``: what refused a step that was open (a tool that refused its own call), written
+        as its refusal and marked recorded."""
         connection_id, fields = self._fields.pop(step_id, (None, {}))
         fields = fields | (values or {})
         reading = self._reading.pop(step_id, None)
@@ -510,8 +530,21 @@ class Gateway:
             await session.execute(
                 update(RunStep)
                 .where(RunStep.id == step_id)
-                .values(state=state, tokens_in=tokens_in, tokens_out=tokens_out, took_ms=took_ms, rows=rows)
+                .values(
+                    state=state,
+                    tokens_in=tokens_in,
+                    tokens_out=tokens_out,
+                    took_ms=took_ms,
+                    rows=rows,
+                    **(
+                        {"refusal": refused.code, "refusal_detail": {"detail": refused.detail, **refused.extra}}
+                        if refused
+                        else {}
+                    ),
+                )
             )
+            if refused is not None:
+                refused.recorded = True
             if values:
                 sent = insert(StepField).values(
                     [

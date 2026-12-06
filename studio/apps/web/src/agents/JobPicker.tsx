@@ -18,7 +18,7 @@ import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Agent, type Fit, useAttachJob, useFits } from "./queries";
 
-/** What a policy covers, in words: each model with its field count, then the paths and the tools switched on. */
+/** What a policy covers, in words: each model with its field count, then the paths and the tools it names. */
 function covers(fit: Fit): string {
 	const { models, paths, tools } = fit.covers;
 	return [

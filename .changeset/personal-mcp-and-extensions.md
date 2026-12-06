@@ -1,0 +1,5 @@
+---
+"invana": patch
+---
+
+Personal MCP: with `INVANA_MCP_ENABLED` (off by default; off, `/mcp` is 404) an MCP client such as Claude Desktop or Cursor connects to `/mcp` (Streamable HTTP) with one of the person's API keys. The key acts as one of their agents: set it when creating a key (`agent_id`) or with `PATCH /api/auth/api-keys/{id}`, and in Settings › Profile › API keys (**Acts as**). A key with no agent is refused `mcp.no_agent` (403). The client sees the agent's read tools only (`list_graphs`, `read_global_model`, `read_model`, `read_type`, `find_records`, each naming its `graph`); every call runs under the agent's job, with its levels and stand-ins, a tool the job asks about is refused `access.tool_ask`, and past `INVANA_MCP_CALLS_PER_MINUTE` (60 by default) a key is refused `mcp.rate_limited` (429). Each MCP session is a run in Agents › Runs (`source: mcp`) with its steps. Packages extend the engine through the `invana.extensions` entry point, `register(app, services)`: routes, middleware and the seams they replace (who may approve a tool request, and MCP's sign-in, tools, asks and limits); a route claimed twice stops the start.

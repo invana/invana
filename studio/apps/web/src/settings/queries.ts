@@ -1,6 +1,6 @@
 /**
  * Settings › Profile through the engine: the signed-in user's own display name,
- * username, email, password, API keys and account. Every call throws the engine's problem body on
+ * username, email, password, API keys (and the agent each acts as over MCP) and account. Every call throws the engine's problem body on
  * failure; show it with `problemMessage`.
  */
 import type { components } from "@invana-studio/api-client";
@@ -49,6 +49,21 @@ export function useCreateApiKey() {
 	return useMutation({
 		mutationFn: (name: string) =>
 			unwrap(api.POST("/api/auth/api-keys", { body: { name } })),
+		onSuccess: () => client.invalidateQueries({ queryKey: KEYS }),
+	});
+}
+
+/** Set the agent a key acts as over MCP, or none (`null`). */
+export function useActAs() {
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, agentId }: { id: string; agentId: string | null }) =>
+			unwrap(
+				api.PATCH("/api/auth/api-keys/{key_id}", {
+					params: { path: { key_id: id } },
+					body: { agent_id: agentId },
+				}),
+			),
 		onSuccess: () => client.invalidateQueries({ queryKey: KEYS }),
 	});
 }

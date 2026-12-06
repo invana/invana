@@ -4,7 +4,7 @@
  * | Region | Holds |
  * |---|---|
  * | header | Invana, the Graph picker, the product dropdown (Explore and Model on a Graph; Agents and Access anywhere), the World picker and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
- * | rightSection | the assistant (`AssistantPanel`), inside a Graph; ⌘J opens and closes it |
+ * | rightSection | the assistant (`AssistantPanel`): the built-in of Explore, Model, Access or Agents, the route's; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
  *
@@ -258,10 +258,10 @@ function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 
 const none = () => undefined;
 
-/** Opens and closes the assistant in the right region; inside a Graph only. */
+/** Opens and closes the assistant in the right region; off where no built-in answers. */
 function AssistantButton() {
 	const assistant = useAssistant();
-	const inGraph = !!assistant.graph;
+	const on = !!assistant.builtin;
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
@@ -269,7 +269,7 @@ function AssistantButton() {
 					<Button
 						variant={assistant.open ? "secondary" : "outline"}
 						size="sm"
-						disabled={!inGraph}
+						disabled={!on}
 						aria-pressed={assistant.open}
 						className="text-primary"
 						onClick={assistant.toggle}
@@ -280,7 +280,7 @@ function AssistantButton() {
 				</span>
 			</TooltipTrigger>
 			<TooltipContent>
-				{inGraph ? "Assistant ⌘J" : "Open a Graph to ask the assistant"}
+				{on ? "Assistant ⌘J" : "Open Explore, Model, Access or Agents to ask"}
 			</TooltipContent>
 		</Tooltip>
 	);

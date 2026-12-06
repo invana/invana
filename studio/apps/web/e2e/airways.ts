@@ -12,7 +12,7 @@ const LABELS = ["airport", "country", "continent"];
 /** A second, tiny model, so a World can list one model and hide the other. Its type reuses a label AirRoutes covers; counts are read per model, so AirRoutes' do not change. */
 const SECOND_MODEL = "Continents";
 const SECOND_LABELS = ["continent"];
-/** The developer's local LM Studio, and the model that takes tools; the assistant specs pick it by id. */
+/** The developer's local LM Studio, and the model that takes tools; the four built-ins run on it. */
 const LM_STUDIO_URL = process.env.E2E_LMSTUDIO_URL ?? "http://localhost:1234";
 export const E2E_LLM_CONNECTION = "e2e-lm-studio";
 export const E2E_ASSISTANT_LLM =
@@ -147,4 +147,19 @@ export async function ensureAirways() {
 	await call("PATCH", `/api/connections/${lm.id}/llms`, {
 		llms: { [E2E_ASSISTANT_LLM]: { in_use: true } },
 	});
+
+	// The agent owns its LLM: the four built-ins, which the panel talks to on Explore, Model, Access and Agents, think with it.
+	const agents = (await call("GET", "/api/agents")) as {
+		id: string;
+		name: string;
+		builtin_key: string | null;
+		instructions: string;
+	}[];
+	for (const builtin of agents.filter((a) => a.builtin_key))
+		await call("PUT", `/api/agents/${builtin.id}`, {
+			name: builtin.name,
+			instructions: builtin.instructions,
+			connection_id: lm.id,
+			llm: E2E_ASSISTANT_LLM,
+		});
 }

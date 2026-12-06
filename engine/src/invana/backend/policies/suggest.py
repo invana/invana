@@ -5,9 +5,9 @@ catalogue of their Graphs' fields and their MCP servers' tools, and answer which
 never see ("Never name a person" → Person Hidden), each with the words it read that from. Only names the LLM
 provider's cap lets through are sent, never a value, and the call is a gateway step. With no such LLM, no cap, or
 an answer that cannot be read, it falls back to the names the instructions spell out. A suggested tool is never
-switched on::
+allowed: it is ``deny`` until the person allows it::
 
-    draft = await suggest(ctx, principal, agent_id=agent.id)     # Suggestion: tabs, why, source, to_switch_on
+    draft = await suggest(ctx, principal, agent_id=agent.id)     # Suggestion: tabs, why, source, to_allow
     fits = await fit(ctx, principal, agent_id=agent.id)          # every policy: fits · short · more, and why
 """
 
@@ -40,10 +40,10 @@ from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.gateway import Gateway, as_text
-from invana.backend.policies.models import LEVELS, AccessPolicy, FileAccess, Level, StepKind, StepState
+from invana.backend.policies.models import LEVELS, AccessPolicy, FileAccess, Level, Mode, StepKind, StepState
 from invana.backend.policies.overview import map_model
 from invana.backend.policies.starter import ensure_starter
-from invana.backend.policies.store import FieldLevel, ModelLevel, PolicyIn, ToolSwitch, own_policy, visible
+from invana.backend.policies.store import FieldLevel, ModelLevel, PolicyIn, ToolMode, own_policy, visible
 
 log = get_logger(__name__)
 
@@ -62,11 +62,11 @@ class Drafting:
 
 
 class Suggestion(PolicyIn):
-    """A draft policy, why each row is in it, how it was made, and the tools the person must switch on."""
+    """A draft policy, why each row is in it, how it was made, and the tools the person must allow."""
 
     why: dict[str, str] = Field(default_factory=dict)  # a field target or server/tool → the words it came from
     source: Literal["llm", "names"]
-    to_switch_on: list[str] = Field(default_factory=list)  # server/tool: needed, left off; refused until switched on
+    to_allow: list[str] = Field(default_factory=list)  # server/tool: needed, left deny; refused until allowed
     lines: int = 0  # lines of the instructions it read
 
 
@@ -138,7 +138,7 @@ def _by_names(agent: Agent, fields: list[_Field], tools: list[_Tool]) -> Suggest
             out.why[f.target] = f"names {f.type_name} and {f.prop}"
     for t in tools:
         if _named(t.name, words):
-            out.tools.append(ToolSwitch(connection_id=t.server.id, tool=t.name, on=False))
+            out.tools.append(ToolMode(connection_id=t.server.id, tool=t.name, mode=Mode.DENY))
             out.why[f"{t.server.name}/{t.name}"] = f"names {t.name}"
     return out
 
@@ -187,7 +187,7 @@ async def _ask_llm(
     shown = [
         f for f in fields if reach[f.graph.id].field(f"{f.model.name}.{f.type_name}", f.prop).level is not Level.HIDDEN
     ]
-    offered = [t for t in tools if cap.tool(t.server.id, t.name)]
+    offered = [t for t in tools if cap.tool(t.server.id, t.name) is not Mode.DENY]
     catalogue = "\n".join(
         [f"- {f.target} ({f.range})" for f in shown]
         + [f"- {t.server.name}/{t.name} ({t.verb}): {t.description}" for t in offered]
@@ -246,13 +246,13 @@ def _read(text: str, agent: Agent, fields: list[_Field], tools: list[_Tool]) -> 
         out.why[f.target] = str(row.get("why") or "")[:200]
     for row in data.get("tools") or []:
         if isinstance(row, dict) and (t := by_tool.get(str(row.get("tool")))) is not None:
-            out.tools.append(ToolSwitch(connection_id=t.server.id, tool=t.name, on=False))
+            out.tools.append(ToolMode(connection_id=t.server.id, tool=t.name, mode=Mode.DENY))
             out.why[f"{t.server.name}/{t.name}"] = str(row.get("why") or "")[:200]
     return out
 
 
 def _finish(out: Suggestion, fields: list[_Field]) -> Suggestion:
-    """Add each model a field is drafted for, at Metadata only, and list the tools to switch on."""
+    """Add each model a field is drafted for, at Metadata only, and list the tools to allow."""
     seen = set()
     by_target = {f.target: f for f in fields}
     for row in out.fields:
@@ -260,7 +260,7 @@ def _finish(out: Suggestion, fields: list[_Field]) -> Suggestion:
         if (f.graph.name, f.model.name) not in seen:
             seen.add((f.graph.name, f.model.name))
             out.models.append(ModelLevel(graph=f.graph.name, model=f.model.name))
-    out.to_switch_on = [k for k in out.why if k not in by_target]  # every suggested tool starts off
+    out.to_allow = [k for k in out.why if k not in by_target]  # every suggested tool starts deny
     return out
 
 
@@ -275,7 +275,7 @@ async def suggest(
     session: AsyncSession, drafting: Drafting, principal: Principal, *, agent_id: uuid.UUID
 ) -> Suggestion:
     """A draft policy from the agent's instructions, by the person's LLM when it may read the names, else by the
-    names the instructions spell out; nothing is saved and no tool is switched on."""
+    names the instructions spell out; nothing is saved and no tool is allowed."""
     agent = await _agent(session, principal, agent_id)
     found = await _catalogue(session, drafting, principal)
     _, fields, tools = found
@@ -292,7 +292,7 @@ class CoveredModel(BaseModel):
 
 
 class Covers(BaseModel):
-    """What a policy covers: its models with their field counts, the paths it opens and the tools it switches on."""
+    """What a policy covers: its models with their field counts, the paths it opens and the tools it does not deny."""
 
     models: list[CoveredModel]
     paths: list[str]
@@ -333,7 +333,9 @@ def _fit_of(policy: Policy, found: _Catalogue, draft: Suggestion) -> Fit:
         ):
             more.append(f.target)
     refused = [
-        f"{servers.get(t.connection_id, '')}/{t.tool}" for t in draft.tools if not policy.tool(t.connection_id, t.tool)
+        f"{servers.get(t.connection_id, '')}/{t.tool}"
+        for t in draft.tools
+        if policy.tool(t.connection_id, t.tool) is not Mode.ALLOW
     ]
     verdict = (
         "short_and_more" if (short or refused) and more else "short" if short or refused else "more" if more else "fits"
@@ -355,7 +357,7 @@ def _fit_of(policy: Policy, found: _Catalogue, draft: Suggestion) -> Fit:
         covers=Covers(
             models=covered,
             paths=[glob for rows in policy.paths.values() for glob, access in rows if access is not FileAccess.NONE],
-            tools=sorted(t for switches in policy.tools.values() for t, on in switches.items() if on),
+            tools=sorted(t for modes in policy.tools.values() for t, mode in modes.items() if mode is not Mode.DENY),
         ),
     )
 
@@ -400,7 +402,7 @@ async def fits_of_policy(
     _, fields, tools = found
     out = []
     for agent in await session.scalars(
-        select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.builtin.desc(), Agent.name)
+        select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.builtin_key.is_(None), Agent.name)
     ):
         f = _fit_of(policy, found, _finish(_by_names(agent, fields, tools), fields))
         out.append(AgentFit(agent_id=agent.id, verdict=f.verdict, short=f.short, refused=f.refused))

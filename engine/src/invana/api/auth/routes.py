@@ -15,7 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.api.auth.deps import CurrentPrincipal
 from invana.api.deps import AccessContextDep, DatabaseDep, RecorderDep, SettingsDep, mark_recorded
-from invana.backend.access.auth.api_key import MAX_NAME_LENGTH, create_api_key, list_api_keys, revoke_api_key
+from invana.backend.access.auth.api_key import (
+    MAX_NAME_LENGTH,
+    act_as,
+    create_api_key,
+    list_api_keys,
+    revoke_api_key,
+)
 from invana.backend.access.auth.tokens import (
     RefreshRefused,
     issue_access_token,
@@ -34,6 +40,7 @@ from invana.backend.access.identity.users import (
     is_last_admin,
 )
 from invana.backend.access.record.recorder import AccessAction, Outcome, list_sign_ins
+from invana.backend.ai.agents import get_agent
 from invana.backend.connectors.storage import ensure_default_storage
 from invana.backend.core.config import Environment, Settings
 from invana.backend.core.db import Database
@@ -128,10 +135,17 @@ class TokenOut(BaseModel):
 
 
 class ApiKeyIn(BaseModel):
-    """What a new API key is for, and optionally when it expires."""
+    """What a new API key is for, optionally when it expires, and the agent it acts as over MCP."""
 
     name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+    agent_id: uuid.UUID | None = None
+
+
+class ActsAsIn(BaseModel):
+    """The agent a key acts as over MCP; null: none, and the key cannot use ``/mcp``."""
+
+    agent_id: uuid.UUID | None
 
 
 class ApiKeyOut(BaseModel):
@@ -145,6 +159,7 @@ class ApiKeyOut(BaseModel):
     expires_at: datetime | None
     last_used_at: datetime | None
     created_at: datetime
+    agent_id: uuid.UUID | None  # the agent it acts as over MCP
 
 
 class NewApiKeyOut(BaseModel):
@@ -155,6 +170,7 @@ class NewApiKeyOut(BaseModel):
     prefix: str
     key: str
     expires_at: datetime | None
+    agent_id: uuid.UUID | None
 
 
 RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
@@ -371,11 +387,18 @@ async def deactivate(
 
 @router.post("/api-keys", status_code=status.HTTP_201_CREATED)
 async def create_key(
-    body: ApiKeyIn, principal: CurrentPrincipal, database: DatabaseDep, recorder: RecorderDep, context: AccessContextDep
+    body: ApiKeyIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    settings: SettingsDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
 ) -> NewApiKeyOut:
-    """Create an API key for the signed-in user."""
+    """Create an API key for the signed-in user, acting as one of their agents or none."""
     async with database.session() as session:
-        new = await create_api_key(session, principal.user_id, body.name, body.expires_in_days)
+        if body.agent_id is not None:
+            await get_agent(session, principal, settings, body.agent_id)  # another person's is not found
+        new = await create_api_key(session, principal.user_id, body.name, body.expires_in_days, body.agent_id)
     key = new.api_key
     await recorder.record(
         AccessAction.API_KEY_CREATED,
@@ -384,9 +407,11 @@ async def create_key(
         user_id=principal.user_id,
         username=principal.username,
         via=principal.via,
-        detail={"name": key.name, "prefix": key.prefix},
+        detail={"name": key.name, "prefix": key.prefix, "agent_id": str(key.agent_id) if key.agent_id else None},
     )
-    return NewApiKeyOut(id=key.id, name=key.name, prefix=key.prefix, key=new.key, expires_at=key.expires_at)
+    return NewApiKeyOut(
+        id=key.id, name=key.name, prefix=key.prefix, key=new.key, expires_at=key.expires_at, agent_id=key.agent_id
+    )
 
 
 @router.get("/api-keys")
@@ -394,6 +419,34 @@ async def list_keys(principal: CurrentPrincipal, database: DatabaseDep) -> list[
     """List the signed-in user's live API keys."""
     async with database.session() as session:
         return [ApiKeyOut.model_validate(k) for k in await list_api_keys(session, principal.user_id)]
+
+
+@router.patch("/api-keys/{key_id}", responses={404: {}})
+async def change_key(
+    key_id: uuid.UUID,
+    body: ActsAsIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    settings: SettingsDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> ApiKeyOut:
+    """Set the agent one of the signed-in user's keys acts as over MCP, or none."""
+    async with database.session() as session:
+        if body.agent_id is not None:
+            await get_agent(session, principal, settings, body.agent_id)  # another person's is not found
+        key = await act_as(session, principal.user_id, key_id, body.agent_id)
+        out = ApiKeyOut.model_validate(key)
+    await recorder.record(
+        AccessAction.API_KEY_CHANGED,
+        context,
+        status=200,
+        user_id=principal.user_id,
+        username=principal.username,
+        via=principal.via,
+        detail={"name": out.name, "prefix": out.prefix, "agent_id": str(out.agent_id) if out.agent_id else None},
+    )
+    return out
 
 
 @router.delete("/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT, responses={404: {}})

@@ -241,7 +241,7 @@ export function usePreview(tabs: PolicyIn, graph: string, type: string) {
 	});
 }
 
-/** A draft from the agent's instructions, each row with the words it came from; no tool is switched on. */
+/** A draft from the agent's instructions, each row with the words it came from; every drafted tool starts at Deny. */
 export function useSuggestion(agent: string) {
 	return useQuery<Suggestion>({
 		queryKey: policyKeys.suggest(agent),

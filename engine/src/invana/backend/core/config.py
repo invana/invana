@@ -83,10 +83,13 @@ class Settings(BaseSettings):
     load_max_bytes: int = Field(default=500_000_000, ge=1)  # the largest upload a load accepts
     assistant_max_steps: int = Field(default=12, ge=1, le=40)  # tool calls the LLM may make in one turn
     assistant_max_tokens: int = Field(default=4_096, ge=256, le=32_000)  # the most each LLM step may write
+    assistant_ask_hours: int = Field(default=24, ge=1, le=720)  # hours a tool request waits before it expires
     assistant_keep_days: int = Field(
         default=90, ge=-1, le=3_650
     )  # days a session is kept after its last turn; -1 for ever
     access_events_keep_days: int = Field(default=365, ge=-1, le=36_500)  # days an access event is kept; -1 for ever
+    mcp_enabled: bool = False  # serve Personal MCP at /mcp; off, /mcp is 404
+    mcp_calls_per_minute: int = Field(default=60, ge=1, le=10_000)  # requests to /mcp one API key may make a minute
 
     @model_validator(mode="after")
     def _check(self) -> Self:

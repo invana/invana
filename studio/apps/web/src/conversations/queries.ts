@@ -63,10 +63,12 @@ export function useConversations(f: ConversationFilters) {
 export function useDeleteConversation() {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: async (c: { graph: string; id: string }) => {
+		mutationFn: async (id: string) => {
 			const { error } = await api.DELETE(
-				"/api/graphs/{graph}/assistant/sessions/{session_id}",
-				{ params: { path: { graph: c.graph, session_id: c.id } } },
+				"/api/assistant/sessions/{session_id}",
+				{
+					params: { path: { session_id: id } },
+				},
 			);
 			if (error) throw new Error(problemMessage(error));
 		},

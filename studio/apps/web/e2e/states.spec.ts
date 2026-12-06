@@ -1,6 +1,6 @@
 /**
  * The header, the states and the page titles every page shares: Invana links to
- * Home, the product dropdown shows only in a Graph, Setup sits before the
+ * Home, the product dropdown shows on every page, Setup sits before the
  * Assistant and Full screen is last; a missing Graph or World says "isn't here"
  * with a link back; Home never shows first-run while it loads; every page has one
  * h1 and no tree has an "All" row. Reads only; nothing is created.
@@ -19,18 +19,25 @@ async function signIn(page: Page) {
 const product = (page: Page) =>
 	page.getByRole("button", { name: "Product", exact: true });
 
-test("Invana links to Home; the product dropdown is only in a Graph", async ({
+test("Invana links to Home; the product dropdown shows on every page", async ({
 	page,
 }) => {
 	await signIn(page);
 	await page.goto("/");
-	await expect(product(page)).toHaveCount(0);
+	await expect(product(page)).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Graph", exact: true }),
+	).toContainText("No Graph");
+	await product(page).click();
+	await expect(page.getByText("Access", { exact: true }).first()).toBeVisible();
+	await expect(page.getByText("Agents", { exact: true }).first()).toBeVisible();
+	await page.keyboard.press("Escape");
 
 	await page.goto(`/g/${E2E_GRAPH}/explore`);
 	await expect(product(page)).toBeVisible();
 	await page.getByRole("link", { name: "Invana, Home" }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(product(page)).toHaveCount(0);
+	await expect(product(page)).toBeVisible();
 });
 
 test("Setup sits left of the Assistant and Full screen is last", async ({

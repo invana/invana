@@ -100,7 +100,7 @@ def test_check_access_names_the_side_that_limits_a_tool(
     body = {"name": "alerts", "kind": "webhook", "config": {"url": "https://example.com/hook"}}
     hook = client.post("/api/connections", json=body, headers=admin).json()["id"]
 
-    async def switch_on() -> None:
+    async def allow_tool() -> None:
         database = Database(settings)
         try:
             async with database.session() as session:
@@ -108,9 +108,9 @@ def test_check_access_names_the_side_that_limits_a_tool(
         finally:
             await database.dispose()
 
-    asyncio.run(switch_on())
+    asyncio.run(allow_tool())
     agent = client.post("/api/agents", json={"name": "Pager"}, headers=admin).json()["id"]
-    tools = {"name": "Pager job", "tools": [{"connection_id": hook, "tool": "send", "on": True}]}
+    tools = {"name": "Pager job", "tools": [{"connection_id": hook, "tool": "send", "mode": "allow"}]}
     policy = client.post("/api/policies", json=tools, headers=admin).json()["id"]
     client.post(f"/api/policies/{policy}/attachments", json={"agent_id": agent}, headers=admin)
     params = {"agent": agent, "destination": hook}
@@ -120,9 +120,9 @@ def test_check_access_names_the_side_that_limits_a_tool(
     capped = client.get("/api/policies/check", params=params, headers=admin).json()
 
     assert (uncapped["job"], uncapped["cap"], uncapped["can_run"]) == ("Pager job", None, False)
-    assert [(t["tool"], t["gets"], t["limited_by"]) for t in uncapped["tools"]] == [("send", False, "cap")]
+    assert [(t["tool"], t["gets"], t["limited_by"]) for t in uncapped["tools"]] == [("send", "deny", "cap")]
     assert capped["can_run"] is True
-    assert [(t["tool"], t["gets"], t["limited_by"]) for t in capped["tools"]] == [("send", True, None)]
+    assert [(t["tool"], t["gets"], t["limited_by"]) for t in capped["tools"]] == [("send", "allow", None)]
 
 
 def test_an_evidence_pack_verifies_and_a_changed_file_fails_its_hash(

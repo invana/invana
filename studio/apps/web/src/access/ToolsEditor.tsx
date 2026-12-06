@@ -1,19 +1,20 @@
 /**
- * Which tools of the person's MCP servers a policy's agents may call. The policy's Tools tab and the New
- * policy wizard's third step both edit with it.
+ * What a policy's agents may do with each tool: **Allow** runs it, **Ask** waits for the person, **Deny**
+ * refuses it. The policy's Tools tab and the New policy wizard's third step both edit with it.
  *
  *     <ToolsEditor value={draft} onChange={setDraft} layout="tab" why={suggestion.why} />
  *
- * A tool not switched on is Hidden; a server just added starts with every tool off and is held here until
- * one is switched on. A tool off in Settings is off for everyone, so its switch here is off too. A
- * suggestion is never switched on for the person. Without `onChange` every switch is read-only.
+ * An MCP server's tools: a server just added starts with every tool at Deny, and is held here until one is
+ * named. A tool off in Settings is off for everyone, so it reads Deny here and cannot be changed. A
+ * suggestion starts at Deny. Invana's own tools, by skill (the tab only): each is Allow until the policy
+ * names it; setting one back to Allow drops its name. Without `onChange` every control is read-only.
  */
 
-import { Switch } from "@invana/forms";
 import {
 	Badge,
 	Button,
 	linkVariants,
+	SegmentedControl,
 	Table,
 	TableBody,
 	TableCell,
@@ -21,9 +22,10 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Plus, Server } from "lucide-react";
+import { Plus, Server, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
+import { useSkills } from "@/agents/queries";
 import { PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
@@ -38,6 +40,8 @@ import {
 	RemovableChip,
 	StepPanel,
 	Suggested,
+	TOOL_MODES,
+	type ToolMode,
 } from "./parts";
 import { accessPaths } from "./paths";
 import { type PolicyIn, useOverview, usePolicies } from "./queries";
@@ -57,13 +61,75 @@ const VERB_TONE: Record<string, "muted" | "warning" | "destructive"> = {
 	delete: "destructive",
 };
 
-/** Why a suggested tool is left off: at the foot of the Tools step's last panel. */
-const NEVER_ON = (
+/** Why a suggested tool starts at Deny: at the foot of the Tools step's last panel. */
+const STARTS_AT_DENY = (
 	<span className="text-muted-foreground text-sm">
-		A suggestion is never switched on for you: a tool can send data out, so you
-		switch it on.
+		A suggestion starts at Deny: a tool can send data out, so you pick Allow, or
+		Ask to approve each call.
 	</span>
 );
+
+type Mode = ToolMode;
+
+/** A tool's mode in the policy: as named, else Allow for Invana's own (`connection` null) and Deny for an MCP tool. */
+function modeOf(
+	value: PolicyIn,
+	connection: string | null,
+	tool: string,
+): Mode {
+	const named = value.tools.find(
+		(t) => (t.connection_id ?? null) === connection && t.tool === tool,
+	);
+	return named?.mode ?? (connection === null ? "allow" : "deny");
+}
+
+/** The policy with one tool's mode set; Invana's own tool set to Allow is no longer named, as Allow is its default. */
+function withMode(
+	value: PolicyIn,
+	connection: string | null,
+	tool: string,
+	mode: Mode,
+): PolicyIn {
+	const same = (t: PolicyIn["tools"][number]) =>
+		(t.connection_id ?? null) === connection && t.tool === tool;
+	if (connection === null && mode === "allow")
+		return { ...value, tools: value.tools.filter((t) => !same(t)) };
+	return {
+		...value,
+		tools: value.tools.some(same)
+			? value.tools.map((t) => (same(t) ? { ...t, mode } : t))
+			: [...value.tools, { connection_id: connection, tool, mode }],
+	};
+}
+
+/**
+ * Allow · Ask · Deny for one tool, the kit's three-way control. `held`: off in Settings, so it reads Deny and
+ * cannot be changed here. Without `onChange` it is read-only.
+ */
+function ModeControl({
+	tool,
+	mode,
+	held = false,
+	onChange,
+}: {
+	tool: string;
+	mode: Mode;
+	held?: boolean;
+	onChange?: (mode: Mode) => void;
+}) {
+	return (
+		<SegmentedControl
+			aria-label={`Mode for ${tool}`}
+			size="xs"
+			options={
+				held ? TOOL_MODES.map((o) => ({ ...o, disabled: true })) : TOOL_MODES
+			}
+			value={held ? "deny" : mode}
+			readOnly={!onChange}
+			onValueChange={(next) => onChange?.(next as Mode)}
+		/>
+	);
+}
 
 interface Props {
 	value: PolicyIn;
@@ -136,7 +202,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 							onChange={onChange}
 							why={why}
 							steps
-							foot={i === shown.length - 1 ? NEVER_ON : undefined}
+							foot={i === shown.length - 1 ? STARTS_AT_DENY : undefined}
 						/>
 					))}
 					{shown.length === 0 && (
@@ -144,7 +210,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 							<span className="text-muted-foreground text-sm">
 								pick a server first
 							</span>
-							{NEVER_ON}
+							{STARTS_AT_DENY}
 						</StepPanel>
 					)}
 				</div>
@@ -167,7 +233,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 					{onChange && (
 						<ChoicePopover
 							title="Add an MCP server"
-							note="A server added starts with every tool off."
+							note="A server added starts with every tool at Deny."
 							trigger={
 								<Button size="sm" variant="outline">
 									<Plus />
@@ -179,7 +245,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 						</ChoicePopover>
 					)}
 					<span className="text-muted-foreground">
-						· a tool not switched on is Hidden
+						· a server's tool starts at Deny
 					</span>
 				</div>
 				{shown.map((s) => (
@@ -192,6 +258,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 						steps={false}
 					/>
 				))}
+				<InvanaTools value={value} onChange={onChange} />
 			</div>
 			<div className="flex flex-col gap-4">
 				<StepPanel title="What a call may carry">
@@ -201,11 +268,14 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 						Readable on both; a Masked name stays a stand-in in the call.
 					</span>
 				</StepPanel>
-				<StepPanel title="Three switches, one call">
+				<StepPanel title="Settings, this policy, the cap">
 					<dl className="flex flex-col text-sm">
 						{[
-							["Settings", "is the tool on in this install? (admin)"],
-							["This policy", "may these agents call it?"],
+							["Settings", "on or off, for Studio and agents alike"],
+							[
+								"This policy",
+								"Allow runs it · Ask waits for you · Deny refuses",
+							],
 							["The server's cap", "what may a call to it carry?"],
 						].map(([what, asks]) => (
 							<div
@@ -218,7 +288,7 @@ export function ToolsEditor({ value, onChange, layout, why }: Props) {
 						))}
 					</dl>
 					<span className="text-muted-foreground text-sm">
-						A call goes through only when all three allow it.
+						The strictest wins: off in Settings is Deny.
 					</span>
 				</StepPanel>
 			</div>
@@ -249,26 +319,6 @@ function ServerSection({
 	const cap = dest?.cap_id
 		? policies.data?.find((p) => p.id === dest.cap_id)?.name
 		: undefined;
-	const on = (tool: string) =>
-		value.tools.some(
-			(t) => t.connection_id === server.id && t.tool === tool && t.on,
-		);
-	const set = (tool: string, next: boolean) => {
-		const listed = value.tools.some(
-			(t) => t.connection_id === server.id && t.tool === tool,
-		);
-		onChange?.({
-			...value,
-			tools: listed
-				? value.tools.map((t) =>
-						t.connection_id === server.id && t.tool === tool
-							? { ...t, on: next }
-							: t,
-					)
-				: [...value.tools, { connection_id: server.id, tool, on: next }],
-		});
-	};
-
 	const table = tools.isPending ? (
 		<Loading />
 	) : tools.isError ? (
@@ -280,7 +330,7 @@ function ServerSection({
 					<TableHead>Tool</TableHead>
 					<TableHead>Verb</TableHead>
 					{!steps && <TableHead>Does</TableHead>}
-					<TableHead>May call</TableHead>
+					<TableHead>Mode</TableHead>
 					<TableHead />
 				</TableRow>
 			</TableHeader>
@@ -303,11 +353,14 @@ function ServerSection({
 							</TableCell>
 						)}
 						<TableCell>
-							<Switch
-								aria-label={`May call ${t.name}`}
-								checked={t.on && on(t.name)}
-								disabled={!onChange || !t.on}
-								onCheckedChange={(next) => set(t.name, next)}
+							<ModeControl
+								tool={t.name}
+								mode={modeOf(value, server.id, t.name)}
+								held={!t.on}
+								onChange={
+									onChange &&
+									((mode) => onChange(withMode(value, server.id, t.name, mode)))
+								}
 							/>
 						</TableCell>
 						<TableCell className="text-sm">
@@ -370,6 +423,69 @@ function ServerSection({
 			}
 		>
 			<div className="overflow-x-auto border">{table}</div>
+		</StepPanel>
+	);
+}
+
+/**
+ * Invana's own tools, by skill: each Allow until the policy names it Ask or Deny. A tool in more than one skill
+ * (`propose`) is one row, its skills listed.
+ */
+function InvanaTools({
+	value,
+	onChange,
+}: {
+	value: PolicyIn;
+	onChange?: (next: PolicyIn) => void;
+}) {
+	const skills = useSkills();
+	if (skills.isPending) return <Loading />;
+	if (skills.isError) return <ErrorAlert error={skills.error} />;
+	const tools = new Map<string, string[]>();
+	for (const s of skills.data)
+		for (const { name } of s.tools)
+			tools.set(name, [...(tools.get(name) ?? []), s.name]);
+	return (
+		<StepPanel
+			title={
+				<span className="flex items-center gap-2">
+					<Sparkles aria-hidden className="size-3.5 text-primary" />
+					Invana · its own tools
+				</span>
+			}
+			hint="Allow until this policy names one"
+		>
+			<div className="overflow-x-auto border">
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Tool</TableHead>
+							<TableHead>Mode</TableHead>
+							<TableHead>Skill</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{[...tools].map(([tool, of]) => (
+							<TableRow key={tool}>
+								<TableCell className="font-mono">{tool}</TableCell>
+								<TableCell>
+									<ModeControl
+										tool={tool}
+										mode={modeOf(value, null, tool)}
+										onChange={
+											onChange &&
+											((mode) => onChange(withMode(value, null, tool, mode)))
+										}
+									/>
+								</TableCell>
+								<TableCell className="font-mono text-muted-foreground text-sm">
+									{of.join(" · ")}
+								</TableCell>
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
+			</div>
 		</StepPanel>
 	);
 }

@@ -59,7 +59,7 @@ def test_what_sees_nothing_and_the_map_follow_what_is_attached(
     before = client.get("/api/policies/sees-nothing", headers=admin).json()
     job = client.post(
         "/api/policies",
-        json={"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]},
+        json={"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "allow"}]},
         headers=admin,
     ).json()["id"]
     client.post(f"/api/policies/{job}/attachments", json={"agent_id": w["agent"]}, headers=admin)
@@ -85,7 +85,7 @@ def test_limits_name_each_destination_and_impact_names_who_gains_a_tool(
 ) -> None:
     admin = _bearer(client, add_user("grace"))
     w = _world(client, admin)
-    tabs = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "on": False}]}
+    tabs = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "deny"}]}
     job = client.post("/api/policies", json=tabs, headers=admin).json()["id"]
     client.post(f"/api/policies/{job}/attachments", json={"agent_id": w["agent"]}, headers=admin)
     starter = client.get("/api/policies", headers=admin).json()[0]["id"]
@@ -95,7 +95,7 @@ def test_limits_name_each_destination_and_impact_names_who_gains_a_tool(
     capping = client.get(f"/api/policies/{starter}", headers=admin).json()["attached"]
     gains = client.post(
         f"/api/policies/{job}/impact",
-        json={**tabs, "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]},
+        json={**tabs, "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "allow"}]},
         headers=admin,
     ).json()
 
@@ -132,7 +132,7 @@ def test_a_policy_that_leaves_a_needed_tool_off_is_short_and_one_that_switches_i
 ) -> None:
     admin = _bearer(client, add_user("grace"))
     w = _world(client, admin)
-    on = {"name": "Pager on", "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]}
+    on = {"name": "Pager on", "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "allow"}]}
     client.post("/api/policies", json=on, headers=admin)
 
     fits = client.post("/api/policies/fit", json={"agent_id": w["agent"]}, headers=admin).json()
@@ -161,7 +161,7 @@ def test_drafting_by_an_llm_sends_nothing_to_one_without_a_cap(
     assert steps_before == 0  # nothing was sent to the uncapped LLM
     assert capped["source"] in ("llm", "names")  # a 0.5B LLM may answer with no JSON; then the names it spells out
     assert steps["total"] == 1
-    assert all(t["on"] is False for t in capped["tools"])
+    assert all(t["mode"] == "deny" for t in capped["tools"])
 
 
 def _runs(settings: Settings, username: str, agent_id: str, now_llm: str) -> None:
@@ -254,7 +254,7 @@ def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gi
     assert client.post("/api/graphs/airways/guardrails", json=rail, headers=admin).status_code == 201
     less = {"name": "Routes less", "models": [model], "fields": [hidden]}
     client.post("/api/policies", json=less, headers=admin)
-    tools = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}]}
+    tools = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "allow"}]}
     job = client.post("/api/policies", json=tools, headers=admin).json()["id"]
     client.post(f"/api/policies/{job}/attachments", json={"agent_id": w["agent"]}, headers=admin)
 
@@ -346,7 +346,7 @@ def test_raising_a_cap_names_who_gains_a_path_and_who_gains_nothing_and_why(
     job = {
         "name": "Cases",
         "paths": [{"connection_id": store, "path": "cases/**", "access": "read"}],
-        "tools": [{"connection_id": w["hook"], "tool": "send", "on": True}],
+        "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "allow"}],
     }
     cases = client.post("/api/policies", json=job, headers=admin).json()["id"]
     client.post(f"/api/policies/{cases}/attachments", json={"agent_id": w["agent"]}, headers=admin)

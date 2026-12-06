@@ -8,7 +8,6 @@
  */
 import { expect, type Page, test } from "@playwright/test";
 import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
-import { E2E_ASSISTANT_LLM } from "./airways";
 
 const QUESTION = "How many airports are on this board?";
 const TRIES = 3;
@@ -24,7 +23,11 @@ async function signIn(page: Page) {
 /** Draw the node type `type` from the left; the new board opens. */
 async function draw(page: Page, type: string) {
 	const before = page.url();
-	await page.getByRole("button", { name: new RegExp(`^${type} `) }).click();
+	// Types live in the Model explorer; open it unless it is already open.
+	const drawn = page.getByRole("button", { name: new RegExp(`^${type} `) });
+	if (!(await drawn.isVisible()))
+		await page.getByRole("button", { name: "Model explorer" }).click();
+	await drawn.click();
 	await expect(page).toHaveURL(/\/explore\/boards\//);
 	await expect(page).not.toHaveURL(before);
 	return page.url().match(/\/boards\/([^/?]+)/)?.[1] as string;
@@ -76,15 +79,6 @@ test("a board keeps its own conversation, and a fork shows where it left off", a
 	await expect(question).toHaveCount(0);
 
 	// 2. The first question links the conversation to the board.
-	const llm = page.getByRole("button", { name: "LLM" });
-	if (await llm.isVisible()) {
-		await llm.click();
-		await page
-			.getByRole("option", {
-				name: new RegExp(`^(✓\\s*)?${E2E_ASSISTANT_LLM}`),
-			})
-			.click();
-	}
 	for (let i = 0; i < TRIES && !(await question.isVisible()); i++)
 		await ask(page, QUESTION);
 	await expect(question).toBeVisible();

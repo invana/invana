@@ -202,7 +202,7 @@ export function CallSheet({
 	const ids = (placed?.call.writes ? placed.blocks : [])
 		.filter((b) => b.kind === "proposal")
 		.map((b) => String(b.id));
-	const found = useProposals(where.graph, ids);
+	const found = useProposals(ids);
 	if (!selected || !placed) return null;
 	const proposals = found.flatMap((q, i) =>
 		q.data

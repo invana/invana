@@ -1,12 +1,12 @@
 /**
- * The assistant on a throwaway Graph over the test Neo4j
- * (the e2e databases), thinking with an LLM in use that
+ * The assistant, thinking with an LLM in use that
  * takes tools — LM Studio's `qwen/qwen3.6-35b-a3b` unless `E2E_ASSISTANT_LLM`
  * names another. A person adds airport as context, asks for a property and
- * accepts it into the draft; asks for the Irish airports and applies the
- * filters to Records. A small LLM samples, so each question is asked up to
- * three times. The Graph, its connection, its nodes and its indexes are
- * removed afterwards.
+ * accepts it into the draft (on the shared `e2e-airways` Graph, the one the
+ * LLM's cap policy covers; the draft is discarded afterwards, so its published
+ * model never changes); asks for the Irish airports of it and applies the
+ * filters to Records. A small LLM samples, so each
+ * question is asked up to three times.
  */
 import {
 	type APIRequestContext,
@@ -15,25 +15,24 @@ import {
 	request,
 	test,
 } from "@playwright/test";
-import { E2E_PASSWORD, E2E_USER } from "./account";
-import { E2E_ASSISTANT_LLM } from "./airways";
-import { cypher } from "./compose";
+import { E2E_GRAPH, E2E_PASSWORD, E2E_USER } from "./account";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
-const LLM = E2E_ASSISTANT_LLM;
-const RUN = Date.now();
-const GRAPH = `e2e-assistant-${RUN}`;
-const MODEL = "Air";
-const LABEL = "E2EAirport";
+const MODEL = "AirRoutes";
 const TRIES = 3;
 
 let api: APIRequestContext;
-let connectionId = "";
 
 async function ok(response: Promise<import("@playwright/test").APIResponse>) {
 	const r = await response;
 	expect(r.ok(), `${r.url()} → ${r.status()} ${await r.text()}`).toBe(true);
 	return r.status() === 204 ? null : r.json();
+}
+
+/** Throw away the draft the accept test opens, so the shared Graph's published model is never changed. */
+async function discardDraft() {
+	const model = `/api/graphs/${E2E_GRAPH}/models/${MODEL}`;
+	if ((await ok(api.get(model))).draft) await ok(api.delete(`${model}/draft`));
 }
 
 test.beforeAll(async () => {
@@ -48,58 +47,14 @@ test.beforeAll(async () => {
 		baseURL: ENGINE,
 		extraHTTPHeaders: { authorization: `Bearer ${login.access_token}` },
 	});
-	cypher(`MATCH (n:${LABEL}) DETACH DELETE n`);
-	cypher(
-		`CREATE (:${LABEL} {code: 'DUB', country: 'IE'}), (:${LABEL} {code: 'SNN', country: 'IE'}), (:${LABEL} {code: 'FRA', country: 'DE'})`,
-	);
-	connectionId = (
-		await ok(
-			api.post("/api/connections", {
-				data: {
-					name: GRAPH,
-					kind: "neo4j",
-					config: { uri: "bolt://localhost:7688", password: "testpassword" },
-				},
-			}),
-		)
-	).id;
-	await ok(
-		api.post("/api/graphs", {
-			data: { name: GRAPH, connection_id: connectionId },
-		}),
-	);
-	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
-	await ok(api.post(`/api/graphs/${GRAPH}/models`, { data: { name: MODEL } }));
-	await ok(
-		api.post(`${model}/draft/node-types`, {
-			data: {
-				name: "airport",
-				label: LABEL,
-				properties: [
-					{ name: "code", key: true, required: true },
-					{ name: "country" },
-				],
-			},
-		}),
-	);
-	await ok(api.post(`${model}/publish`, { data: { note: "e2e" } }));
+	await discardDraft();
+});
+
+test.afterEach(async () => {
+	await discardDraft();
 });
 
 test.afterAll(async () => {
-	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
-	// Publish a version without the type, so its indexes leave the test Neo4j too.
-	if (!(await ok(api.get(model))).draft) await ok(api.post(`${model}/draft`));
-	const draft = await ok(api.get(model));
-	for (const t of draft.draft_version.node_types)
-		await ok(api.delete(`${model}/draft/node-types/${t.key}`));
-	await ok(
-		api.post(`${model}/publish`, {
-			data: { note: "e2e", drop_undeclared: true },
-		}),
-	);
-	cypher(`MATCH (n:${LABEL}) DETACH DELETE n`);
-	await ok(api.delete(`/api/graphs/${GRAPH}`));
-	await ok(api.delete(`/api/connections/${connectionId}`));
 	await api.dispose();
 });
 
@@ -111,16 +66,12 @@ async function signIn(page: Page) {
 	await page.getByRole("button", { name: E2E_USER }).waitFor();
 }
 
-/** Open the assistant on a new conversation with the LLM under test. */
+/** Open the assistant on a new conversation; the route's built-in runs on the LLM under test. */
 async function fresh(page: Page) {
 	const panel = page.getByRole("button", { name: "New conversation" });
 	if (!(await panel.isVisible()))
 		await page.getByRole("button", { name: "Assistant", exact: true }).click();
 	await panel.click();
-	await page.getByRole("button", { name: "LLM" }).click();
-	await page
-		.getByRole("option", { name: new RegExp(`^(✓\\s*)?${LLM}`) })
-		.click();
 }
 
 /** Ask, and wait for the answer to settle. */
@@ -142,7 +93,7 @@ test("a person adds airport as context, asks for a property and accepts it into 
 }) => {
 	test.setTimeout(8 * 60_000);
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/model/models/${MODEL}?tab=types`);
+	await page.goto(`/g/${E2E_GRAPH}/model/models/${MODEL}?tab=types`);
 	await page
 		.getByRole("link", { name: "airport", exact: true })
 		.first()
@@ -179,19 +130,21 @@ test("a person asks for the Irish airports and applies the filters to Records", 
 }) => {
 	test.setTimeout(8 * 60_000);
 	await signIn(page);
-	await page.goto(`/g/${GRAPH}/model`);
+	await page.goto(`/g/${E2E_GRAPH}/model`);
 
 	const apply = page.getByRole("button", { name: "Apply to Records" });
 	for (let i = 0; i < TRIES && !(await apply.isVisible()); i++) {
 		await fresh(page);
 		await ask(
 			page,
-			`Which airports in the ${MODEL} model have country equal to IE? Call find_records with where country = IE.`,
+			`Which airports in the AirRoutes model have country equal to IE? Call find_records with model AirRoutes, type airport, where country = IE.`,
 		);
 	}
 	await apply.click();
 
-	await expect(page).toHaveURL(/\/records\/Air\/airport\?.*where=country%3AIE/);
+	await expect(page).toHaveURL(
+		/\/records\/AirRoutes\/airport\?.*where=country%3AIE/,
+	);
 	await expect(page.getByText("Filters from the assistant")).toBeVisible();
 	await expect(
 		page.getByRole("cell", { name: "DUB", exact: true }),
@@ -199,6 +152,7 @@ test("a person asks for the Irish airports and applies the filters to Records", 
 	await expect(
 		page.getByRole("cell", { name: "SNN", exact: true }),
 	).toBeVisible();
+	// The airways data holds many countries; none but Ireland's may remain.
 	await expect(
 		page.getByRole("cell", { name: "FRA", exact: true }),
 	).toHaveCount(0);
