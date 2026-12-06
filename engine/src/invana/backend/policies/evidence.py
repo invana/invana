@@ -16,7 +16,9 @@ import io
 import json
 import uuid
 import zipfile
-from datetime import date, datetime
+from collections import Counter
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -85,9 +87,12 @@ async def evidence_pack(
     *,
     since: date | None = None,
     until: date | None = None,
+    tz: ZoneInfo | None = None,
 ) -> bytes:
-    """The caller's ZIP for a period: their policies as they stand, their policy changes and their steps by day."""
-    since, until, start, end = window(since, until)
+    """The caller's ZIP for a period: their policies as they stand, their policy changes and their steps by day. The
+    days are the person's in ``tz`` (UTC without one), named in the manifest."""
+    local = tz or ZoneInfo("UTC")
+    since, until, start, end = window(since, until, local)
     policies = [p.model_dump(mode="json") for p in await list_policies(session, principal)]
     history = await session.scalars(
         select(AccessEvent)
@@ -99,13 +104,19 @@ async def evidence_pack(
         )
         .order_by(AccessEvent.id)
     )
-    day = func.date(RunStep.created_at)
-    activity = await session.execute(
-        select(day, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state, func.count())
+    # Steps by the hour since the window's first midnight, then each hour's day in ``local``: the person's days,
+    # with no zone name the database must know.
+    hour = func.floor(func.extract("epoch", RunStep.created_at - start) / 3600)
+    by_hour = await session.execute(
+        select(hour, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state, func.count())
         .where(RunStep.user_id == principal.user_id, RunStep.created_at >= start, RunStep.created_at < end)
-        .group_by(day, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state)
-        .order_by(day)
+        .group_by(hour, RunStep.connection_id, RunStep.private, RunStep.kind, RunStep.state)
     )
+    days: Counter[tuple[date, str, str, str, str]] = Counter()
+    for h, connection, private, kind, state, n in by_hour:
+        day = (start + timedelta(hours=int(h))).astimezone(local).date()
+        days[(day, str(connection or ""), "" if private is None else str(private), kind.value, state.value)] += n
+    activity = [(*key, n) for key, n in sorted(days.items())]
     files = {
         "policies.json": json.dumps(policies, indent=2, sort_keys=True).encode(),
         "history.csv": _csv(
@@ -123,7 +134,7 @@ async def evidence_pack(
         ),
         "activity.csv": _csv(
             ["day", "destination_id", "private", "kind", "state", "steps"],
-            [[d, c or "", p, k.value, s.value, n] for d, c, p, k, s, n in activity],
+            [[d, c, p, k, s, n] for d, c, p, k, s, n in activity],
         ),
     }
     key, private = await _install_key(session, box)
@@ -131,6 +142,7 @@ async def evidence_pack(
         {
             "since": since.isoformat(),
             "until": until.isoformat(),
+            "tz": local.key,
             "key_id": str(key.id),
             "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()},
         },

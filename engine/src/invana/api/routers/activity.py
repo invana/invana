@@ -136,10 +136,11 @@ async def undo_write(
 
 
 class EvidenceIn(BaseModel):
-    """The period a pack covers; the last 30 days when left out."""
+    """The period a pack covers, days in ``tz`` (UTC without one); the last 30 days when left out."""
 
     since: date | None = None
     until: date | None = None
+    tz: str | None = None  # an IANA zone, such as Asia/Kolkata
 
 
 @router.post("/evidence", response_class=Response, responses={200: {"content": {"application/zip": {}}}})
@@ -148,7 +149,9 @@ async def evidence(body: EvidenceIn, request: Request, principal: CurrentPrincip
     sign-in."""
     require_fresh(principal)
     async with database.session() as session:
-        pack = await evidence_pack(session, request.app.state.secret_box, principal, since=body.since, until=body.until)
+        pack = await evidence_pack(
+            session, request.app.state.secret_box, principal, since=body.since, until=body.until, tz=zone(body.tz)
+        )
     name = f"invana-evidence-{(body.until or utcnow().date()).isoformat()}.zip"
     return Response(
         pack, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'}

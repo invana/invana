@@ -153,7 +153,7 @@ export function useEvents(f: EventFilters) {
 export async function exportEvidence(when: Window): Promise<void> {
 	const { since, until } = windowDates(when);
 	const { data, error, response } = await api.POST("/api/activity/evidence", {
-		body: { since, until },
+		body: { since, until, tz: TZ },
 		parseAs: "blob",
 	});
 	if (!data) throw new ProblemError(error);

@@ -6,6 +6,7 @@ Runs on the test Postgres and the e2e ``ollama``; no graph database is touched.
 
 import asyncio
 import io
+import json
 import os
 import zipfile
 from collections.abc import Callable
@@ -130,7 +131,8 @@ def test_an_evidence_pack_verifies_and_a_changed_file_fails_its_hash(
     admin = _bearer(client, add_user("grace"))
     client.post("/api/policies", json={"name": "Lab cap"}, headers=admin)
 
-    pack = client.post("/api/activity/evidence", json={}, headers=admin)
+    pack = client.post("/api/activity/evidence", json={"tz": "Asia/Calcutta"}, headers=admin)
+    unknown = client.post("/api/activity/evidence", json={"tz": "Mars/Olympus"}, headers=admin)
     key = client.get("/api/activity/evidence/key", headers=admin).json()[0]["public_key"]
     tampered = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(pack.content)) as original, zipfile.ZipFile(tampered, "w") as copy:
@@ -142,6 +144,8 @@ def test_an_evidence_pack_verifies_and_a_changed_file_fails_its_hash(
     with zipfile.ZipFile(io.BytesIO(pack.content)) as z:
         assert sorted(z.namelist()) == ["activity.csv", "history.csv", "manifest.json", "manifest.sig", "policies.json"]
         assert b"Lab cap" in z.read("history.csv")
+        assert json.loads(z.read("manifest.json"))["tz"] == "Asia/Calcutta"  # whose days the pack counts
+    assert unknown.status_code == 422
     assert verify(pack.content, key)
     assert not verify(tampered.getvalue(), key)
 

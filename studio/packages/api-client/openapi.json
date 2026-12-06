@@ -17863,11 +17863,22 @@
 							}
 						],
 						"title": "Until"
+					},
+					"tz": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Tz"
 					}
 				},
 				"type": "object",
 				"title": "EvidenceIn",
-				"description": "The period a pack covers; the last 30 days when left out."
+				"description": "The period a pack covers, days in ``tz`` (UTC without one); the last 30 days when left out."
 			},
 			"ExpandRow": {
 				"properties": {

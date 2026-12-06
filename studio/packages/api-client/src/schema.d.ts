@@ -5431,13 +5431,15 @@ export interface components {
 		};
 		/**
 		 * EvidenceIn
-		 * @description The period a pack covers; the last 30 days when left out.
+		 * @description The period a pack covers, days in ``tz`` (UTC without one); the last 30 days when left out.
 		 */
 		EvidenceIn: {
 			/** Since */
 			since?: string | null;
 			/** Until */
 			until?: string | null;
+			/** Tz */
+			tz?: string | null;
 		};
 		/**
 		 * ExpandRow
