@@ -13,10 +13,10 @@
 	"dependencies": {
 		"@invana-studio/api-client": "workspace:*",
 		"@invana-studio/connector-icons": "workspace:*",
-		"@invana/forms": "^0.0.40",
-		"@invana/themes": "^0.0.40",
-		"@invana/ui": "^0.0.40",
-		"lucide-react": "^1.24.0",
+		"@invana/forms": "^0.0.41",
+		"@invana/themes": "^0.0.41",
+		"@invana/ui": "^0.0.41",
+		"lucide-react": "^1.88.0",
 		"zustand": "^5.1.0"
 	},
 	"peerDependencies": {
@@ -25,10 +25,10 @@
 	},
 	"devDependencies": {
 		"@invana-studio/config": "workspace:*",
-		"@types/react": "^19.0.0",
+		"@types/react": "^19.3.3",
 		"react": "^19.2.0",
-		"react-router": "^8.5.2",
-		"typescript": "^6.0.0",
-		"vitest": "^5.0.2"
+		"react-router": "^8.5.3",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
 	}
 }
