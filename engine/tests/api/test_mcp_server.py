@@ -66,7 +66,7 @@ def test_off_by_default_mcp_is_not_found(client: TestClient) -> None:
 def test_a_key_acting_as_an_agent_lists_its_exposed_tools_and_finds_records_at_its_jobs_levels_as_a_run_step(
     mcp: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    owner = _bearer(mcp, add_user("grace", admin=True))
+    owner = _bearer(mcp, add_user("grace"))
     db = mcp.post("/api/connections", json={"name": "db", "kind": "neo4j", "config": NEO4J}, headers=owner).json()
     mcp.post("/api/graphs", json={"name": "airways", "connection_id": db["id"]}, headers=owner)
     mcp.post("/api/graphs/airways/models/draft-from-data", json={"name": "Air", "labels": ["airport"]}, headers=owner)

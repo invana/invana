@@ -189,7 +189,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProfileOut"
+									"$ref": "#/components/schemas/UserOut"
 								}
 							}
 						}
@@ -222,7 +222,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/ProfileOut"
+									"$ref": "#/components/schemas/UserOut"
 								}
 							}
 						}
@@ -377,7 +377,7 @@
 			"post": {
 				"tags": ["auth"],
 				"summary": "Deactivate",
-				"description": "Deactivate the signed-in user's own account; the last active platform admin is refused.",
+				"description": "Deactivate the signed-in user's own account; an extension's user hook may refuse it.",
 				"operationId": "deactivate_api_auth_deactivate_post",
 				"requestBody": {
 					"content": {
@@ -587,174 +587,12 @@
 				}
 			}
 		},
-		"/api/access/events": {
+		"/api/access/audit": {
 			"get": {
 				"tags": ["access"],
-				"summary": "Events",
-				"description": "List every access event, newest first, a page at a time.",
-				"operationId": "events_api_access_events_get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "action",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/AccessAction"
-									}
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Action"
-						}
-					},
-					{
-						"name": "outcome",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"$ref": "#/components/schemas/Outcome"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Outcome"
-						}
-					},
-					{
-						"name": "user_id",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "string",
-									"format": "uuid"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "User Id"
-						}
-					},
-					{
-						"name": "username",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "string"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Username"
-						}
-					},
-					{
-						"name": "connection_id",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "string",
-									"format": "uuid"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Connection Id"
-						}
-					},
-					{
-						"name": "until",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "string",
-									"format": "uuid"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Until"
-						}
-					},
-					{
-						"name": "offset",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"minimum": 0,
-							"default": 0,
-							"title": "Offset"
-						}
-					},
-					{
-						"name": "limit",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"maximum": 200,
-							"minimum": 1,
-							"default": 50,
-							"title": "Limit"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/AccessEventsOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/access/activity": {
-			"get": {
-				"tags": ["access"],
-				"summary": "Activity",
-				"description": "The caller's own events, newest first, a page at a time; tool calls are read in Tool calls.",
-				"operationId": "activity_api_access_activity_get",
+				"summary": "Audit",
+				"description": "The caller's own security and change events, newest first, a page at a time; tool calls are in Tool calls.",
+				"operationId": "audit_api_access_audit_get",
 				"security": [
 					{
 						"HTTPBearer": []
@@ -11086,235 +10924,6 @@
 				}
 			}
 		},
-		"/api/users": {
-			"get": {
-				"tags": ["users"],
-				"summary": "Users",
-				"description": "Users by username; ``search`` matches any part of the username, email or display name, ignoring case.\n\nEach carries ``usage``: their calls over the last ``days`` days.",
-				"operationId": "users_api_users_get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "search",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "string"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Search"
-						}
-					},
-					{
-						"name": "admin",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "boolean"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Admin"
-						}
-					},
-					{
-						"name": "active",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"anyOf": [
-								{
-									"type": "boolean"
-								},
-								{
-									"type": "null"
-								}
-							],
-							"title": "Active"
-						}
-					},
-					{
-						"name": "days",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"maximum": 90,
-							"minimum": 1,
-							"default": 30,
-							"title": "Days"
-						}
-					},
-					{
-						"name": "offset",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"minimum": 0,
-							"default": 0,
-							"title": "Offset"
-						}
-					},
-					{
-						"name": "limit",
-						"in": "query",
-						"required": false,
-						"schema": {
-							"type": "integer",
-							"maximum": 200,
-							"minimum": 1,
-							"default": 50,
-							"title": "Limit"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/UsersOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			},
-			"post": {
-				"tags": ["users"],
-				"summary": "Create",
-				"description": "Add a user, who changes the starting password at their first sign-in.",
-				"operationId": "create_api_users_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/NewUserIn"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/AdminUserOut"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict"
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/users/{user_id}": {
-			"patch": {
-				"tags": ["users"],
-				"summary": "Change",
-				"description": "Change a user's email, display name, platform-admin flag, active flag or password.",
-				"operationId": "change_api_users__user_id__patch",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "user_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "User Id"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/UserPatch"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/AdminUserOut"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not Found"
-					},
-					"409": {
-						"description": "Conflict"
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/api/policies": {
 			"get": {
 				"tags": ["policies"],
@@ -14316,80 +13925,6 @@
 				"required": ["agent_id"],
 				"title": "ActsAsIn",
 				"description": "The agent a key acts as over MCP; null: none, and the key cannot use ``/mcp``."
-			},
-			"AdminUserOut": {
-				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Id"
-					},
-					"username": {
-						"type": "string",
-						"title": "Username"
-					},
-					"email": {
-						"type": "string",
-						"title": "Email"
-					},
-					"display_name": {
-						"type": "string",
-						"title": "Display Name"
-					},
-					"is_platform_admin": {
-						"type": "boolean",
-						"title": "Is Platform Admin"
-					},
-					"must_change_password": {
-						"type": "boolean",
-						"title": "Must Change Password"
-					},
-					"is_active": {
-						"type": "boolean",
-						"title": "Is Active"
-					},
-					"last_login_at": {
-						"anyOf": [
-							{
-								"type": "string",
-								"format": "date-time"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Last Login At"
-					},
-					"created_at": {
-						"type": "string",
-						"format": "date-time",
-						"title": "Created At"
-					},
-					"usage": {
-						"anyOf": [
-							{
-								"$ref": "#/components/schemas/UsageOut"
-							},
-							{
-								"type": "null"
-							}
-						]
-					}
-				},
-				"type": "object",
-				"required": [
-					"id",
-					"username",
-					"email",
-					"display_name",
-					"is_platform_admin",
-					"must_change_password",
-					"is_active",
-					"last_login_at",
-					"created_at"
-				],
-				"title": "AdminUserOut",
-				"description": "A user as a platform admin sees them."
 			},
 			"AdoptIn": {
 				"properties": {
@@ -22121,44 +21656,6 @@
 				"title": "NewApiKeyOut",
 				"description": "A just-created API key; ``key`` is shown this once."
 			},
-			"NewUserIn": {
-				"properties": {
-					"username": {
-						"type": "string",
-						"title": "Username"
-					},
-					"email": {
-						"type": "string",
-						"title": "Email"
-					},
-					"display_name": {
-						"anyOf": [
-							{
-								"type": "string",
-								"maxLength": 80
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Display Name"
-					},
-					"is_platform_admin": {
-						"type": "boolean",
-						"title": "Is Platform Admin",
-						"default": false
-					},
-					"password": {
-						"type": "string",
-						"title": "Password"
-					}
-				},
-				"additionalProperties": false,
-				"type": "object",
-				"required": ["username", "email", "password"],
-				"title": "NewUserIn",
-				"description": "A new user and the password they start with; they change it at their first sign-in."
-			},
 			"Node": {
 				"properties": {
 					"id": {
@@ -24063,51 +23560,6 @@
 				"type": "object",
 				"title": "ProfileIn",
 				"description": "What a user may change about themselves; a new username or email needs the current password."
-			},
-			"ProfileOut": {
-				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Id"
-					},
-					"username": {
-						"type": "string",
-						"title": "Username"
-					},
-					"email": {
-						"type": "string",
-						"title": "Email"
-					},
-					"display_name": {
-						"type": "string",
-						"title": "Display Name"
-					},
-					"is_platform_admin": {
-						"type": "boolean",
-						"title": "Is Platform Admin"
-					},
-					"must_change_password": {
-						"type": "boolean",
-						"title": "Must Change Password"
-					},
-					"last_admin": {
-						"type": "boolean",
-						"title": "Last Admin"
-					}
-				},
-				"type": "object",
-				"required": [
-					"id",
-					"username",
-					"email",
-					"display_name",
-					"is_platform_admin",
-					"must_change_password",
-					"last_admin"
-				],
-				"title": "ProfileOut",
-				"description": "The signed-in user, and whether they are the only active platform admin and so cannot deactivate themselves."
 			},
 			"Property": {
 				"properties": {
@@ -29371,45 +28823,6 @@
 				"title": "UsageList",
 				"description": "Every used connection's use, and the totals across them."
 			},
-			"UsageOut": {
-				"properties": {
-					"days": {
-						"type": "integer",
-						"title": "Days"
-					},
-					"calls": {
-						"type": "integer",
-						"title": "Calls"
-					},
-					"refused": {
-						"type": "integer",
-						"title": "Refused"
-					},
-					"failed": {
-						"type": "integer",
-						"title": "Failed"
-					},
-					"tokens_in": {
-						"type": "integer",
-						"title": "Tokens In"
-					},
-					"tokens_out": {
-						"type": "integer",
-						"title": "Tokens Out"
-					}
-				},
-				"type": "object",
-				"required": [
-					"days",
-					"calls",
-					"refused",
-					"failed",
-					"tokens_in",
-					"tokens_out"
-				],
-				"title": "UsageOut",
-				"description": "A person's calls over the last ``days`` days; counts only, never what was called."
-			},
 			"UserOut": {
 				"properties": {
 					"id": {
@@ -29429,10 +28842,6 @@
 						"type": "string",
 						"title": "Display Name"
 					},
-					"is_platform_admin": {
-						"type": "boolean",
-						"title": "Is Platform Admin"
-					},
 					"must_change_password": {
 						"type": "boolean",
 						"title": "Must Change Password"
@@ -29444,93 +28853,10 @@
 					"username",
 					"email",
 					"display_name",
-					"is_platform_admin",
 					"must_change_password"
 				],
 				"title": "UserOut",
 				"description": "A user as the API shows them."
-			},
-			"UserPatch": {
-				"properties": {
-					"email": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Email"
-					},
-					"display_name": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Display Name"
-					},
-					"is_platform_admin": {
-						"anyOf": [
-							{
-								"type": "boolean"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Is Platform Admin"
-					},
-					"is_active": {
-						"anyOf": [
-							{
-								"type": "boolean"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Is Active"
-					},
-					"password": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Password"
-					}
-				},
-				"additionalProperties": false,
-				"type": "object",
-				"title": "UserPatch",
-				"description": "What a platform admin may change; a field left out stays."
-			},
-			"UsersOut": {
-				"properties": {
-					"users": {
-						"items": {
-							"$ref": "#/components/schemas/AdminUserOut"
-						},
-						"type": "array",
-						"title": "Users"
-					},
-					"total": {
-						"type": "integer",
-						"title": "Total"
-					}
-				},
-				"type": "object",
-				"required": ["users", "total"],
-				"title": "UsersOut",
-				"description": "One page of users by username, and how many match."
 			},
 			"ValidationError": {
 				"properties": {

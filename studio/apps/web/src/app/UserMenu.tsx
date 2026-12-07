@@ -1,17 +1,18 @@
 /**
- * The signed-in person's account row: who they are; it opens Settings, where Sign out is. A platform admin has
- * an Admin entry above it, opening `/admin`.
+ * The signed-in person's account row: who they are; it opens Settings, where Sign out is. An app that composes
+ * Studio adds its own entries through `AccountItemsProvider` (`web/account`), each above the row while its
+ * `visible(user)` holds.
  *
  * | Part | Where |
  * |---|---|
- * | `useAccountNavItem` | the views column's foot: Admin (platform admins only), then the name, opening Settings; every page has the column, so this is the one place |
+ * | `useAccountNavItem` | the views column's foot: a composing app's entries, then the name, opening Settings; every page has the column, so this is the one place |
  */
 
 import type { NavItemConfig } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
-import { ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
+import { useAccountItems } from "@/account/AccountItems";
 import { useSettingsRoute } from "@/settings/route";
 
 const initial = (name: string) => name.trim().charAt(0).toUpperCase() || "?";
@@ -21,6 +22,7 @@ export function useAccountNavItem(): NavItemConfig[] {
 	const { user } = useAuth();
 	const settings = useSettingsRoute();
 	const navigate = useNavigate();
+	const extra = useAccountItems();
 	const name = user?.display_name ?? "";
 	const Initial = useMemo(
 		() =>
@@ -38,16 +40,14 @@ export function useAccountNavItem(): NavItemConfig[] {
 	);
 	if (!user) return [];
 	return [
-		...(user.is_platform_admin
-			? [
-					{
-						key: "admin",
-						name: "Admin",
-						icon: ShieldCheck,
-						onClick: () => navigate("/admin"),
-					},
-				]
-			: []),
+		...extra
+			.filter((item) => item.visible(user))
+			.map(({ key, name, icon, to }) => ({
+				key,
+				name,
+				icon,
+				onClick: () => navigate(to),
+			})),
 		{
 			key: "account",
 			name,

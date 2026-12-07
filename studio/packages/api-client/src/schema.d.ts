@@ -182,7 +182,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Deactivate
-		 * @description Deactivate the signed-in user's own account; the last active platform admin is refused.
+		 * @description Deactivate the signed-in user's own account; an extension's user hook may refuse it.
 		 */
 		post: operations["deactivate_api_auth_deactivate_post"];
 		delete?: never;
@@ -239,7 +239,7 @@ export interface paths {
 		patch: operations["change_key_api_auth_api_keys__key_id__patch"];
 		trace?: never;
 	};
-	"/api/access/events": {
+	"/api/access/audit": {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -247,30 +247,10 @@ export interface paths {
 			cookie?: never;
 		};
 		/**
-		 * Events
-		 * @description List every access event, newest first, a page at a time.
+		 * Audit
+		 * @description The caller's own security and change events, newest first, a page at a time; tool calls are in Tool calls.
 		 */
-		get: operations["events_api_access_events_get"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/access/activity": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Activity
-		 * @description The caller's own events, newest first, a page at a time; tool calls are read in Tool calls.
-		 */
-		get: operations["activity_api_access_activity_get"];
+		get: operations["audit_api_access_audit_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -3026,52 +3006,6 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	"/api/users": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Users
-		 * @description Users by username; ``search`` matches any part of the username, email or display name, ignoring case.
-		 *
-		 *     Each carries ``usage``: their calls over the last ``days`` days.
-		 */
-		get: operations["users_api_users_get"];
-		put?: never;
-		/**
-		 * Create
-		 * @description Add a user, who changes the starting password at their first sign-in.
-		 */
-		post: operations["create_api_users_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/users/{user_id}": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		/**
-		 * Change
-		 * @description Change a user's email, display name, platform-admin flag, active flag or password.
-		 */
-		patch: operations["change_api_users__user_id__patch"];
-		trace?: never;
-	};
 	"/api/policies": {
 		parameters: {
 			query?: never;
@@ -4019,37 +3953,6 @@ export interface components {
 		ActsAsIn: {
 			/** Agent Id */
 			agent_id: string | null;
-		};
-		/**
-		 * AdminUserOut
-		 * @description A user as a platform admin sees them.
-		 */
-		AdminUserOut: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Username */
-			username: string;
-			/** Email */
-			email: string;
-			/** Display Name */
-			display_name: string;
-			/** Is Platform Admin */
-			is_platform_admin: boolean;
-			/** Must Change Password */
-			must_change_password: boolean;
-			/** Is Active */
-			is_active: boolean;
-			/** Last Login At */
-			last_login_at: string | null;
-			/**
-			 * Created At
-			 * Format: date-time
-			 */
-			created_at: string;
-			usage?: components["schemas"]["UsageOut"] | null;
 		};
 		/**
 		 * AdoptIn
@@ -7415,25 +7318,6 @@ export interface components {
 			agent_id: string | null;
 		};
 		/**
-		 * NewUserIn
-		 * @description A new user and the password they start with; they change it at their first sign-in.
-		 */
-		NewUserIn: {
-			/** Username */
-			username: string;
-			/** Email */
-			email: string;
-			/** Display Name */
-			display_name?: string | null;
-			/**
-			 * Is Platform Admin
-			 * @default false
-			 */
-			is_platform_admin: boolean;
-			/** Password */
-			password: string;
-		};
-		/**
 		 * Node
 		 * @description A vertex: its id as a string, its labels and its properties.
 		 */
@@ -8269,29 +8153,6 @@ export interface components {
 			email?: string | null;
 			/** Current Password */
 			current_password?: string | null;
-		};
-		/**
-		 * ProfileOut
-		 * @description The signed-in user, and whether they are the only active platform admin and so cannot deactivate themselves.
-		 */
-		ProfileOut: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Username */
-			username: string;
-			/** Email */
-			email: string;
-			/** Display Name */
-			display_name: string;
-			/** Is Platform Admin */
-			is_platform_admin: boolean;
-			/** Must Change Password */
-			must_change_password: boolean;
-			/** Last Admin */
-			last_admin: boolean;
 		};
 		/**
 		 * Property
@@ -10653,24 +10514,6 @@ export interface components {
 			connections: components["schemas"]["ConnectionUsage"][];
 		};
 		/**
-		 * UsageOut
-		 * @description A person's calls over the last ``days`` days; counts only, never what was called.
-		 */
-		UsageOut: {
-			/** Days */
-			days: number;
-			/** Calls */
-			calls: number;
-			/** Refused */
-			refused: number;
-			/** Failed */
-			failed: number;
-			/** Tokens In */
-			tokens_in: number;
-			/** Tokens Out */
-			tokens_out: number;
-		};
-		/**
 		 * UserOut
 		 * @description A user as the API shows them.
 		 */
@@ -10686,36 +10529,8 @@ export interface components {
 			email: string;
 			/** Display Name */
 			display_name: string;
-			/** Is Platform Admin */
-			is_platform_admin: boolean;
 			/** Must Change Password */
 			must_change_password: boolean;
-		};
-		/**
-		 * UserPatch
-		 * @description What a platform admin may change; a field left out stays.
-		 */
-		UserPatch: {
-			/** Email */
-			email?: string | null;
-			/** Display Name */
-			display_name?: string | null;
-			/** Is Platform Admin */
-			is_platform_admin?: boolean | null;
-			/** Is Active */
-			is_active?: boolean | null;
-			/** Password */
-			password?: string | null;
-		};
-		/**
-		 * UsersOut
-		 * @description One page of users by username, and how many match.
-		 */
-		UsersOut: {
-			/** Users */
-			users: components["schemas"]["AdminUserOut"][];
-			/** Total */
-			total: number;
 		};
 		/** ValidationError */
 		ValidationError: {
@@ -11542,7 +11357,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ProfileOut"];
+					"application/json": components["schemas"]["UserOut"];
 				};
 			};
 		};
@@ -11566,7 +11381,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["ProfileOut"];
+					"application/json": components["schemas"]["UserOut"];
 				};
 			};
 			/** @description Forbidden */
@@ -11842,45 +11657,7 @@ export interface operations {
 			};
 		};
 	};
-	events_api_access_events_get: {
-		parameters: {
-			query?: {
-				action?: components["schemas"]["AccessAction"][] | null;
-				outcome?: components["schemas"]["Outcome"] | null;
-				user_id?: string | null;
-				username?: string | null;
-				connection_id?: string | null;
-				until?: string | null;
-				offset?: number;
-				limit?: number;
-			};
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["AccessEventsOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	activity_api_access_activity_get: {
+	audit_api_access_audit_get: {
 		parameters: {
 			query?: {
 				action?: components["schemas"]["AccessAction"][] | null;
@@ -17346,131 +17123,6 @@ export interface operations {
 				content: {
 					"application/json": components["schemas"]["PreviewOut"];
 				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	users_api_users_get: {
-		parameters: {
-			query?: {
-				search?: string | null;
-				admin?: boolean | null;
-				active?: boolean | null;
-				days?: number;
-				offset?: number;
-				limit?: number;
-			};
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["UsersOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	create_api_users_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["NewUserIn"];
-			};
-		};
-		responses: {
-			/** @description Successful Response */
-			201: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["AdminUserOut"];
-				};
-			};
-			/** @description Conflict */
-			409: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content?: never;
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	change_api_users__user_id__patch: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				user_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["UserPatch"];
-			};
-		};
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["AdminUserOut"];
-				};
-			};
-			/** @description Not Found */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content?: never;
-			};
-			/** @description Conflict */
-			409: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content?: never;
 			};
 			/** @description Validation Error */
 			422: {

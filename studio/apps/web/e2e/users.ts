@@ -23,13 +23,10 @@ export async function signIn(page: Page, username: string) {
 }
 
 /**
- * Creates a user (a platform admin when asked), or resets an existing one, with the known password; kept between runs, as users have no delete.
+ * Creates a user, or resets an existing one, with the known password; kept between runs, as users have no delete.
  * The operator's command gives a starting password and the person must choose their own, so this signs in with it and does.
  */
-export async function ensureUser(
-	username: string,
-	{ admin = false }: { admin?: boolean } = {},
-) {
+export async function ensureUser(username: string) {
 	try {
 		invana(
 			"users",
@@ -40,7 +37,6 @@ export async function ensureUser(
 			`${username}@example.com`,
 			"--password",
 			STARTING_PASSWORD,
-			...(admin ? ["--admin"] : []),
 		);
 	} catch {
 		invana(
@@ -51,7 +47,6 @@ export async function ensureUser(
 			"--password",
 			STARTING_PASSWORD,
 		);
-		if (admin) invana("users", "set-admin", "--username", username, "--on");
 	}
 	const headers = { "content-type": "application/json" };
 	const login = await fetch(`${API}/api/auth/login`, {

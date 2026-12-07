@@ -4,15 +4,19 @@ Every function takes the caller's session and leaves committing to it::
 
     async with database.session() as session:
         user = await create_user(session, username="ravi", email="ravi@example.com", password=...)
+
+Switching a user off calls ``UserHooks.deactivating`` first, in the same transaction, so an extension can refuse it
+(raise a ``Conflict``) or write its own rows; Invana's ``NoUserHooks`` does nothing. Every way a user is switched off
+(``set_active``, ``change_user``, ``deactivate_user``) takes the hooks, whose default is Invana's.
 """
 
 import re
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, Protocol
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,7 +34,6 @@ from invana.backend.core.db import utcnow
 from invana.backend.core.errors import (
     Conflict,
     EmailTaken,
-    LastAdmin,
     NotAuthenticated,
     NotFound,
     PermissionDenied,
@@ -43,6 +46,28 @@ USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,63}$")
 INVALID_CREDENTIALS = "Invalid username or password."
 MAX_DISPLAY_NAME_LENGTH = 80
 RENAME_EVERY = timedelta(days=30)  # a user renames themselves at most this often
+
+
+class UserHooks(Protocol):
+    """What an extension hears about a change to a user, inside the change's transaction, before it is written.
+
+    A hook writes rows only (anything that sends goes after commit) and refuses the change by raising a
+    ``Conflict``, whose code and message reach the caller.
+    """
+
+    async def deactivating(self, session: AsyncSession, user: User) -> None:
+        """``user`` is about to be switched off; raise a ``Conflict`` to refuse."""
+        ...
+
+
+class NoUserHooks:
+    """Invana's ``UserHooks``: every change goes ahead."""
+
+    async def deactivating(self, session: AsyncSession, user: User) -> None:
+        """Do nothing."""
+
+
+NO_USER_HOOKS = NoUserHooks()
 
 
 def _check_username(username: str) -> str:
@@ -85,7 +110,6 @@ async def create_user(
     email: str,
     password: str,
     display_name: str | None = None,
-    is_platform_admin: bool = False,
     must_change_password: bool = False,
 ) -> User:
     """Create a user; the username and email are stored lowercase and must be unused."""
@@ -99,7 +123,6 @@ async def create_user(
         email=email,
         display_name=(display_name or username).strip(),
         password_hash=hash_password(password),
-        is_platform_admin=is_platform_admin,
         must_change_password=must_change_password,
     )
     session.add(user)
@@ -113,29 +136,6 @@ async def create_user(
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     """Return the user with ``user_id``, or None."""
     return await session.get(User, user_id)
-
-
-async def list_users(
-    session: AsyncSession,
-    *,
-    search: str | None = None,
-    admin: bool | None = None,
-    active: bool | None = None,
-    offset: int = 0,
-    limit: int = 50,
-) -> tuple[list[User], int]:
-    """A page of users by username, and how many match; ``search`` matches any part of the username, email or name."""
-    conditions = []
-    if search:
-        like = f"%{search.strip()}%"
-        conditions.append(or_(User.username.ilike(like), User.email.ilike(like), User.display_name.ilike(like)))
-    if admin is not None:
-        conditions.append(User.is_platform_admin.is_(admin))
-    if active is not None:
-        conditions.append(User.is_active.is_(active))
-    total = await session.scalar(select(func.count()).select_from(User).where(*conditions)) or 0
-    users = await session.scalars(select(User).where(*conditions).order_by(User.username).offset(offset).limit(limit))
-    return list(users), total
 
 
 async def get_user_by_username(session: AsyncSession, username: str) -> User | None:
@@ -181,25 +181,15 @@ async def set_password(session: AsyncSession, username: str, password: str) -> N
     await revoke_user_refresh_tokens(session, user.id)
 
 
-async def set_active(session: AsyncSession, username: str, active: bool) -> User:
+async def set_active(session: AsyncSession, username: str, active: bool, hooks: UserHooks = NO_USER_HOOKS) -> User:
     """Switch the user named ``username`` on or off; off ends every sign-in and API key they have.
 
-    The last active platform admin cannot be switched off.
+    Switching an active user off asks ``hooks.deactivating`` first, which may refuse it.
     """
     user = await get_user_by_username(session, username)
     if user is None:
         raise NotFound(f"No user named {username!r}.")
-    await _switch(session, user, active)
-    return user
-
-
-async def set_platform_admin(session: AsyncSession, username: str, admin: bool) -> User:
-    """Make the user named ``username`` a platform admin, or not; the last active one cannot be demoted."""
-    user = await get_user_by_username(session, username)
-    if user is None:
-        raise NotFound(f"No user named {username!r}.")
-    await _demote_check(session, user, admin)
-    user.is_platform_admin = admin
+    await _switch(session, user, active, hooks)
     return user
 
 
@@ -209,14 +199,15 @@ async def change_user(
     *,
     email: str | None = None,
     display_name: str | None = None,
-    is_platform_admin: bool | None = None,
     is_active: bool | None = None,
     password: str | None = None,
+    hooks: UserHooks = NO_USER_HOOKS,
 ) -> tuple[User, dict[str, Any], dict[str, Any]]:
-    """Change a user as a platform admin: what the user was and became, each field named.
+    """Change another user's email, display name, active flag or password: what the user was and became, each field
+    named.
 
-    A new password ends the user's refresh tokens and has them change it at their next sign-in. The last active
-    platform admin can be neither demoted nor switched off.
+    A new password ends the user's refresh tokens and has them change it at their next sign-in. Switching the user
+    off asks ``hooks.deactivating`` first, which may refuse it.
     """
     user = await session.get(User, user_id)
     if user is None:
@@ -235,12 +226,8 @@ async def change_user(
             raise ValidationFailed(f"A display name is 1 to {MAX_DISPLAY_NAME_LENGTH} characters.")
         before["display_name"], after["display_name"] = user.display_name, name
         user.display_name = name
-    if is_platform_admin is not None and is_platform_admin != user.is_platform_admin:
-        await _demote_check(session, user, is_platform_admin)
-        before["is_platform_admin"], after["is_platform_admin"] = user.is_platform_admin, is_platform_admin
-        user.is_platform_admin = is_platform_admin
     if is_active is not None and is_active != user.is_active:
-        await _switch(session, user, is_active)
+        await _switch(session, user, is_active, hooks)
         before["is_active"], after["is_active"] = not is_active, is_active
     if password is not None:
         _check_password(password)
@@ -251,34 +238,9 @@ async def change_user(
     return user, before, after
 
 
-async def _admins(session: AsyncSession) -> list[uuid.UUID]:
-    """The active platform admins, their rows locked until the transaction ends, so two admins demoting each other
-    at once cannot both succeed."""
-    return list(
-        await session.scalars(
-            select(User.id).where(User.is_platform_admin.is_(True), User.is_active.is_(True)).with_for_update()
-        )
-    )
-
-
-async def is_last_admin(session: AsyncSession, user: User) -> bool:
-    """Whether ``user`` is the only active platform admin."""
-    if not user.is_platform_admin or not user.is_active:
-        return False
-    only = await session.scalars(
-        select(User.id).where(User.is_platform_admin.is_(True), User.is_active.is_(True)).limit(2)
-    )
-    return len(list(only)) <= 1
-
-
-async def _demote_check(session: AsyncSession, user: User, admin: bool) -> None:
-    if not admin and user.is_platform_admin and user.is_active and len(await _admins(session)) <= 1:
-        raise LastAdmin("You cannot remove the last active platform admin.")
-
-
-async def _switch(session: AsyncSession, user: User, active: bool) -> None:
-    if not active and user.is_platform_admin and user.is_active and len(await _admins(session)) <= 1:
-        raise LastAdmin("You cannot switch off the last active platform admin.")
+async def _switch(session: AsyncSession, user: User, active: bool, hooks: UserHooks = NO_USER_HOOKS) -> None:
+    if not active and user.is_active:
+        await hooks.deactivating(session, user)
     user.is_active = active
     if not active:
         await revoke_user_refresh_tokens(session, user.id)
@@ -370,10 +332,13 @@ async def change_own_password(
     await revoke_user_refresh_tokens(session, user_id, keep=keep_token)
 
 
-async def deactivate_user(session: AsyncSession, user_id: uuid.UUID) -> User:
-    """Turn ``user_id`` off and end every sign-in and API key they have; the last platform admin is refused."""
+async def deactivate_user(session: AsyncSession, user_id: uuid.UUID, hooks: UserHooks = NO_USER_HOOKS) -> User:
+    """Turn ``user_id`` off and end every sign-in and API key they have.
+
+    ``hooks.deactivating`` is asked first and may refuse it.
+    """
     user = await _get(session, user_id)
-    await _switch(session, user, False)
+    await _switch(session, user, False, hooks)
     return user
 
 

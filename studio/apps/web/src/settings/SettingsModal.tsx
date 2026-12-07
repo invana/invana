@@ -7,7 +7,7 @@
 import { Button, NavDialog, type NavDialogGroup } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
 import { LogOut } from "lucide-react";
-import { ActivitySection } from "@/activity/ActivitySection";
+import { AuditSection } from "@/audit/AuditSection";
 import { CallsSection } from "@/calls/CallsSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
 import { ConversationsSection } from "@/conversations/ConversationsSection";
@@ -55,7 +55,7 @@ export function SettingsModal() {
 			{section === "conversations" && <ConversationsSection />}
 			{section === "storage" && <StorageSection />}
 			{section === "calls" && <CallsSection />}
-			{section === "activity" && <ActivitySection />}
+			{section === "audit" && <AuditSection />}
 		</NavDialog>
 	);
 }

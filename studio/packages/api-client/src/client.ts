@@ -27,7 +27,13 @@ export interface ApiClientOptions {
 
 const AUTH_PATH = "/api/auth/";
 
-export function createApiClient(options: ApiClientOptions): ApiClient {
+/**
+ * The client for Studio's `paths`, or for another schema's (`createApiClient<TheirPaths>(…)`) when an app that
+ * composes Studio calls routes of its own with the same session.
+ */
+export function createApiClient<P extends {} = paths>(
+	options: ApiClientOptions,
+): Client<P> {
 	const network = options.fetch ?? ((request: Request) => fetch(request));
 	let refreshing: Promise<boolean> | null = null;
 
@@ -52,7 +58,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 		return (await refreshOnce()) ? send(request) : response;
 	};
 
-	return createClient<paths>({
+	return createClient<P>({
 		baseUrl: options.baseUrl,
 		fetch: sessionFetch,
 	});

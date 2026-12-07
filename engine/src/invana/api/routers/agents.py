@@ -3,7 +3,7 @@
 An agent is instructions, skills, an LLM and limits; what it may see is its job, a policy attached in Access, and
 what it is offered is its skills' tools (``skills`` lists them). Every person has four built-ins, which cannot be
 deleted. Every route
-is the caller's own: another person's agent or run is ``not_found``, a platform admin included. **Run it** answers
+is the caller's own: another person's agent or run is ``not_found``. **Run it** answers
 as an assistant turn's stream, and is refused ``agent.no_job`` while the agent has no job.
 """
 

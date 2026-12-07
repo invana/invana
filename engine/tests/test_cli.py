@@ -98,26 +98,11 @@ def test_users_create_forces_a_password_change_unless_told_not_to(on_test_databa
     assert given.status_code == 200 and given.json()["user"]["must_change_password"] is True
 
 
-def test_the_cli_makes_platform_admins_and_refuses_to_remove_the_last_one(
-    on_test_database: None, client: TestClient
-) -> None:
+def test_the_cli_names_no_platform_admin(on_test_database: None) -> None:
     password = "grace-password-123\ngrace-password-123\n"
-    made = runner.invoke(
+    flagged = runner.invoke(
         app, ["users", "create", "--username", "grace", "--email", "g@example.com", "--admin"], input=password
     )
-    plain = runner.invoke(
-        app,
-        ["users", "create", "--username", "ada", "--email", "a@example.com"],
-        input=password.replace("grace", "ada"),
-    )
-    demoted = runner.invoke(app, ["users", "set-admin", "--username", "grace", "--off"])
-    off = runner.invoke(app, ["users", "set-active", "--username", "grace", "--off"])
-    promoted = runner.invoke(app, ["users", "set-admin", "--username", "ada", "--on"])
-    now_ok = runner.invoke(app, ["users", "set-admin", "--username", "grace", "--off"])
+    promoted = runner.invoke(app, ["users", "set-admin", "--username", "grace", "--on"])
 
-    assert made.exit_code == 0 and plain.exit_code == 0, made.output + plain.output
-    assert demoted.exit_code != 0 and "last active platform admin" in demoted.output
-    assert off.exit_code != 0
-    assert promoted.exit_code == 0 and now_ok.exit_code == 0 and "no longer a platform admin" in now_ok.stdout
-    login = client.post("/api/auth/login", json={"username": "ada", "password": "ada-password-123"})
-    assert login.json()["user"]["is_platform_admin"] is True
+    assert flagged.exit_code == 2 and promoted.exit_code == 2  # no such option, no such command

@@ -98,14 +98,6 @@ export function useUpdateProfile() {
 	});
 }
 
-/** The signed-in user with `last_admin`, which the engine works out. */
-export function useProfile() {
-	return useQuery({
-		queryKey: ["auth", "me"] as const,
-		queryFn: () => unwrap(api.GET("/api/auth/me")),
-	});
-}
-
 export function useChangePassword() {
 	const { user, setUser } = useAuth();
 	return useMutation({

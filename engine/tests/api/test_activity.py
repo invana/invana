@@ -31,7 +31,7 @@ def test_a_query_a_load_and_a_drift_check_add_to_today_on_the_model_and_the_grap
     answer = client.get(f"{GRAPH}/activity", headers=owner).json()
     graph, totals = answer["days"], answer["totals"]
     model = client.get(f"{GRAPH}/activity", params={"model": "Air", "days": 7}, headers=owner).json()["days"]
-    events = client.get("/api/access/activity", params={"limit": 200}, headers=owner).json()["events"]
+    events = client.get("/api/access/audit", params={"limit": 200}, headers=owner).json()["events"]
     today = graph[-1]
 
     findings = checked.json()["findings"]

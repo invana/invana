@@ -38,11 +38,11 @@ from invana.api.routers import (
     policies,
     sign_in,
     storage,
-    users,
 )
 from invana.backend.access.auth.api_key import ApiKeyAuth
 from invana.backend.access.auth.chain import AuthChain
 from invana.backend.access.auth.jwt import JWTAuth
+from invana.backend.access.identity.users import NO_USER_HOOKS
 from invana.backend.access.record.recorder import AccessRecorder, delete_expired_events
 from invana.backend.ai.preferences import delete_expired
 from invana.backend.ai.sessions import fail_stale_turns
@@ -119,7 +119,23 @@ def _services(database: Database, pool: ConnectorPool, settings: Settings) -> Se
         ExposedOfSkills(),
         registry.refuse_ask,
         PerMinute(database, settings.mcp_calls_per_minute),
+        NO_USER_HOOKS,
     )
+
+
+def extended_services(settings: Settings, database: Database) -> Services:
+    """The seams as Invana's extensions and every installed package leave them, for a command that serves no app.
+
+    The CLI acts on the database directly, yet an extension's seam (such as ``user_hooks``) must hold there too::
+
+        hooks = extended_services(settings, database).user_hooks
+
+    Each package's ``register`` runs against a bare ``FastAPI`` that is then dropped, so only the seams it sets on
+    ``services`` count; its routes and middleware are never served.
+    """
+    services = _services(database, ConnectorPool(SecretBox(settings.encryption_key), database), settings)
+    load_extensions(FastAPI(), services)
+    return services
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -187,7 +203,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(assistant.router)
     app.include_router(boards.router)
     app.include_router(home.router)
-    app.include_router(users.router)
     app.include_router(policies.router)
     app.include_router(agents.router)
     app.include_router(activity.router)

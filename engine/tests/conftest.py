@@ -80,9 +80,9 @@ class Account:
 
 @pytest.fixture
 def add_user(settings: Settings):
-    """Create a user directly in the database: ``add_user("ada")``, or a platform admin with ``admin=True``."""
+    """Create a user directly in the database: ``add_user("ada")``."""
 
-    def add(username: str, admin: bool = False) -> Account:
+    def add(username: str) -> Account:
         password = f"{username}-password-123"
 
         async def run() -> None:
@@ -94,7 +94,6 @@ def add_user(settings: Settings):
                         username=username,
                         email=f"{username}@example.com",
                         password=password,
-                        is_platform_admin=admin,
                     )
             finally:
                 await database.dispose()

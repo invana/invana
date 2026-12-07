@@ -25,8 +25,14 @@ def _url() -> str:
 
 
 def _include(obj: object, name: str | None, kind: str, reflected: bool, compare_to: object) -> bool:
-    """Leave out ``step_fields``' partitions: the daily sweep makes and drops them, never a revision."""
-    return not (kind == "table" and reflected and compare_to is None and (name or "").startswith("step_fields_"))
+    """Compare only the tables ``invana.backend.models`` declares: a table found in the database that Invana does
+    not declare is left out.
+
+    Another package keeps its own tables in the same database and migrates them in its own version table, so
+    autogenerate and ``alembic check`` never propose dropping one; ``step_fields``' partitions, which the daily sweep
+    makes and drops, are left out the same way. Dropping one of Invana's own tables is therefore written by hand.
+    """
+    return not (kind == "table" and reflected and compare_to is None)
 
 
 def _run(connection: Connection) -> None:

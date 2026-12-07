@@ -51,7 +51,7 @@ def test_unsaved_settings_sign_in_check_and_save_and_no_route_returns_a_token(
         json={"name": "again", "kind": "mcp-server", "config": settings, "oauth_pending_id": pending},
         headers=owner,
     )
-    created = client.get("/api/access/activity", params={"action": "connection_created"}, headers=owner).json()
+    created = client.get("/api/access/audit", params={"action": "connection_created"}, headers=owner).json()
 
     assert state == {"status": "signed_in", "account": "127.0.0.1", "error": None}
     assert checked["ok"] and checked["version"] == "flights 1.0.0"
@@ -81,7 +81,7 @@ def test_a_saved_connection_signs_in_and_out_and_out_means_refused(
     during = client.post(f"{connection}/check", headers=owner).json()
     out = client.delete(f"{connection}/oauth", headers=owner).json()
     after = client.post(f"{connection}/check", headers=owner).json()
-    updated = client.get("/api/access/activity", params={"action": "connection_updated"}, headers=owner).json()
+    updated = client.get("/api/access/audit", params={"action": "connection_updated"}, headers=owner).json()
 
     assert not before["ok"] and "not signed in" in before["error"]
     assert signed_in["account"] == "127.0.0.1" and signed_in["scopes"] == ["flights"]

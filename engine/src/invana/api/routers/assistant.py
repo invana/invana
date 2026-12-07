@@ -201,7 +201,7 @@ async def _carry_on(
         if asked.user_id != principal.user_id:  # another decides: the turn still runs as its own person
             user = await session.get(User, asked.user_id)
             assert user is not None  # a request goes with its person
-            person = Principal(user.id, user.username, principal.via, is_platform_admin=user.is_platform_admin)
+            person = Principal(user.id, user.username, principal.via)
         row = await own_session(session, person, asked.session_id)
         graph = await session.get(Graph, row.graph_id) if row.graph_id else None
     ctx = _context(request, database, person, graph)

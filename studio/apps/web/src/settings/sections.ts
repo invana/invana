@@ -4,10 +4,10 @@
  */
 import type { NavDialogItem } from "@invana/ui";
 import {
-	Activity,
 	Database,
 	HardDrive,
 	MessageSquare,
+	ShieldCheck,
 	Sparkles,
 	User,
 	Wrench,
@@ -19,6 +19,6 @@ export const SETTINGS_SECTIONS: NavDialogItem[] = [
 	{ key: "assistant", label: "Assistant", icon: Sparkles },
 	{ key: "conversations", label: "Conversations", icon: MessageSquare },
 	{ key: "calls", label: "Tool calls", icon: Wrench },
-	{ key: "activity", label: "Activity", icon: Activity },
+	{ key: "audit", label: "Audit", icon: ShieldCheck },
 	{ key: "storage", label: "Storage", icon: HardDrive },
 ];

@@ -79,4 +79,15 @@ describe("problemMessage", () => {
 			"You already have an agent named 'A'.",
 		);
 	});
+
+	it("words a conflict an extension raised, whatever its code", () => {
+		const refused = {
+			code: "keep_everyone",
+			status: 409,
+			detail: "This person stays on.",
+			request_id: "r2",
+		};
+
+		expect(problemMessage(refused)).toBe("This person stays on.");
+	});
 });

@@ -7,7 +7,7 @@
  * allow loopback (`INVANA_EGRESS_ALLOW=127.0.0.1`) to reach it.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { E2E_ADMIN, E2E_OTHER, E2E_USER } from "./account";
+import { E2E_OTHER, E2E_USER } from "./account";
 import { ensureAirways } from "./airways";
 import { cypher, psql } from "./compose";
 import { ensureUser } from "./users";
@@ -61,7 +61,6 @@ function startMcpServer(): () => void {
 export default async function globalSetup() {
 	await ensureUser(E2E_USER);
 	await ensureUser(E2E_OTHER);
-	await ensureUser(E2E_ADMIN, { admin: true });
 	await ensureAirways();
 	seedTestGraph();
 	seedTestDatabase();

@@ -104,7 +104,7 @@ def _setup(
 ) -> tuple[str, dict, dict]:
     """A Graph with the model Air (airport) published, Ollama's LLM in use and capped by Metadata only, and the
     assistant default set."""
-    admin = _bearer(client, add_user("grace", admin=True))
+    admin = _bearer(client, add_user("grace"))
     kind, config = graphdb
     db = client.post(
         "/api/connections", json={"name": "airways-db", "kind": kind, "config": config}, headers=admin
@@ -643,7 +643,7 @@ def _types(client: TestClient, graph: str, headers: dict, number: int) -> dict[s
 def _decided(client: TestClient, admin: dict) -> list[tuple]:
     """The access record's decided steps, oldest first: action, status, who, step, and what it made or why stale."""
     params = {"action": ["proposal_accepted", "proposal_rejected"]}
-    events = client.get("/api/access/activity", params=params, headers=admin).json()["events"]
+    events = client.get("/api/access/audit", params=params, headers=admin).json()["events"]
     return [
         (
             e["action"],

@@ -190,7 +190,7 @@ def test_ask_waits_then_approve_once_runs_the_call_and_deny_tells_the_llm(
 def test_an_approved_call_sends_a_masked_value_as_its_stand_in_even_inside_a_readable_one(
     ollama: str, client: TestClient, add_user: Callable[..., Account]
 ) -> None:
-    owner = _bearer(client, add_user("grace", admin=True))
+    owner = _bearer(client, add_user("grace"))
     with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
         driver.execute_query("MATCH (a:airport) SET a.desc = a.name + ' Airport'")  # Readable, holds the Masked name
     db = client.post("/api/connections", json={"name": "db", "kind": "neo4j", "config": NEO4J}, headers=owner).json()
