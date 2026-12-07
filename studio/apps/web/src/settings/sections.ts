@@ -1,6 +1,7 @@
 /**
- * Settings' sections, in the order its left nav lists them: the one list the
- * Settings modal draws and search finds by name.
+ * Invana's own Settings sections, in the order its left nav lists them: the
+ * list the Settings modal draws and search finds by name, ahead of any a
+ * composing app provides (`./SettingsSections.tsx`).
  */
 import type { NavDialogItem } from "@invana/ui";
 import {

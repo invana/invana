@@ -175,9 +175,14 @@ export function views(graph: string): Entry[] {
 	}));
 }
 
-/** Settings' sections, as search finds them by name. */
-export function settingsEntries(): Entry[] {
-	return SETTINGS_SECTIONS.map((s) => ({
+/**
+ * Settings' sections, as search finds them by name: Invana's, then the `extras` a composing app provided that the
+ * signed-in person sees (`extraSections` picks them).
+ */
+export function settingsEntries(
+	extras: readonly { key: string; label: string }[] = [],
+): Entry[] {
+	return [...SETTINGS_SECTIONS, ...extras].map((s) => ({
 		value: `settings:${s.key}`,
 		kind: "settings",
 		name: s.label,
