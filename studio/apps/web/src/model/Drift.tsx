@@ -92,7 +92,7 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 						<TableBody>
 							{findings.map((f) => (
 								<TableRow key={`${f.kind}:${f.model ?? ""}:${f.where}`}>
-									<TableCell className="whitespace-nowrap">
+									<TableCell>
 										<Badge tone={KIND[f.kind].tone}>{KIND[f.kind].text}</Badge>
 									</TableCell>
 									{model === undefined && (
