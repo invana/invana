@@ -1,7 +1,6 @@
 /**
  * Add or edit one property of a type in the draft: its range, the key it maps
- * to in the database, its flags, the index publishing creates, its status and
- * its tags. Which
+ * to in the database, its flags, its status and its tags. Which
  * property a World's window or box reads is the World's choice, not the model's.
  */
 import {
@@ -23,6 +22,7 @@ import {
 } from "@invana/ui";
 import { useEffect } from "react";
 import { newProperty, type Property } from "./queries";
+import { useSchemaSlots } from "./SchemaSlots";
 import { TagsField } from "./standing";
 
 const RANGES = [
@@ -36,7 +36,6 @@ const RANGES = [
 	"money",
 	"enum",
 ] as const;
-const INDEXES = ["none", "range", "text", "point"] as const;
 const STATUSES = ["proposed", "approved", "deprecated"] as const;
 const FLAGS = [
 	["key", "Key"],
@@ -112,6 +111,7 @@ export function PropertyDialog({
 
 	const options = (values: readonly string[]) =>
 		values.map((v) => ({ label: v, value: v }));
+	const extraFields = useSchemaSlots().propertyFields ?? [];
 	const fields: FieldConfig[] = [
 		{ name: "name", type: "text", label: "Name", autoFocus: true },
 		{
@@ -121,12 +121,7 @@ export function PropertyDialog({
 			placeholder: p.name || "same as name",
 		},
 		{ name: "range", type: "select", label: "Range", options: options(RANGES) },
-		{
-			name: "index",
-			type: "select",
-			label: "Index",
-			options: options(INDEXES),
-		},
+		...extraFields,
 		{
 			name: "status",
 			type: "select",
@@ -208,12 +203,6 @@ export function PropertyDialog({
 									onChange={(tags) => form.setValue("property.tags", tags)}
 								/>
 							</div>
-							{(p.key || p.unique) && (
-								<p className="text-muted-foreground text-xs">
-									A key or unique property gets a uniqueness constraint, which
-									serves as its range index.
-								</p>
-							)}
 							{clash && (
 								<p role="alert" className="text-destructive text-sm">
 									{owner} already has a property named {p.name.trim()}.

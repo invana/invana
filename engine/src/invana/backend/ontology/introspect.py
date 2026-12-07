@@ -33,7 +33,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.record.recorder import set_checked
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.base import (
     GraphSchema,
     IndexInfo,
@@ -50,6 +49,7 @@ from invana.backend.ontology.actors import Caller
 from invana.backend.ontology.models.base import Content, IndexChoice, Model, Property, Range, is_provenance
 from invana.backend.ontology.models.changes import ChangeOp
 from invana.backend.ontology.models.publish import wanted_indexes
+from invana.backend.ontology.models.schema import NO_SCHEMA, SchemaService
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
     ModelDraft,
@@ -211,17 +211,19 @@ async def _range_findings(models: list[tuple[Model, Content]], connector: Guarde
 
 
 @feature(DRIFT)
-async def drift(session: AsyncSession, graph: Graph, connector: Guarded) -> list[Finding]:
+async def drift(
+    session: AsyncSession, graph: Graph, connector: Guarded, schema: SchemaService = NO_SCHEMA
+) -> list[Finding]:
     """Every mismatch between the active versions and the database; stores the counts on the Graph, its models and
     today's activity."""
     models = [  # an abstract type has no label of its own; its subtypes are checked under theirs
         (m, c.model_copy(update={"node_types": [t for t in c.node_types if not t.abstract]}))
         for m, c in await actives(session, graph)
     ]
-    schema = await connector.schema()
-    findings = _type_findings(models, schema)
-    findings += await _range_findings(models, connector, {i.name for i in schema.node_labels if i.count})
-    if Capability.INDEXES in connector.manifest.capabilities:
+    held = await connector.schema()
+    findings = _type_findings(models, held)
+    findings += await _range_findings(models, connector, {i.name for i in held.node_labels if i.count})
+    if schema.manages(connector):
         findings += _index_findings(models, await connector.indexes())
     graph.drift = len(findings)
     graph.drift_checked_at = utcnow()

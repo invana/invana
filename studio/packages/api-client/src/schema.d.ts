@@ -1489,6 +1489,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/models/{model}/drop": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Drop Index
+		 * @description Drop one index or constraint on one of the model's labels, by its name; refused unless the schema is managed.
+		 */
+		post: operations["drop_index_api_graphs__graph__models__model__drop_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/draft/adopt": {
 		parameters: {
 			query?: never;
@@ -3770,6 +3790,7 @@ export interface components {
 			| "connection_deleted"
 			| "tool_called"
 			| "model_repaired"
+			| "index_dropped"
 			| "world_changed"
 			| "guardrail_changed"
 			| "llm_defaults_changed"
@@ -4698,6 +4719,11 @@ export interface components {
 			};
 			/** Oauth Pending Id */
 			oauth_pending_id?: string | null;
+			/**
+			 * Read Only
+			 * @default false
+			 */
+			read_only: boolean;
 		};
 		/**
 		 * ConnectionOut
@@ -4720,6 +4746,8 @@ export interface components {
 			};
 			/** Has Secrets */
 			has_secrets: boolean;
+			/** Read Only */
+			read_only: boolean;
 			/** Address */
 			address: string | null;
 			last_check: components["schemas"]["StoredCheck"] | null;
@@ -5107,6 +5135,14 @@ export interface components {
 			checked_at: string;
 			/** Findings */
 			findings: components["schemas"]["Finding"][];
+		};
+		/**
+		 * DropIn
+		 * @description One index or constraint to drop, by the database's own name.
+		 */
+		DropIn: {
+			/** Name */
+			name: string;
 		};
 		/**
 		 * Edge
@@ -6387,11 +6423,6 @@ export interface components {
 			 * @default []
 			 */
 			create: components["schemas"]["IndexInfo"][];
-			/**
-			 * Drop
-			 * @default []
-			 */
-			drop: components["schemas"]["IndexInfo"][];
 		};
 		/**
 		 * InheritedOut
@@ -8286,11 +8317,6 @@ export interface components {
 		PublishIn: {
 			/** Note */
 			note: string;
-			/**
-			 * Drop Undeclared
-			 * @default false
-			 */
-			drop_undeclared: boolean;
 		};
 		/**
 		 * QueryLog
@@ -14097,6 +14123,42 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["RepairOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	drop_index_api_graphs__graph__models__model__drop_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["DropIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["IndexInfo"];
 				};
 			};
 			/** @description Validation Error */

@@ -1,28 +1,21 @@
 """The JanusGraph connector: Gremlin, over JanusGraph Server.
 
 Indexes go through JanusGraph's management API, which no traversal reaches, so
-they run as fixed Groovy scripts with the label, keys and index name passed as
-bindings. A range or unique index is a composite index scoped to its vertex
-label; text and point need a mixed index backend (Elasticsearch, Solr, Lucene),
-which this connector does not set up, so they are refused. A unique index over
-data that already repeats is refused before it is built (``duplicates()``). An index on keys that
-already hold data is registered and reindexed before it is used.
+they are read by a fixed Groovy script. Invana only reads them.
 
 Its package's manifest names it; the engine imports it on first use.
 """
 
 import asyncio
-import re
 from typing import Any
 
 from gremlin_python.driver.client import Client
 from gremlin_python.driver.protocol import GremlinServerError
-from invana.backend.connectors.sources.graph.base import AppliedChanges, IndexChange, IndexInfo, IndexKind
+from invana.backend.connectors.sources.graph.base import IndexInfo, IndexKind
 from invana.backend.connectors.sources.graph.gremlin import GremlinConnector
-from invana.backend.core.errors import SourceRefused, SourceUnavailable, ValidationFailed
+from invana.backend.core.errors import SourceRefused, SourceUnavailable
 from pydantic import BaseModel
 
-SAFE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 SCRIPT_TIMEOUT_MS = 180_000  # building and reindexing can outlast the server's default
 
 LIST = """
@@ -35,84 +28,6 @@ found = mgmt.getGraphIndexes(Vertex.class)
 mgmt.rollback()
 found
 """
-
-CREATE = """
-import org.janusgraph.core.schema.*
-import org.apache.tinkerpop.gremlin.structure.Vertex
-import java.time.temporal.ChronoUnit
-graph.tx().rollback()
-mgmt = null
-try {
-mgmt = graph.openManagement()
-if (mgmt.getGraphIndex(indexName) != null) { mgmt.rollback(); return 'exists' }
-vertexLabel = mgmt.getVertexLabel(indexLabel) ?: mgmt.makeVertexLabel(indexLabel).make()
-builder = mgmt.buildIndex(indexName, Vertex.class)
-fresh = true
-indexKeys.each { k ->
-  def propertyKey = mgmt.getPropertyKey(k)
-  if (propertyKey == null) {
-    propertyKey = mgmt.makePropertyKey(k).dataType(Object.class).make()
-  } else {
-    fresh = false
-  }
-  builder.addKey(propertyKey)
-}
-builder.indexOnly(vertexLabel)
-if (indexUnique) { builder.unique() }
-builder.buildCompositeIndex()
-mgmt.commit()
-if (!fresh) {
-  mgmt = graph.openManagement()
-  mgmt.updateIndex(mgmt.getGraphIndex(indexName), SchemaAction.REGISTER_INDEX).get()
-  mgmt.commit()
-  ManagementSystem.awaitGraphIndexStatus(graph, indexName).status(SchemaStatus.REGISTERED)
-    .timeout(120, ChronoUnit.SECONDS).call()
-  mgmt = graph.openManagement()
-  mgmt.updateIndex(mgmt.getGraphIndex(indexName), SchemaAction.REINDEX).get()
-  mgmt.commit()
-}
-'created'
-} catch (e) {
-  if (mgmt != null && mgmt.isOpen()) { mgmt.rollback() }
-  graph.tx().rollback()
-  throw e
-}
-"""
-
-DROP = """
-import org.janusgraph.core.schema.*
-import java.time.temporal.ChronoUnit
-def awaitStatus(status) {
-  ManagementSystem.awaitGraphIndexStatus(graph, indexName).status(status).timeout(120, ChronoUnit.SECONDS).call()
-}
-def act(action) {
-  def m = graph.openManagement()
-  try {
-    m.updateIndex(m.getGraphIndex(indexName), action).get()
-    m.commit()
-  } catch (e) {
-    if (m.isOpen()) { m.rollback() }
-    throw e
-  }
-}
-graph.tx().rollback()
-mgmt = graph.openManagement()
-index = mgmt.getGraphIndex(indexName)
-if (index == null) { mgmt.rollback(); return 'absent' }
-indexStatus = index.getIndexStatus(index.getFieldKeys()[0])
-mgmt.rollback()
-if (indexStatus == SchemaStatus.INSTALLED) { act(SchemaAction.REGISTER_INDEX); awaitStatus(SchemaStatus.REGISTERED) }
-if (indexStatus != SchemaStatus.DISABLED) { act(SchemaAction.DISABLE_INDEX); awaitStatus(SchemaStatus.DISABLED) }
-act(SchemaAction.DISCARD_INDEX); awaitStatus(SchemaStatus.DISCARDED)
-act(SchemaAction.DROP_INDEX)
-'dropped'
-"""
-
-
-def _safe(name: str) -> str:
-    if not SAFE_NAME.fullmatch(name):
-        raise ValidationFailed(f"JanusGraph indexes take labels and keys of letters, digits and '_' only: {name!r}.")
-    return name
 
 
 class JanusGraphConnector(GremlinConnector):
@@ -153,24 +68,3 @@ class JanusGraphConnector(GremlinConnector):
             for name, label, keys, unique in rows
         ]
         return sorted(found, key=lambda i: (i.label, i.keys, i.kind))
-
-    async def apply_index_changes(self, changes: list[IndexChange]) -> AppliedChanges:
-        return await self.apply_each(changes, self._apply)
-
-    async def _apply(self, change: IndexChange) -> None:
-        index = change.index
-        name = _safe(index.name or index.default_name())
-        if change.action == "drop":
-            await self.submit(DROP, indexName=name)
-            return
-        if index.kind not in (IndexKind.RANGE, IndexKind.UNIQUE):
-            raise ValidationFailed(f"A {index.kind.value} index in JanusGraph needs a mixed index backend.")
-        if index.kind == IndexKind.UNIQUE:
-            await self.refuse_repeats(index)
-        await self.submit(
-            CREATE,
-            indexName=name,
-            indexLabel=_safe(index.label),
-            indexKeys=[_safe(k) for k in index.keys],
-            indexUnique=index.kind == IndexKind.UNIQUE,
-        )

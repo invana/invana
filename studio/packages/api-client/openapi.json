@@ -5118,6 +5118,71 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/models/{model}/drop": {
+			"post": {
+				"tags": ["ontology"],
+				"summary": "Drop Index",
+				"description": "Drop one index or constraint on one of the model's labels, by its name; refused unless the schema is managed.",
+				"operationId": "drop_index_api_graphs__graph__models__model__drop_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DropIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IndexInfo"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/draft/adopt": {
 			"post": {
 				"tags": ["ontology"],
@@ -13465,6 +13530,7 @@
 					"connection_deleted",
 					"tool_called",
 					"model_repaired",
+					"index_dropped",
 					"world_changed",
 					"guardrail_changed",
 					"llm_defaults_changed",
@@ -15683,6 +15749,11 @@
 							}
 						],
 						"title": "Oauth Pending Id"
+					},
+					"read_only": {
+						"type": "boolean",
+						"title": "Read Only",
+						"default": false
 					}
 				},
 				"type": "object",
@@ -15723,6 +15794,10 @@
 					"has_secrets": {
 						"type": "boolean",
 						"title": "Has Secrets"
+					},
+					"read_only": {
+						"type": "boolean",
+						"title": "Read Only"
 					},
 					"address": {
 						"anyOf": [
@@ -15784,6 +15859,7 @@
 					"category",
 					"config",
 					"has_secrets",
+					"read_only",
 					"address",
 					"last_check",
 					"stats",
@@ -16708,6 +16784,18 @@
 				"required": ["checked_at", "findings"],
 				"title": "DriftOut",
 				"description": "Every mismatch between the Graph's active versions and its database, as of ``checked_at``."
+			},
+			"DropIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					}
+				},
+				"type": "object",
+				"required": ["name"],
+				"title": "DropIn",
+				"description": "One index or constraint to drop, by the database's own name."
 			},
 			"Edge": {
 				"properties": {
@@ -19519,14 +19607,6 @@
 						},
 						"type": "array",
 						"title": "Create",
-						"default": []
-					},
-					"drop": {
-						"items": {
-							"$ref": "#/components/schemas/IndexInfo"
-						},
-						"type": "array",
-						"title": "Drop",
 						"default": []
 					}
 				},
@@ -23793,11 +23873,6 @@
 						"minLength": 1,
 						"pattern": "\\S",
 						"title": "Note"
-					},
-					"drop_undeclared": {
-						"type": "boolean",
-						"title": "Drop Undeclared",
-						"default": false
 					}
 				},
 				"type": "object",

@@ -297,6 +297,8 @@ async def place_ref(session: AsyncSession, row: UserPlace | UserRecent) -> Place
         Section.BOARD: [board.title if board else ""],
         Section.GLOBAL_MODEL: ["Global model"],
         Section.DATABASE: ["Database"],
+        Section.USAGE: ["Usage"],
+        Section.PERFORMANCE: ["Performance"],
         Section.GUARDRAILS: ["Guardrails"],
         Section.MODEL: [model.name if model else ""],
         Section.TYPE: [model.name if model else "", type_.name if type_ else ""],

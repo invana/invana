@@ -1,14 +1,12 @@
 /**
  * Publish a draft: what it changes against the active version (an edit made
  * and undone shows no change), each edit and who made it, why it cannot be
- * published yet if it cannot, what the data holds against its rules (a repeat
- * under a new unique constraint refuses; the rest only warn), and the indexes
- * and constraints publishing creates in the database. The version goes active only when every database
- * change succeeds.
+ * published yet if it cannot, and what the data holds against its rules (a broken
+ * rule only warns). Indexes and constraints are not shown: Invana does not
+ * change a database's schema.
  */
 import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import {
-	Badge,
 	Button,
 	Dialog,
 	DialogContent,
@@ -34,6 +32,7 @@ import {
 	useDraftCheck,
 	useVersionChanges,
 } from "./queries";
+import { useSchemaSlots } from "./SchemaSlots";
 
 export function PublishDialog({
 	graph,
@@ -46,19 +45,14 @@ export function PublishDialog({
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 }) {
+	const PublishChanges = useSchemaSlots().publishChanges;
 	const check = useDraftCheck(graph, model.name, open);
 	const draft = useDraft(graph, model.name);
 	const edits = useVersionChanges(graph, model.name, model.draft, open);
 	const form = useForm<FieldValues>({
-		defaultValues: { publish: { drop: false, note: "" } },
+		defaultValues: { publish: { note: "" } },
 	});
-	const { drop, note } = form.watch("publish") as {
-		drop: boolean;
-		note: string;
-	};
-	const plan = check.data?.indexes;
-	const changes =
-		(plan?.create.length ?? 0) + (drop ? (plan?.drop.length ?? 0) : 0);
+	const { note } = form.watch("publish") as { note: string };
 	const prechecks = check.data?.prechecks ?? [];
 	const refusals = prechecks.filter((c) => c.refuses);
 	const warnings = prechecks.filter((c) => !c.refuses);
@@ -71,7 +65,7 @@ export function PublishDialog({
 
 	const publish = () =>
 		draft.mutate(
-			{ op: "publish", note, drop_undeclared: drop },
+			{ op: "publish", note },
 			{ onSuccess: () => onOpenChange(false) },
 		);
 
@@ -208,57 +202,13 @@ export function PublishDialog({
 								</section>
 							)}
 
-							<section className="flex flex-col gap-2">
-								<Eyebrow>
-									Database changes · {plan?.supported ? changes : "none"}
-								</Eyebrow>
-								{plan?.supported ? (
-									<>
-										<ul className="flex flex-col gap-1 text-sm">
-											{plan.create.map((i) => (
-												<li key={`c:${i.label}:${i.keys.join()}:${i.kind}`}>
-													<Badge tone="success">create</Badge> {i.kind} on{" "}
-													<span className="font-mono">
-														{i.label}({i.keys.join(", ")})
-													</span>
-												</li>
-											))}
-											{plan.create.length === 0 && (
-												<li className="text-muted-foreground">
-													Every declared index already exists.
-												</li>
-											)}
-										</ul>
-										{plan.drop.length > 0 && (
-											<FormField.ObjectField
-												control={form.control}
-												name="publish"
-												fields={[
-													{
-														name: "drop",
-														type: "boolean",
-														control: "checkbox",
-														label: `Also drop ${plan.drop.length} index${plan.drop.length === 1 ? "" : "es"} this version no longer declares`,
-														colSpan: 2,
-													},
-												]}
-												labelPosition="top"
-												columns={2}
-											/>
-										)}
-										<p className="text-muted-foreground text-sm">
-											v{model.draft} goes active only after every change
-											succeeds; if one fails, it stays a draft and what was
-											created is listed.
-										</p>
-									</>
-								) : (
-									<p className="text-muted-foreground text-sm">
-										This database does not manage indexes through Invana; they
-										stay declared.
-									</p>
-								)}
-							</section>
+							{PublishChanges && (
+								<PublishChanges
+									graph={graph}
+									model={model.name}
+									plan={check.data.indexes}
+								/>
+							)}
 
 							<FormField.ObjectField
 								control={form.control}
@@ -304,9 +254,6 @@ export function PublishDialog({
 							}
 						>
 							Publish v{model.draft}
-							{changes > 0
-								? ` and apply ${changes} change${changes === 1 ? "" : "s"}`
-								: ""}
 						</Button>
 					</DialogFooter>
 				</Form>

@@ -1,9 +1,9 @@
-"""Graph connectors list, create and drop indexes and uniqueness constraints in real databases,
-count what a uniqueness constraint or a value rule would meet in the data, and
-profile a label's values and the labels a relationship type joins.
+"""Graph connectors list the indexes and uniqueness constraints of real databases (creating them is the enterprise
+edition's), count what a uniqueness constraint or a value rule would meet in the data, and profile a label's values and
+the labels a relationship type joins.
 
 Runs against the compose ``test`` profile: Neo4j, Memgraph, JanusGraph and ArcadeDB
-manage indexes; TinkerGraph refuses, and counts like the rest. Each test loads a
+list indexes; TinkerGraph refuses, and counts like the rest. Each test loads a
 few ``IxPlace`` nodes, and removes them and every index it made afterwards.
 """
 
@@ -20,7 +20,6 @@ from neo4j import GraphDatabase
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import (
     Duplicates,
-    IndexChange,
     IndexInfo,
     IndexKind,
     Join,
@@ -50,7 +49,6 @@ COUNTING = {**CONFIGS, "tinkergraph": {"url": os.environ.get("INVANA_TEST_GREMLI
 
 UNIQUE_CODE = IndexInfo(label=LABEL, keys=("code",), kind=IndexKind.UNIQUE)
 RANGE_CITY = IndexInfo(label=LABEL, keys=("city",), kind=IndexKind.RANGE)
-RANGE_NAME = IndexInfo(label=LABEL, keys=("name",), kind=IndexKind.RANGE)
 
 
 def _load(kind: str, codes: list[str]) -> None:
@@ -90,68 +88,47 @@ def _ours(indexes: list[IndexInfo]) -> set[tuple[str, tuple[str, ...], IndexKind
     return {i.target for i in indexes if i.label == LABEL}
 
 
-async def _drop_all(connector: Any) -> None:
-    mine = [i for i in await connector.indexes() if i.label == LABEL]
-    await connector.apply_index_changes([IndexChange(action="drop", index=i) for i in mine])
+_BY_HAND = {  # an index and a uniqueness constraint made in the database itself, and the commands that remove them
+    "neo4j": (
+        [
+            f"CREATE CONSTRAINT ix_code FOR (n:{LABEL}) REQUIRE (n.code) IS UNIQUE",
+            f"CREATE INDEX ix_city FOR (n:{LABEL}) ON (n.city)",
+        ],
+        ["DROP CONSTRAINT ix_code IF EXISTS", "DROP INDEX ix_city IF EXISTS"],
+    ),
+    "memgraph": (
+        [f"CREATE CONSTRAINT ON (n:{LABEL}) ASSERT n.code IS UNIQUE", f"CREATE INDEX ON :{LABEL}(city)"],
+        [f"DROP CONSTRAINT ON (n:{LABEL}) ASSERT n.code IS UNIQUE", f"DROP INDEX ON :{LABEL}(city)"],
+    ),
+}
 
 
-@pytest.fixture(params=KINDS)
+@pytest.fixture(params=list(_BY_HAND))
 def kind(request: pytest.FixtureRequest) -> Iterator[str]:
-    yield request.param
+    config = CONFIGS[request.param]
+    create, drop = _BY_HAND[request.param]
+    with GraphDatabase.driver(config["uri"], auth=(config.get("username", "neo4j"), config["password"])) as driver:
 
-    async def clean() -> None:
-        connector = _connector(request.param)
-        try:
-            await _drop_all(connector)
-        finally:
-            await connector.close()
+        def run_all(commands: list[str]) -> None:
+            with driver.session() as session:  # Memgraph takes a schema command only in an auto-commit transaction
+                for command in commands:
+                    session.run(command).consume()
 
-    asyncio.run(clean())
-    _load(request.param, [])
+        run_all(drop)
+        run_all(create)
+        yield request.param
+        run_all(drop)
 
 
-def test_indexes_are_created_listed_and_dropped(kind: str) -> None:
-    _load(kind, ["LHR", "DXB", "BOM"])
-
-    async def run() -> tuple[Any, Any, Any]:
+def test_the_indexes_and_constraints_made_in_the_database_are_listed(kind: str) -> None:
+    async def run() -> set[tuple[str, tuple[str, ...], IndexKind]]:
         connector = _connector(kind)
         try:
-            created = await connector.apply_index_changes(
-                [IndexChange(action="create", index=UNIQUE_CODE), IndexChange(action="create", index=RANGE_CITY)]
-            )
-            listed = _ours(await connector.indexes())
-            await _drop_all(connector)
-            return created, listed, _ours(await connector.indexes())
+            return _ours(await connector.indexes())
         finally:
             await connector.close()
 
-    created, listed, after = asyncio.run(run())
-    assert created.failed is None and len(created.applied) == 2
-    assert listed == {UNIQUE_CODE.target, RANGE_CITY.target}
-    assert after == set()
-
-
-def test_a_unique_index_over_repeating_values_stops_the_changes(kind: str) -> None:
-    _load(kind, ["LHR", "LHR", "DXB"])
-
-    async def run() -> tuple[Any, Any]:
-        connector = _connector(kind)
-        try:
-            result = await connector.apply_index_changes(
-                [
-                    IndexChange(action="create", index=RANGE_CITY),
-                    IndexChange(action="create", index=UNIQUE_CODE),
-                    IndexChange(action="create", index=RANGE_NAME),
-                ]
-            )
-            return result, _ours(await connector.indexes())
-        finally:
-            await connector.close()
-
-    result, listed = asyncio.run(run())
-    assert [c.index for c in result.applied] == [RANGE_CITY]
-    assert result.failed is not None and result.failed.index == UNIQUE_CODE and result.error
-    assert listed == {RANGE_CITY.target}
+    assert asyncio.run(run()) == {UNIQUE_CODE.target, RANGE_CITY.target}
 
 
 def test_tinkergraph_does_not_manage_indexes() -> None:

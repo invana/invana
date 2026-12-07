@@ -57,6 +57,7 @@ from invana.backend.core.logging import configure_logging, get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.core.telemetry import configure_telemetry
 from invana.backend.graphdata.run import stop_loads, sweep_interrupted
+from invana.backend.ontology.models.schema import NO_SCHEMA
 from invana.backend.policies.gateway import drop_old_partitions, ensure_partitions
 
 log = get_logger(__name__)
@@ -120,6 +121,7 @@ def _services(database: Database, pool: ConnectorPool, settings: Settings) -> Se
         registry.refuse_ask,
         PerMinute(database, settings.mcp_calls_per_minute),
         NO_USER_HOOKS,
+        NO_SCHEMA,
     )
 
 

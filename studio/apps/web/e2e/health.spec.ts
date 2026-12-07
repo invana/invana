@@ -1,7 +1,7 @@
 /**
  * Health › Performance and Usage on the shared airways Graph: drawing a type in Explore
  * runs a plan the engine records, so the Queries tile grows, the shape opens with its
- * callers and advice, and Usage counts the `airport` type and the model's queries in the
+ * callers (and no advice), and Usage counts the `airport` type and the model's queries in the
  * Health tree. The board the draw makes is deleted afterwards. Numbers are asserted loosely
  * because other specs add runs too.
  */
@@ -58,15 +58,11 @@ test("a drawn type shows in Performance and Usage, and its shape opens with advi
 	await expect(shapes.getByRole("row")).not.toHaveCount(1);
 	await expect.poll(() => queriesTile(page)).toBeGreaterThan(before);
 
-	// A shape opens with its callers and advice; the index is never added.
+	// A shape opens with its callers; Invana gives it no advice.
 	await shapes.getByRole("row").nth(1).getByRole("button").first().click();
 	const shape = page.getByRole("region", { name: "A query shape" });
 	await expect(shape.getByText("Callers")).toBeVisible();
-	await expect(
-		shape
-			.getByText(/Add index|No filters, so no index to advise|No advice/)
-			.first(),
-	).toBeVisible();
+	await expect(shape.getByText(/Add index|advice/i)).toHaveCount(0);
 
 	// Usage: the airport type was read, and the Health tree counts the model's queries.
 	await page.getByRole("button", { name: "Usage" }).first().click();

@@ -4,13 +4,13 @@ A graph is read only through these fixed reads; a connector never takes
 free-text Cypher or Gremlin. ``limit`` is 1 to ``MAX_LIMIT``. Property keys are
 read from a sample of up to ``PROPERTY_SAMPLE`` elements per label.
 
-A connector whose manifest lists the ``indexes`` capability also lists, creates
-and drops indexes and uniqueness constraints on node labels, which a model's
-publish uses::
+A connector whose manifest lists the ``indexes`` capability also lists the indexes
+and uniqueness constraints on node labels, which a model's publish plans against::
 
     current = await graph.indexes()
-    result = await graph.apply_index_changes([IndexChange(action="create", index=wanted)])
-    if result.failed: ...
+
+It never creates or drops one: Invana does not write a customer's schema, and the
+enterprise edition's schema service does ([schema.py](../../../ontology/models/schema.py)).
 
 Every graph connector also counts what a model's rules would meet in the data,
 exactly and inside the database, so a publish can check a uniqueness constraint
@@ -58,7 +58,6 @@ vendor that implements it adds no label of its own.
 
 import re
 from abc import abstractmethod
-from collections.abc import Awaitable, Callable
 from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Any, Literal
@@ -68,7 +67,6 @@ from pydantic import BaseModel, ConfigDict
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.tools import (
-    CHANGE_INDEXES,
     CREATE_RECORDS,
     DELETE_RECORDS,
     LIST_INDEXES,
@@ -80,7 +78,7 @@ from invana.backend.connectors.sources.graph.tools import (
 )
 from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import tool
-from invana.backend.core.errors import InvanaError, ValidationFailed
+from invana.backend.core.errors import ValidationFailed
 
 MAX_LIMIT = 200
 PROPERTY_SAMPLE = 100
@@ -452,7 +450,7 @@ def summarise(keys: tuple[str, ...], rows: list[dict[str, Any]]) -> list[ValuePr
 
 
 class AppliedChanges(BaseModel):
-    """What ``apply_index_changes`` did: the changes applied, and the one that failed with its reason."""
+    """What a schema service's ``apply`` did: the changes applied, and the one that failed with its reason."""
 
     applied: list[IndexChange]
     failed: IndexChange | None = None
@@ -687,33 +685,7 @@ class GraphConnector(Connector):
             ]
         return Stats(figures=figures)
 
-    async def refuse_repeats(self, index: IndexInfo) -> None:
-        """Refuse a uniqueness constraint whose keys already repeat; for a database that would build it anyway."""
-        found = await self.duplicates(index.label, index.keys)
-        if found.values:
-            raise ValidationFailed(
-                f"{index.label}.{', '.join(index.keys)}: {found.values} repeating values across {found.nodes} nodes."
-            )
-
     @tool(LIST_INDEXES)
     async def indexes(self) -> list[IndexInfo]:
         """Every index and uniqueness constraint on node labels. A connector that cannot manage them refuses."""
         raise ValidationFailed(f"{self.manifest.title} does not manage indexes through Invana.")
-
-    @tool(CHANGE_INDEXES)
-    async def apply_index_changes(self, changes: list[IndexChange]) -> AppliedChanges:
-        """Apply ``changes`` in order, stopping at the first that fails. A connector that cannot manage them refuses."""
-        raise ValidationFailed(f"{self.manifest.title} does not manage indexes through Invana.")
-
-    async def apply_each(
-        self, changes: list[IndexChange], apply: Callable[[IndexChange], Awaitable[None]]
-    ) -> AppliedChanges:
-        """Run ``apply`` per change until one raises; what ran and what failed come back, never an exception."""
-        done: list[IndexChange] = []
-        for change in changes:
-            try:
-                await apply(change)
-            except InvanaError as error:
-                return AppliedChanges(applied=done, failed=change, error=error.detail)
-            done.append(change)
-        return AppliedChanges(applied=done)

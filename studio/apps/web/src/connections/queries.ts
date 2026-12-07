@@ -262,6 +262,8 @@ export function useSaveConnection() {
 			config: Values;
 			/** A finished sign-in whose tokens the connection takes. */
 			oauthPendingId?: string | null;
+			/** A new connection starts with every tool that writes switched off. */
+			readOnly?: boolean;
 		}) =>
 			input.id
 				? unwrap(
@@ -281,6 +283,7 @@ export function useSaveConnection() {
 								kind: input.kind,
 								config: input.config,
 								oauth_pending_id: input.oauthPendingId,
+								read_only: input.readOnly ?? false,
 							},
 						}),
 					),

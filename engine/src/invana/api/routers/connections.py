@@ -42,6 +42,7 @@ from invana.backend.connectors.connections import (
     delete_connection,
     get_connection,
     installed_connector,
+    is_read_only,
     list_connections,
     record_check,
     record_stats,
@@ -131,6 +132,7 @@ class ConnectionIn(BaseModel):
     kind: str
     config: dict[str, Any]
     oauth_pending_id: uuid.UUID | None = None
+    read_only: bool = False  # start with every tool that creates, updates or deletes switched off
 
 
 class ConnectionPatch(BaseModel):
@@ -165,6 +167,7 @@ class ConnectionOut(BaseModel):
     category: Category | None  # its connector's category; null when the connector is not installed
     config: dict[str, Any]
     has_secrets: bool
+    read_only: bool  # it has tools that write and every one is off: Invana writes no data or schema through it
     address: str | None  # the setting the connector's manifest names as its address
     last_check: StoredCheck | None  # null until checked
     stats: Stats | None  # what it held when last read; null until read
@@ -210,6 +213,7 @@ def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
         category=connection_category(connection),
         config=connection.config,
         has_secrets=bool(box.decrypt(connection.secrets)),
+        read_only=is_read_only(connection),
         address=_address(connection),
         last_check=_last_check(connection),
         stats=Stats.model_validate(connection.last_stats) if connection.last_stats else None,
@@ -367,7 +371,13 @@ async def create(
     """Save a connection. It is not contacted, so a source that is down can still be saved."""
     async with database.session() as session:
         connection = await create_connection(
-            session, _box(request), name=body.name, kind=body.kind, values=body.config, owner_id=principal.user_id
+            session,
+            _box(request),
+            name=body.name,
+            kind=body.kind,
+            values=body.config,
+            owner_id=principal.user_id,
+            read_only=body.read_only,
         )
         signed_in = await _take_sign_in(session, request, connection, principal, body.oauth_pending_id)
     await _record(

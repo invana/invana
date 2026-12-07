@@ -47,7 +47,8 @@ from invana.backend.ontology.models.base import Content, Geo, Model, ModelVersio
 from invana.backend.ontology.models.changes import DraftChangeOut, TypeChangeOut, type_history, version_changes
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.hierarchy import effective
-from invana.backend.ontology.models.publish import DraftCheck, check_draft, publish, repair
+from invana.backend.ontology.models.publish import DraftCheck, check_draft, drop, publish, repair
+from invana.backend.ontology.models.schema import SchemaService
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
     EdgeTypePatch,
@@ -267,7 +268,6 @@ class PublishIn(BaseModel):
     """How to publish the draft."""
 
     note: str = Field(min_length=1, pattern=r"\S")  # why this version; required, kept on it and in History
-    drop_undeclared: bool = False  # also drop indexes the active version asked for and the draft does not
 
 
 class FromDataIn(BaseModel):
@@ -295,6 +295,12 @@ class RepairOut(BaseModel):
     """The indexes and constraints a repair created."""
 
     created: list[IndexInfo]
+
+
+class DropIn(BaseModel):
+    """One index or constraint to drop, by the database's own name."""
+
+    name: str
 
 
 class AdoptIn(BaseModel):
@@ -843,7 +849,10 @@ async def check(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         return await check_draft(
-            session, await get_model(session, g, model), await graph_connector(request, session, g, principal)
+            session,
+            await get_model(session, g, model),
+            await graph_connector(request, session, g, principal),
+            _schema(request),
         )
 
 
@@ -873,8 +882,8 @@ async def publish_draft(
             m,
             connector,
             note=body.note,
-            drop_undeclared=body.drop_undeclared,
             publisher_id=principal.user_id,
+            schema=_schema(request),
         )
         await _record_change(
             session,
@@ -896,7 +905,7 @@ async def publish_draft(
                 AccessAction.STITCH_REMOVED,
                 {"stitch": str(stitch.id), "before": _dump(stitch), "after": None, "by_publish": model},
             )
-        await _refresh_drift(session, g, connector)
+        await _refresh_drift(session, g, connector, _schema(request))
         await _refresh_conformance(session, g, connector)
         return await _model_out(session, m)
 
@@ -904,12 +913,17 @@ async def publish_draft(
 # ── drift ───────────────────────────────────────────────────────────────────
 
 
-async def _refresh_drift(session: AsyncSession, graph: Graph, connector: Guarded | None) -> None:
+def _schema(request: Request) -> SchemaService:
+    """The schema seam: Invana's own manages nothing; the enterprise edition replaces it."""
+    return request.app.state.services.schema
+
+
+async def _refresh_drift(session: AsyncSession, graph: Graph, connector: Guarded | None, schema: SchemaService) -> None:
     """Recount drift after a change to the database; a source that does not answer leaves the last counts."""
     if connector is None:
         return
     try:
-        await drift(session, graph, connector)
+        await drift(session, graph, connector, schema)
     except InvanaError as error:
         log.warning("drift_refresh_failed", graph=graph.name, error=error.detail)
 
@@ -947,7 +961,9 @@ async def database_drift(graph: str, request: Request, principal: CurrentPrincip
     """Run drift: every mismatch between the active versions and the database. The counts are stored."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
-        findings = await drift(session, g, await require_graph_connector(request, session, g, principal))
+        findings = await drift(
+            session, g, await require_graph_connector(request, session, g, principal), _schema(request)
+        )
         return DriftOut(checked_at=g.drift_checked_at or utcnow(), findings=findings)
 
 
@@ -1065,7 +1081,7 @@ async def repair_model(
         g = await get_graph(session, graph, principal.user_id)
         m = await get_model(session, g, model)
         connector = await require_graph_connector(request, session, g, principal)
-        created = await repair(session, m, connector)
+        created = await repair(session, m, connector, _schema(request))
         await _record_change(
             session,
             recorder,
@@ -1076,8 +1092,39 @@ async def repair_model(
             {"model": model, "created": [i.default_name() for i in created]},
             m,
         )
-        await _refresh_drift(session, g, connector)
+        await _refresh_drift(session, g, connector, _schema(request))
     return RepairOut(created=created)
+
+
+@router.post("/models/{model}/drop")
+async def drop_index(
+    graph: str,
+    model: str,
+    body: DropIn,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> IndexInfo:
+    """Drop one index or constraint on one of the model's labels, by its name; refused unless the schema is managed."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        m = await get_model(session, g, model)
+        connector = await require_graph_connector(request, session, g, principal)
+        dropped = await drop(session, m, connector, body.name, _schema(request))
+        await _record_change(
+            session,
+            recorder,
+            context,
+            principal,
+            g,
+            AccessAction.INDEX_DROPPED,
+            {"model": model, "dropped": body.name},
+            m,
+        )
+        await _refresh_drift(session, g, connector, _schema(request))
+    return dropped
 
 
 @router.post("/models/{model}/draft/adopt")

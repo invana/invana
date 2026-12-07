@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field, SecretStr
 from invana.backend.connectors.sources.graph.base import (
     PROFILE_SAMPLE,
     PROPERTY_SAMPLE,
-    AppliedChanges,
     CompiledQuery,
     Deleted,
     Duplicates,
@@ -30,7 +29,6 @@ from invana.backend.connectors.sources.graph.base import (
     ExplainStep,
     GraphConnector,
     GraphSchema,
-    IndexChange,
     IndexInfo,
     IndexKind,
     Join,
@@ -518,7 +516,7 @@ class CypherConnector(GraphConnector):
         )
         return Deleted(nodes=0, edges=records[0]["c"])
 
-    # ── indexes: Neo4j's syntax; a vendor with another one overrides these ──
+    # ── indexes: Neo4j's syntax, read only; a vendor with another one overrides this ──
 
     async def indexes(self) -> list[IndexInfo]:
         found = [
@@ -537,21 +535,6 @@ class CypherConnector(GraphConnector):
             if r["entityType"] == "NODE" and "UNIQUENESS" in r["type"] and "KEY" not in r["type"]
         ]
         return sorted(found, key=lambda i: (i.label, i.keys, i.kind))
-
-    async def apply_index_changes(self, changes: list[IndexChange]) -> AppliedChanges:
-        return await self.apply_each(changes, lambda change: self.write(self.index_query(change)))
-
-    def index_query(self, change: IndexChange) -> str:
-        """The schema command for one change."""
-        index = change.index
-        name = quote(index.name or index.default_name())
-        if change.action == "drop":
-            return f"DROP {'CONSTRAINT' if index.kind == IndexKind.UNIQUE else 'INDEX'} {name} IF EXISTS"
-        keys = ", ".join(f"n.{quote(k)}" for k in index.keys)
-        target = f"FOR (n:{quote(index.label)})"
-        if index.kind == IndexKind.UNIQUE:
-            return f"CREATE CONSTRAINT {name} IF NOT EXISTS {target} REQUIRE ({keys}) IS UNIQUE"
-        return f"CREATE {index.kind.value.upper()} INDEX {name} IF NOT EXISTS {target} ON ({keys})"
 
     async def run_compiled(self, compiled: CompiledQuery) -> Subgraph:
         nodes: dict[str, Node] = {}

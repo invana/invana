@@ -422,10 +422,6 @@ export function TypePage() {
 								</TableBody>
 							</Table>
 						</div>
-						<p className="text-muted-foreground text-sm">
-							Publishing creates the declared indexes and uniqueness constraints
-							in the database, where it manages them.
-						</p>
 						<InheritedProperties graph={graph} model={m} node={node} />
 					</>
 				)}

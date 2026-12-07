@@ -145,6 +145,31 @@ def test_a_secret_is_stored_encrypted_and_never_returned(
     assert b"testpassword" not in asyncio.run(stored())
 
 
+def test_a_read_only_connection_starts_with_every_write_tool_off(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin = _bearer(client, add_user("grace"))
+    plain = client.post("/api/connections", json={"name": "plain", "kind": "neo4j", "config": NEO4J}, headers=admin)
+    locked = client.post(
+        "/api/connections", json={"name": "locked", "kind": "neo4j", "config": NEO4J, "read_only": True}, headers=admin
+    )
+    tools = client.get(f"/api/connections/{locked.json()['id']}/tools", headers=admin).json()["tools"]
+    flipped = client.patch(
+        f"/api/connections/{locked.json()['id']}/tools", json={"access": {"create_records": True}}, headers=admin
+    )
+
+    assert (plain.json()["read_only"], locked.json()["read_only"]) == (False, True)
+    assert {t["name"]: t["on"] for t in tools if t["kind"] != "read"} == {
+        "create_records": False,
+        "update_records": False,
+        "delete_records": False,
+    }
+    assert all(t["on"] for t in tools if t["kind"] == "read")  # reading still works
+    listed = {c["name"]: c["read_only"] for c in client.get("/api/connections", headers=admin).json()}
+    assert flipped.status_code == 200
+    assert listed == {"plain": False, "locked": False}  # one write tool back on: no longer read only
+
+
 def test_check_reports_reachable_and_unreachable_sources(client: TestClient, add_user: Callable[..., Account]) -> None:
     admin = _bearer(client, add_user("grace"))
     saved = client.post(

@@ -61,6 +61,7 @@ export const ACTIONS: Record<Action, string> = {
 	connection_updated: "Connection changed",
 	connection_deleted: "Connection deleted",
 	model_repaired: "Model repaired",
+	index_dropped: "Index dropped",
 	world_changed: "World changed",
 	guardrail_changed: "Guardrail changed",
 	llm_defaults_changed: "Default LLMs changed",

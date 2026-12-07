@@ -45,7 +45,12 @@ export const CATEGORIES: {
 	{
 		id: "models",
 		label: "Models",
-		actions: ["model_created", "model_deleted", "model_repaired"],
+		actions: [
+			"model_created",
+			"model_deleted",
+			"model_repaired",
+			"index_dropped",
+		],
 	},
 	{
 		id: "stitches",
@@ -161,6 +166,14 @@ export function describeEvent(e: HistoryEvent, graph: string): EventView {
 				link: modelLink,
 			};
 		}
+		case "index_dropped":
+			return {
+				icon: Trash2,
+				tone: "destructive",
+				what: `Dropped an index of ${model}`,
+				detail: String(d.dropped),
+				link: modelLink,
+			};
 		case "stitch_declared":
 		case "stitch_changed":
 		case "stitch_removed": {

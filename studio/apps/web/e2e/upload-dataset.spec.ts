@@ -130,7 +130,7 @@ test.afterAll(async () => {
 		await ok(api.delete(`${model}/draft/node-types/${t.key}`));
 	await ok(
 		api.post(`${model}/publish`, {
-			data: { note: "e2e", drop_undeclared: true },
+			data: { note: "e2e" },
 		}),
 	);
 	await ok(api.delete(`/api/graphs/${GRAPH}`));

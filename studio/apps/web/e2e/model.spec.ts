@@ -1,10 +1,8 @@
 /**
  * The Model product on a throwaway Graph over the test Neo4j
- * (the e2e databases): its owner edits a property into the
- * draft and publishes it, which creates its index and constraint in Neo4j; another
- * person cannot see it; a constraint dropped by hand
- * shows on the Database page and Repair brings it back. The Graph, its
- * connection and the database indexes are removed afterwards.
+ * (the e2e databases): its owner publishes the draft, which changes nothing in
+ * Neo4j's schema; another person cannot see it. The Graph and its connection
+ * are removed afterwards.
  */
 import {
 	type APIRequestContext,
@@ -14,7 +12,6 @@ import {
 	test,
 } from "@playwright/test";
 import { E2E_OTHER, E2E_PASSWORD, E2E_USER } from "./account";
-import { cypher } from "./compose";
 
 const ENGINE = process.env.E2E_ENGINE_URL ?? "http://localhost:8200";
 const RUN = Date.now();
@@ -97,7 +94,7 @@ test.afterAll(async () => {
 			await ok(api.delete(`${model}/draft/node-types/${t.key}`));
 		await ok(
 			api.post(`${model}/publish`, {
-				data: { note: "e2e", drop_undeclared: true },
+				data: { note: "e2e" },
 			}),
 		);
 	}
@@ -132,9 +129,7 @@ test("a type in a draft becomes abstract as its switch is flipped, and stays so"
 	).not.toBeChecked();
 });
 
-test("its owner edits a property into the draft and publishes it", async ({
-	page,
-}) => {
+test("its owner publishes the draft", async ({ page }) => {
 	await signIn(page, E2E_USER);
 	await page.goto(`/g/${GRAPH}/model`);
 
@@ -152,18 +147,9 @@ test("its owner edits a property into the draft and publishes it", async ({
 		.click();
 	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toBeVisible();
 
-	await page.getByRole("button", { name: "Edit model" }).click();
-	const editor = page.getByRole("dialog");
-	await editor.getByLabel("Index").click();
-	await page.getByRole("option", { name: "range" }).click();
-	await editor.getByRole("button", { name: "Save to draft" }).click();
-	await expect(editor).toHaveCount(0);
-	const row = page.getByRole("row", { name: /^model/ });
-	await expect(row.getByRole("cell", { name: "range" })).toBeVisible();
-
 	await page.getByRole("button", { name: "Review and publish" }).click();
 	const publish = page.getByRole("dialog");
-	await expect(publish.getByText(/Database changes · [1-9]/)).toBeVisible();
+	await expect(publish.getByText(/Database changes/)).toHaveCount(0);
 	await publish.getByLabel(/Why this version/).fill("e2e: first version");
 	await publish.getByRole("button", { name: "Publish v1" }).click();
 	await expect(publish).toHaveCount(0);
@@ -242,20 +228,4 @@ test("another person cannot see the Graph or its model", async () => {
 	const listed = await (await other.get("/api/graphs")).json();
 	expect(listed.map((g: { name: string }) => g.name)).not.toContain(GRAPH);
 	await Promise.all([anon.dispose(), other.dispose()]);
-});
-
-test("a constraint dropped by hand shows as drift and Repair brings it back", async ({
-	page,
-}) => {
-	const model = `/api/graphs/${GRAPH}/models/${MODEL}`;
-	if (!(await ok(api.get(model))).active)
-		await ok(api.post(`${model}/publish`, { data: { note: "e2e" } }));
-	cypher("DROP CONSTRAINT invana_e2eaircraft_tail_unique IF EXISTS");
-
-	await signIn(page, E2E_USER);
-	await page.goto(`/g/${GRAPH}/model/database`);
-	const missing = page.getByRole("row", { name: /index missing/ });
-	await expect(missing).toContainText("Aircraft.tail");
-	await page.getByRole("button", { name: `Repair ${MODEL} · 1` }).click();
-	await expect(missing).toHaveCount(0);
 });

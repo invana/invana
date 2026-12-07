@@ -27,6 +27,7 @@ from invana.backend.connectors.base import ConnectionCheck, Connector, split_con
 from invana.backend.connectors.manifest import InstalledConnector
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.stats import Stats
+from invana.backend.connectors.tools import Kind, Tool, tools_of
 from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.core.secrets import SecretBox
@@ -106,6 +107,22 @@ async def _flush(session: AsyncSession, name: str) -> None:
         raise Conflict(f"A connection named {name!r} already exists.") from error
 
 
+def write_tools(kind: str) -> list[Tool]:
+    """Every built-in tool of ``kind`` that creates, updates or deletes; none for a kind that is not installed."""
+    try:
+        cls = connector_kind(kind)
+    except ValidationFailed:
+        return []
+    return [t for t in tools_of(cls, set(cls.manifest.capabilities)) if t.kind is not Kind.READ]
+
+
+def is_read_only(connection: Connection) -> bool:
+    """Whether the connection offers tools that write and every one of them is off."""
+    writes = write_tools(connection.kind)
+    stored = connection.tool_access or {}
+    return bool(writes) and not any(stored.get(t.name, t.default_on) for t in writes)
+
+
 async def create_connection(
     session: AsyncSession,
     box: SecretBox,
@@ -114,11 +131,15 @@ async def create_connection(
     kind: str,
     values: dict[str, Any],
     owner_id: uuid.UUID,
+    read_only: bool = False,
 ) -> Connection:
-    """Save a connection; it is not contacted, so a source that is down can still be saved."""
+    """Save a connection; it is not contacted, so a source that is down can still be saved. ``read_only`` starts
+    every tool that writes switched off, so Invana never writes data or schema through it."""
     name = _check_name(name)
     connection = Connection(name=name, kind=kind, owner_id=owner_id)
     _store(connection, validate_values(kind, values), box)
+    if read_only:
+        connection.tool_access = {t.name: False for t in write_tools(kind)} or None
     session.add(connection)
     await _flush(session, name)
     return connection

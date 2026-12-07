@@ -5,7 +5,7 @@ driver returns as a string, so a node is found, and a node's edges are ordered, 
 
 Its indexes and constraints have no names and their own syntax
 (``CREATE INDEX ON :airport(code)``), so they are read and matched by what they
-index. Text indexes need Memgraph's experimental text search, so they are refused.
+index.
 
 Its ``PROFILE`` answers with rows (operator, actual hits) rather than a plan
 tree, so ``explain`` reads those.
@@ -17,13 +17,11 @@ from invana.backend.connectors.sources.graph.base import (
     CompiledQuery,
     ExplainPlan,
     ExplainStep,
-    IndexChange,
     IndexInfo,
     IndexKind,
     scan_warnings,
 )
-from invana.backend.connectors.sources.graph.cypher import CypherConnector, quote
-from invana.backend.core.errors import ValidationFailed
+from invana.backend.connectors.sources.graph.cypher import CypherConnector
 
 INDEX_TYPES = {"label+property": IndexKind.RANGE, "point": IndexKind.POINT}  # SHOW INDEX INFO's types
 
@@ -68,16 +66,3 @@ class MemgraphConnector(CypherConnector):
             if r["constraint type"] == "unique"
         ]
         return sorted(found, key=lambda i: (i.label, i.keys, i.kind))
-
-    def index_query(self, change: IndexChange) -> str:
-        index = change.index
-        verb = "CREATE" if change.action == "create" else "DROP"
-        label = quote(index.label)
-        if index.kind == IndexKind.UNIQUE:
-            keys = ", ".join(f"n.{quote(k)}" for k in index.keys)
-            return f"{verb} CONSTRAINT ON (n:{label}) ASSERT {keys} IS UNIQUE"
-        if index.kind == IndexKind.TEXT:
-            raise ValidationFailed("Memgraph needs its experimental text search for a text index.")
-        keys = ", ".join(quote(k) for k in index.keys)
-        point = "POINT " if index.kind == IndexKind.POINT else ""
-        return f"{verb} {point}INDEX ON :{label}({keys})"

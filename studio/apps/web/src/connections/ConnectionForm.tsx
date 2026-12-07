@@ -193,6 +193,7 @@ function Fields({
 		defaultValues: {
 			connection: {
 				name: connection?.name ?? "",
+				readOnly: false,
 				...Object.fromEntries(fields.map((f) => [f.name, initial(f)])),
 			},
 		},
@@ -244,6 +245,20 @@ function Fields({
 			if (f.control === "number") return { ...base, type: "number" };
 			return { ...base, type: "text" };
 		}),
+		// Only a new database connection asks: afterwards its Tools tab holds every switch.
+		...(!connection && connector.category === "graph-database"
+			? ([
+					{
+						name: "readOnly",
+						type: "boolean",
+						control: "switch",
+						label: "Read only",
+						description:
+							"Invana never writes data or schema to this database: loads and edits are off.",
+						colSpan: 2,
+					},
+				] as FieldConfig[])
+			: []),
 	];
 	const save = useSaveConnection();
 	const check = useCheck();
@@ -266,6 +281,7 @@ function Fields({
 				kind: connector.kind,
 				config: config(),
 				oauthPendingId: connection ? null : pendingId,
+				readOnly: connection ? undefined : Boolean(held.readOnly),
 			},
 			{ onSuccess: (saved) => onSaved(saved.id) },
 		);

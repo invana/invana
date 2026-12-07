@@ -554,9 +554,14 @@ function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
 	const drift = useDrift(graph, open).data;
 	const link = useLink();
 	const here = link(modelPaths.database(graph));
-	return (drift?.findings ?? []).map((f) => ({
-		id: `${f.kind}:${f.where}`,
-		label: f.where,
+	const findings = drift?.findings ?? [];
+	// A finding two models share reads with its model, so the rows tell apart.
+	const shared = (kind: string, where: string) =>
+		findings.filter((f) => f.kind === kind && f.where === where).length > 1;
+	return findings.map((f) => ({
+		id: `${f.kind}:${f.model ?? ""}:${f.where}`,
+		label:
+			f.model && shared(f.kind, f.where) ? `${f.model}.${f.where}` : f.where,
 		group: WHERE[f.kind],
 		meta: KIND[f.kind].text,
 		metaTone: KIND[f.kind].tone,

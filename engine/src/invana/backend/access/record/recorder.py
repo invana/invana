@@ -77,6 +77,7 @@ class AccessAction(StrEnum):
     CONNECTION_DELETED = "connection_deleted"
     TOOL_CALLED = "tool_called"
     MODEL_REPAIRED = "model_repaired"
+    INDEX_DROPPED = "index_dropped"
     WORLD_CHANGED = "world_changed"
     GUARDRAIL_CHANGED = "guardrail_changed"
     LLM_DEFAULTS_CHANGED = "llm_defaults_changed"
@@ -115,6 +116,7 @@ GOVERNANCE_ACTIONS = frozenset(
         AccessAction.DRAFT_DISCARDED,
         AccessAction.MODEL_PUBLISHED,
         AccessAction.MODEL_REPAIRED,
+        AccessAction.INDEX_DROPPED,
         AccessAction.STITCH_DECLARED,
         AccessAction.STITCH_CHANGED,
         AccessAction.STITCH_REMOVED,

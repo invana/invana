@@ -10,6 +10,7 @@
 		"./index.css": "./src/app/index.css",
 		"./audit": "./src/audit/AuditTable.tsx",
 		"./account": "./src/account/AccountItems.tsx",
+		"./schema": "./src/model/SchemaSlots.tsx",
 		"./page": "./src/app/page.ts",
 		"./settings": "./src/settings/SettingsSections.tsx"
 	},

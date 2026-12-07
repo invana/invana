@@ -5,12 +5,12 @@ A node type property asks for an index (``index``) or a uniqueness constraint
 effective properties on its own label, inherited ones included; an abstract type
 has no label and asks for none. An inherited ``key`` or ``unique`` is therefore
 unique within each label, not across siblings, and the draft check warns of it.
-Publishing creates what the draft asks for and
-the database lacks; dropping what the active version asked for and the draft no
-longer does is opt-in. The version goes active only when every change
-succeeds; when one fails it stays a draft and the error says what was applied.
-On a connector without the ``indexes`` capability nothing in the database
-changes and the indexes stay declared.
+Invana never writes a
+customer's schema, so publishing creates nothing and the indexes stay declared; the
+enterprise edition's ``schema`` service ([schema.py](schema.py)) creates what the draft
+asks for and the database lacks, unless the connection is read only. The version goes
+active only when every change succeeds; when one fails it stays a draft and the error
+says what was applied.
 
 A stitch whose end the published version no longer has is marked removed;
 the draft check says so first. Before any change, the data is counted against the draft: a uniqueness
@@ -19,7 +19,7 @@ publish; a ``required``, ``min``, ``max`` or allowed-values rule that is new or
 changed on a node type, which the database never enforces, only warns::
 
     check = await check_draft(session, model, connector)     # staged diff, issues, index changes
-    version = await publish(session, model, connector, note="…", drop_undeclared=False, publisher_id=user.id)
+    version = await publish(session, model, connector, note="…", publisher_id=user.id, schema=services.schema)
 
 Repair is the same database step for the active version when the database has
 lost what it declares (an index dropped by hand): it creates what is missing,
@@ -27,6 +27,11 @@ behind the same pre-check, and makes no new version since the model did not
 change::
 
     created = await repair(session, model, connector)   # the indexes and constraints it created
+
+Drop removes one index or constraint the database holds, by its own name, on one of the active version's labels;
+never from a publish, and only through the same ``schema`` service::
+
+    dropped = await drop(session, model, connector, "invana_airport_city", schema)   # the index it dropped
 """
 
 import uuid
@@ -38,12 +43,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.manifest import Capability
 from invana.backend.connectors.sources.graph.base import IndexChange, IndexInfo, IndexKind, ValueRule
-from invana.backend.connectors.sources.graph.tools import CHANGE_INDEXES, LIST_INDEXES, PROFILE_DATA
+from invana.backend.connectors.sources.graph.tools import LIST_INDEXES, PROFILE_DATA
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import utcnow
-from invana.backend.core.errors import Conflict, ValidationFailed
+from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.ontology.errors import (
     PublishChangeFailed,
     PublishPrecheckFailed,
@@ -62,21 +66,22 @@ from invana.backend.ontology.models.base import (
 )
 from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.hierarchy import effective, flatten
+from invana.backend.ontology.models.schema import NO_SCHEMA, SchemaService, is_read_only
 from invana.backend.ontology.models.store import active_version, require_draft, version_content
 from invana.backend.ontology.models.validate import Issue, validate_content
 from invana.backend.ontology.stitches import remove_dropped_stitches, stitches_dropped_by
 
 CHECK_DRAFT = Feature("check_draft", "Check a draft against the data", (LIST_INDEXES, PROFILE_DATA))
-PUBLISH = Feature("publish", "Publish a model", (LIST_INDEXES, PROFILE_DATA, CHANGE_INDEXES))
-REPAIR = Feature("repair", "Repair a model's indexes", (LIST_INDEXES, PROFILE_DATA, CHANGE_INDEXES))
+PUBLISH = Feature("publish", "Publish a model", (LIST_INDEXES, PROFILE_DATA))
+REPAIR = Feature("repair", "Repair a model's indexes", (LIST_INDEXES, PROFILE_DATA))
+DROP = Feature("drop_index", "Drop one of a model's indexes", (LIST_INDEXES,))
 
 
 class IndexPlan(BaseModel):
     """What publishing the draft would change in the database."""
 
-    supported: bool  # false: the connector cannot manage indexes, so nothing changes
+    supported: bool  # false: Invana changes nothing in the database
     create: list[IndexInfo] = []
-    drop: list[IndexInfo] = []  # asked for by the active version, no longer by the draft, present in the database
 
 
 Rule = Literal["unique", "shared", "required", "min", "max", "values", "stitch", "world"]
@@ -118,21 +123,17 @@ def wanted_indexes(content: Content) -> set[IndexInfo]:
     return wanted
 
 
-async def plan_indexes(draft: Content, active: Content | None, connector: Guarded | None) -> IndexPlan:
-    """Compare what the draft asks for with what the database holds."""
-    if connector is None or Capability.INDEXES not in connector.manifest.capabilities:
+async def plan_indexes(
+    draft: Content, active: Content | None, connector: Guarded | None, schema: SchemaService = NO_SCHEMA
+) -> IndexPlan:
+    """What the draft asks for that the database lacks. Unsupported unless ``schema`` manages this database and its
+    connection is not read only: Invana itself never does."""
+    if connector is None or not schema.manages(connector) or is_read_only(connector):
         return IndexPlan(supported=False)
-    present = {i.target: i for i in await connector.indexes()}
-    wanted = wanted_indexes(draft)
-    wanted_targets = {i.target for i in wanted}
-    before = wanted_indexes(active) if active else set()
+    present = {i.target for i in await connector.indexes()}
     return IndexPlan(
         supported=True,
-        create=sorted((i for i in wanted if i.target not in present), key=lambda i: i.default_name()),
-        drop=sorted(
-            (present[i.target] for i in before if i.target not in wanted_targets and i.target in present),
-            key=lambda i: i.default_name(),
-        ),
+        create=sorted((i for i in wanted_indexes(draft) if i.target not in present), key=lambda i: i.default_name()),
     )
 
 
@@ -266,13 +267,15 @@ def shared_uniques(content: Content) -> list[Precheck]:
 
 
 @feature(CHECK_DRAFT)
-async def check_draft(session: AsyncSession, model: Model, connector: Guarded | None) -> DraftCheck:
+async def check_draft(
+    session: AsyncSession, model: Model, connector: Guarded | None, schema: SchemaService = NO_SCHEMA
+) -> DraftCheck:
     """The draft's staged changes, its issues and the database changes publishing would make."""
     draft = await require_draft(session, model)
     active = await active_version(session, model)
     draft_content = await version_content(session, draft)
     active_content = await version_content(session, active) if active else None
-    plan = await plan_indexes(draft_content, active_content, connector)
+    plan = await plan_indexes(draft_content, active_content, connector, schema)
     dropped = [
         Precheck(
             where=f"{s.from_model}.{s.from_type} → {s.to_model}.{s.to_type}",
@@ -306,8 +309,8 @@ async def publish(
     connector: Guarded | None,
     *,
     note: str = "",
-    drop_undeclared: bool = False,
     publisher_id: uuid.UUID | None = None,
+    schema: SchemaService = NO_SCHEMA,
 ) -> ModelVersion:
     """Make the draft active: database changes first, then the active version retires."""
     draft = await require_draft(session, model)
@@ -321,15 +324,13 @@ async def publish(
         raise VersionNothingStaged(
             f"v{draft.number} stages nothing against v{active.number}; change something, or discard the draft."
         )
-    plan = await plan_indexes(draft_content, active_content, connector)
+    plan = await plan_indexes(draft_content, active_content, connector, schema)
     refusals = [c.message for c in await precheck(draft_content, active_content, plan, connector) if c.refuses]
     if refusals:
         raise PublishPrecheckFailed(" ".join(refusals) + f" Nothing changed; v{draft.number} stays a draft.")
     if plan.supported and connector is not None:
         changes = [IndexChange(action="create", index=i) for i in plan.create]
-        if drop_undeclared:
-            changes += [IndexChange(action="drop", index=i) for i in plan.drop]
-        result = await connector.apply_index_changes(changes)
+        result = await schema.apply(connector, changes)
         if result.failed is not None:
             applied = "; ".join(_describe(c) for c in result.applied) or "nothing"
             raise PublishChangeFailed(
@@ -349,20 +350,44 @@ async def publish(
 
 
 @feature(REPAIR)
-async def repair(session: AsyncSession, model: Model, connector: Guarded) -> list[IndexInfo]:
+async def repair(
+    session: AsyncSession, model: Model, connector: Guarded, schema: SchemaService = NO_SCHEMA
+) -> list[IndexInfo]:
     """Create the indexes and constraints the active version declares and the database lacks; return them."""
     active = await active_version(session, model)
     if active is None:
         raise Conflict(f"{model.name} has no active version to repair.")
     content = await version_content(session, active)
-    plan = await plan_indexes(content, content, connector)
+    plan = await plan_indexes(content, content, connector, schema)
     if not plan.supported:
-        raise ValidationFailed(f"{connector.manifest.title} does not manage indexes through Invana.")
+        raise ValidationFailed("Invana does not change this database's schema.")
     refusals = [c.message for c in await precheck(content, content, plan, connector) if c.refuses]
     if refusals:
         raise PublishPrecheckFailed(" ".join(refusals) + " Nothing changed.")
-    result = await connector.apply_index_changes([IndexChange(action="create", index=i) for i in plan.create])
+    result = await schema.apply(connector, [IndexChange(action="create", index=i) for i in plan.create])
     if result.failed is not None:
         applied = "; ".join(_describe(c) for c in result.applied) or "nothing"
         raise PublishChangeFailed(f"{_describe(result.failed)} failed: {result.error}. Applied before it: {applied}.")
     return [c.index for c in result.applied]
+
+
+@feature(DROP)
+async def drop(
+    session: AsyncSession, model: Model, connector: Guarded, name: str, schema: SchemaService = NO_SCHEMA
+) -> IndexInfo:
+    """Drop the index or constraint ``name`` the database holds on one of the active version's labels; return it."""
+    if not schema.manages(connector) or is_read_only(connector):
+        raise ValidationFailed("Invana does not change this database's schema.")
+    active = await active_version(session, model)
+    if active is None:
+        raise Conflict(f"{model.name} has no active version.")
+    labels = {t.db_label for t in (await version_content(session, active)).node_types}
+    index = next((i for i in await connector.indexes() if i.name == name), None)
+    if index is None:
+        raise NotFound(f"The database has no index or constraint named {name}.")
+    if index.label not in labels:
+        raise ValidationFailed(f"{name} is on {index.label}, which is not one of {model.name}'s labels.")
+    result = await schema.apply(connector, [IndexChange(action="drop", index=index)])
+    if result.failed is not None:
+        raise PublishChangeFailed(f"{_describe(result.failed)} failed: {result.error}. Nothing was dropped.")
+    return index

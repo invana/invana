@@ -1,13 +1,11 @@
 /**
- * Health › Performance (HE-3): how fast each query shape of a model runs, and
- * the index the model could declare for it. A shape is a plan with its values
- * taken out, so a thousand calls of one generated query are one row. Opening
- * a shape shows its plan in model names, its callers and its advice; Add index
- * to draft declares the index in the model's draft (publishing creates it).
- * The engine counts every number.
+ * Health › Performance (HE-3): how fast each query shape of a model runs. A
+ * shape is a plan with its values taken out, so a thousand calls of one
+ * generated query are one row. Opening a shape shows its plan in model names and
+ * its callers; a composing app may add advice under it (`web/schema`), Invana
+ * adds none. The engine counts every number.
  */
 import {
-	Badge,
 	Button,
 	EmptyState,
 	MetricGrid,
@@ -19,7 +17,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
@@ -27,55 +25,14 @@ import { ErrorAlert, Loading } from "@/app/states";
 import { explorePaths } from "@/explore/paths";
 import { callersText, HealthPickers, useHealthScope } from "./Health";
 import {
-	type Advice,
 	type ModelPerformance,
 	type ShapeTiming,
-	useAdopt,
-	useModel,
 	useModelPerformance,
 } from "./queries";
+import { useSchemaSlots } from "./SchemaSlots";
 
 const ms = (n: number | null | undefined) =>
 	n == null ? "—" : `${Math.round(n).toLocaleString()} ms`;
-
-/** Declare the advised index in its model's draft, by the type's label and the property's database key. */
-function AddIndex({ graph, advice }: { graph: string; advice: Advice }) {
-	const model = useModel(graph, advice.model).data;
-	const adopt = useAdopt(graph);
-	const version = model?.draft_version ?? model?.active_version;
-	const type = version?.node_types.find((t) => t.name === advice.type);
-	const prop = type?.properties.find((p) => p.name === advice.property);
-	return (
-		<div className="flex flex-col gap-2">
-			<div className="flex items-center gap-2">
-				<span className="flex-1 text-muted-foreground">
-					Advice: a {advice.index} index on {advice.type}.{advice.property}
-				</span>
-				<Button
-					size="xs"
-					disabled={!type || !prop || adopt.isPending || adopt.isSuccess}
-					onClick={() =>
-						type &&
-						prop &&
-						adopt.mutate({
-							model: advice.model,
-							index: {
-								label: type.label,
-								keys: [prop.property ?? prop.name],
-								kind: advice.index,
-							},
-						})
-					}
-				>
-					<Plus /> {adopt.isSuccess ? "Added to draft" : "Add index to draft"}
-				</Button>
-			</div>
-			{adopt.error && (
-				<ErrorAlert error={adopt.error} title="That didn't work" />
-			)}
-		</div>
-	);
-}
 
 function Shape({
 	graph,
@@ -86,6 +43,7 @@ function Shape({
 	shape: ShapeTiming;
 	onClose: () => void;
 }) {
+	const ShapeAdvice = useSchemaSlots().shapeAdvice;
 	return (
 		<section
 			aria-label="A query shape"
@@ -118,23 +76,11 @@ function Shape({
 					</span>
 				)}
 			</div>
-			<div className="flex flex-col gap-3 px-3 py-2.5">
-				{shape.advice.length ? (
-					shape.advice.map((a) => (
-						<AddIndex
-							key={`${a.model}.${a.type}.${a.property}`}
-							graph={graph}
-							advice={a}
-						/>
-					))
-				) : (
-					<span className="text-muted-foreground">
-						{shape.filters
-							? "No advice: every property it filters on is a key, unique or indexed."
-							: "No filters, so no index to advise."}
-					</span>
-				)}
-			</div>
+			{ShapeAdvice && (
+				<div className="flex flex-col gap-3 px-3 py-2.5">
+					<ShapeAdvice graph={graph} shape={shape} />
+				</div>
+			)}
 		</section>
 	);
 }
@@ -151,7 +97,7 @@ function Performance({
 	const top = perf.errors[0];
 	return (
 		<>
-			<MetricGrid columns={5}>
+			<MetricGrid columns={4}>
 				<MetricTile
 					label="Queries"
 					value={perf.runs.toLocaleString()}
@@ -174,11 +120,6 @@ function Performance({
 					tone={perf.failed ? "error" : undefined}
 					caption={top ? `${top.code} most` : "none"}
 				/>
-				<MetricTile
-					label="Advice"
-					value={perf.advice.length}
-					caption={`${count(perf.advice.length, "index", "indexes")} to add`}
-				/>
 			</MetricGrid>
 			<div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
 				<section className="flex flex-col gap-2">
@@ -192,7 +133,6 @@ function Performance({
 									<TableHead>Rows</TableHead>
 									<TableHead>p95</TableHead>
 									<TableHead>Callers</TableHead>
-									<TableHead>Advice</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -219,15 +159,6 @@ function Performance({
 										<TableCell>
 											{s.callers.top.map((c) => c.name).join(" · ") || "—"}
 										</TableCell>
-										<TableCell>
-											{s.advice.length ? (
-												<Badge variant="soft" size="xs" tone="warning">
-													index
-												</Badge>
-											) : (
-												"—"
-											)}
-										</TableCell>
 									</TableRow>
 								))}
 							</TableBody>
@@ -235,8 +166,7 @@ function Performance({
 					</div>
 					<span className="text-muted-foreground text-sm">
 						A shape is a query with its values taken out, so a thousand calls of
-						one generated query are one row. Advice is a draft change, never a
-						write to the database.
+						one generated query are one row.
 					</span>
 				</section>
 				{shape && (
@@ -257,7 +187,7 @@ export function PerformancePage() {
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
 			<PageTitle
 				title="Performance"
-				lead="How fast each query shape runs, and the index it could use. Advice is a draft change."
+				lead="How fast each query shape runs."
 				actions={<HealthPickers scope={scope} />}
 			/>
 			{!scope.model ? (
@@ -272,7 +202,7 @@ export function PerformancePage() {
 			) : perf.data.runs === 0 ? (
 				<EmptyState
 					title="No queries to time yet"
-					description={`Each query shape's p50, p95 and advice appear once plans run against ${perf.data.model}.`}
+					description={`Each query shape's p50 and p95 appear once plans run against ${perf.data.model}.`}
 					actions={
 						<Button
 							size="sm"

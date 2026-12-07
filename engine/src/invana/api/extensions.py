@@ -31,6 +31,7 @@ from invana.backend.ai.tools.requests import Approver
 from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
+from invana.backend.ontology.models.schema import SchemaService
 
 ENTRY_POINTS = "invana.extensions"
 OWN = (EntryPoint(name="mcp", value="invana.api.mcp:register", group=ENTRY_POINTS),)  # Invana's, loaded first
@@ -54,6 +55,7 @@ class Services:
     ask_handler: AskHandler
     limits: Limits
     user_hooks: UserHooks  # told before a user is switched off; may refuse it
+    schema: SchemaService  # changes a database's schema for a model; Invana's own manages nothing
 
 
 def _claimed(routes: Sequence[BaseRoute]) -> list[tuple[str, str]]:

@@ -1,10 +1,10 @@
 /**
  * Drift: where the models and the database disagree, from the engine's
  * `drift()`. Opening it runs a check (and refreshes the badges); Check again
- * runs another. The Graph's owner repairs a model's missing indexes and
- * constraints, or adopts one the database holds into the model's draft. Given a model, only
- * its findings are listed (the model page's Database tab); without one, every
- * finding in the Graph (the Database page).
+ * runs another. A composing app may add actions over the findings and to each
+ * finding (`web/schema`); Invana adds none. Given a model, only its findings
+ * are listed (the model page's Database tab); without one, every finding in
+ * the Graph (the Database page).
  */
 import {
 	Badge,
@@ -20,7 +20,8 @@ import {
 import { RefreshCw } from "lucide-react";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
-import { type Finding, useAdopt, useDrift, useRepair } from "./queries";
+import { type Finding, useDrift } from "./queries";
+import { useSchemaSlots } from "./SchemaSlots";
 
 export const KIND: Record<
 	Finding["kind"],
@@ -39,8 +40,8 @@ export const KIND: Record<
 
 export function Drift({ graph, model }: { graph: string; model?: string }) {
 	const drift = useDrift(graph);
-	const repair = useRepair(graph);
-	const adopt = useAdopt(graph);
+	const { driftActions: DriftActions, findingAction: FindingAction } =
+		useSchemaSlots();
 
 	if (drift.isPending) return <Loading />;
 	if (drift.isError)
@@ -51,11 +52,6 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 	const findings = drift.data.findings.filter(
 		(f) => model === undefined || f.model === model,
 	);
-	const missing = new Map<string, number>();
-	for (const f of findings)
-		if (f.kind === "index.missing" && f.model)
-			missing.set(f.model, (missing.get(f.model) ?? 0) + 1);
-	const failure = repair.error ?? adopt.error;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -64,16 +60,9 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 					{count(findings.length, "finding")} · checked{" "}
 					{new Date(drift.data.checked_at).toLocaleString()}
 				</span>
-				{[...missing].map(([name, n]) => (
-					<Button
-						key={name}
-						size="sm"
-						onClick={() => repair.mutate(name)}
-						disabled={repair.isPending}
-					>
-						Repair {name} · {n}
-					</Button>
-				))}
+				{DriftActions && (
+					<DriftActions graph={graph} model={model} findings={findings} />
+				)}
 				<Button
 					variant="outline"
 					size="sm"
@@ -83,7 +72,6 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 					<RefreshCw /> Check again
 				</Button>
 			</div>
-			{failure && <ErrorAlert error={failure} title="That didn't work" />}
 			{findings.length === 0 ? (
 				<EmptyState
 					title="In step"
@@ -103,8 +91,8 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 						</TableHeader>
 						<TableBody>
 							{findings.map((f) => (
-								<TableRow key={`${f.kind}:${f.where}`}>
-									<TableCell>
+								<TableRow key={`${f.kind}:${f.model ?? ""}:${f.where}`}>
+									<TableCell className="whitespace-nowrap">
 										<Badge tone={KIND[f.kind].tone}>{KIND[f.kind].text}</Badge>
 									</TableCell>
 									{model === undefined && (
@@ -115,20 +103,8 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 									<TableCell className="font-semibold">{f.where}</TableCell>
 									<TableCell>{f.message}</TableCell>
 									<TableCell className="text-right">
-										{f.kind === "index.undeclared" && f.model && f.index && (
-											<Button
-												variant="outline"
-												size="xs"
-												disabled={adopt.isPending}
-												onClick={() =>
-													adopt.mutate({
-														model: f.model as string,
-														index: f.index as NonNullable<Finding["index"]>,
-													})
-												}
-											>
-												Adopt
-											</Button>
+										{FindingAction && (
+											<FindingAction graph={graph} finding={f} />
 										)}
 									</TableCell>
 								</TableRow>

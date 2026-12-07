@@ -97,6 +97,11 @@ const path = (graph: string, model?: string) => ({
 /** Put a changed model in the cache and mark the lists around it stale. */
 function settle(queries: QueryClient, graph: string, model: ModelInfo) {
 	queries.setQueryData(modelKeys.model(graph, model.name), model);
+	// No draft left (published or discarded): drop its check, so the invalidations below do not ask for it (a 409).
+	if (model.draft === null)
+		queries.removeQueries({
+			queryKey: [...modelKeys.model(graph, model.name), "check"],
+		});
 	void queries.invalidateQueries({ queryKey: modelKeys.models(graph) });
 	void queries.invalidateQueries({ queryKey: modelKeys.global(graph) });
 	void queries.invalidateQueries({ queryKey: modelKeys.graphs });
@@ -302,7 +307,7 @@ export type DraftEdit =
 			body: components["schemas"]["EdgeTypePatch"];
 	  }
 	| { op: "remove-edge"; key: string }
-	| { op: "publish"; note: string; drop_undeclared: boolean };
+	| { op: "publish"; note: string };
 
 /** Every change to a model's draft, and publishing it. */
 export function useDraft(graph: string, model: string) {
@@ -369,7 +374,7 @@ export function useDraft(graph: string, model: string) {
 					return unwrap(
 						api.POST("/api/graphs/{graph}/models/{model}/publish", {
 							...at,
-							body: { note: edit.note, drop_undeclared: edit.drop_undeclared },
+							body: { note: edit.note },
 						}),
 					);
 			}
@@ -464,40 +469,6 @@ export function useDrift(graph: string, enabled = true) {
 				exact: true,
 			});
 			return drift;
-		},
-	});
-}
-
-/** Create a model's missing indexes and constraints; no new version. */
-export function useRepair(graph: string) {
-	const queries = useQueryClient();
-	return useMutation({
-		mutationFn: (model: string) =>
-			unwrap(
-				api.POST(
-					"/api/graphs/{graph}/models/{model}/repair",
-					path(graph, model),
-				),
-			),
-		onSuccess: () =>
-			void queries.invalidateQueries({ queryKey: modelKeys.drift(graph) }),
-	});
-}
-
-/** Declare an index the database holds in a model's draft. */
-export function useAdopt(graph: string) {
-	const queries = useQueryClient();
-	return useMutation({
-		mutationFn: ({ model, index }: { model: string; index: IndexInfo }) =>
-			unwrap(
-				api.POST("/api/graphs/{graph}/models/{model}/draft/adopt", {
-					...path(graph, model),
-					body: { label: index.label, keys: index.keys, kind: index.kind },
-				}),
-			),
-		onSuccess: (model) => {
-			settle(queries, graph, model);
-			void queries.invalidateQueries({ queryKey: modelKeys.drift(graph) });
 		},
 	});
 }

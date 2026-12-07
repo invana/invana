@@ -19,13 +19,12 @@ from invana.backend.connectors.guard import LIFECYCLE, Access, Guarded, Undeclar
 from invana.backend.connectors.manifest import Category
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import GraphConnector
-from invana.backend.connectors.sources.graph.tools import CHANGE_INDEXES, LIST_INDEXES, PROFILE_DATA, READ_SCHEMA
+from invana.backend.connectors.sources.graph.tools import DELETE_RECORDS, LIST_INDEXES, PROFILE_DATA, READ_SCHEMA
 from invana.backend.connectors.tools import LABEL, Feature, feature, tool_of
 from invana.backend.core.errors import PermissionDenied
 
 NEO4J = {"uri": os.environ.get("INVANA_TEST_NEO4J_URI", "bolt://localhost:7688"), "password": "testpassword"}
 T = TypeVar("T")
-HELPERS = {"refuse_repeats", "apply_each"}  # used by implementations, never called from outside
 
 
 @pytest.fixture
@@ -76,7 +75,7 @@ def test_a_tool_is_called_when_it_is_on_an_override_keeps_its_label_and_a_raw_qu
 
 def test_every_contract_method_has_a_tool_and_no_implementation_labels_one() -> None:
     public = {n for n in dir(GraphConnector) if not n.startswith("_") and callable(getattr(GraphConnector, n))}
-    untooled = {n for n in public - LIFECYCLE - HELPERS if tool_of(GraphConnector, n) is None}
+    untooled = {n for n in public - LIFECYCLE if tool_of(GraphConnector, n) is None}
     graphs = [
         i.connector() for i in connector_registry.items().values() if i.manifest.category is Category.GRAPH_DATABASE
     ]
@@ -105,7 +104,7 @@ def test_a_feature_is_refused_before_it_starts_and_may_call_only_what_it_declare
 ) -> None:
     started: list[str] = []
 
-    @feature(Feature("test_reindex", "Reindex", (READ_SCHEMA, CHANGE_INDEXES)))
+    @feature(Feature("test_reindex", "Reindex", (READ_SCHEMA, DELETE_RECORDS)))
     async def reindex(graph: Guarded) -> None:
         started.append("yes")
         await graph.schema()
@@ -114,8 +113,8 @@ def test_a_feature_is_refused_before_it_starts_and_may_call_only_what_it_declare
     async def peek(graph: Guarded) -> None:
         await graph.profile("Nothing", ())
 
-    with pytest.raises(PermissionDenied, match="Reindex needs Change indexes"):
-        run(reindex(_as(neo4j, {CHANGE_INDEXES.name: False})))
+    with pytest.raises(PermissionDenied, match="Reindex needs Delete records"):
+        run(reindex(_as(neo4j, {DELETE_RECORDS.name: False})))
     with pytest.raises(UndeclaredTool):
         run(peek(_as(neo4j)))
     with pytest.raises(TypeError):
@@ -143,7 +142,7 @@ def test_a_per_run_tool_is_checked_when_the_run_asks_for_it_and_refused_before_t
 
     @feature(tidy)
     async def asks_for_more(graph: Guarded) -> None:
-        graph.require(CHANGE_INDEXES)
+        graph.require(DELETE_RECORDS)
 
     on = None
     run(asks_first(_as(neo4j, on)))

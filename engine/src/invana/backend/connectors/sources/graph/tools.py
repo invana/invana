@@ -64,11 +64,3 @@ LIST_INDEXES = Tool(
     True,
     needs=Capability.INDEXES,
 )
-CHANGE_INDEXES = Tool(
-    "change_indexes",
-    "Change indexes",
-    "Create and drop indexes and uniqueness constraints: one decision about the database's schema.",
-    Kind.UPDATE,
-    True,
-    needs=Capability.INDEXES,
-)

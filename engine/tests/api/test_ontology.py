@@ -1,14 +1,12 @@
 """Graphs, models, versions, LinkML and publishing, through the API.
 
-Model work runs over a TinkerGraph connection (``tinkergraph``), which manages
-no indexes, so publish changes nothing in the database there. Index creation
-runs over the e2e ``neo4j``; both are e2e databases.
+Model work runs over a TinkerGraph connection (``tinkergraph``) and the e2e
+``neo4j``; publish changes nothing in either database's schema.
 """
 
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -208,82 +206,6 @@ def neo4j_airports() -> Iterator[None]:
         wipe()
 
 
-def test_a_repeat_refuses_publish_before_any_change_and_a_missing_value_only_warns(
-    client: TestClient, owner: dict[str, str], neo4j_airports: None
-) -> None:
-    graph = _graph(client, owner, "neo4j", NEO4J)
-    client.post(f"{graph}/models/from-starter/airroutes", headers=owner)
-
-    check = client.get(f"{graph}/models/AirRoutes/draft/check", headers=owner).json()
-    refused = client.post(f"{graph}/models/AirRoutes/publish", json={"note": "test"}, headers=owner)
-    still = client.get(f"{graph}/models/AirRoutes", headers=owner).json()
-
-    planned = {(i["label"], tuple(i["keys"]), i["kind"]) for i in check["indexes"]["create"]}
-    assert check["indexes"]["supported"] is True
-    assert {
-        ("airport", ("code",), "unique"),
-        ("airport", ("icao",), "unique"),
-        ("airport", ("desc",), "text"),
-    } <= planned
-    prechecks = {(c["where"], c["rule"]): (c["count"], c["refuses"]) for c in check["prechecks"]}
-    assert prechecks[("airport.icao", "unique")] == (1, True)
-    assert prechecks[("airport.code", "required")] == (1, False)
-    assert (refused.status_code, refused.json()["code"]) == (422, "publish.precheck_failed")
-    assert "airport.icao: 1 value is held by more than one node (2 nodes in all)" in refused.json()["detail"]
-    assert (still["active"], still["draft"]) == (None, 1)
-    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
-        assert driver.execute_query("SHOW CONSTRAINTS YIELD name").records == []  # nothing was created
-
-    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
-        driver.execute_query("MATCH (a:airport {code: 'LGW'}) DELETE a")
-    published = client.post(f"{graph}/models/AirRoutes/publish", json={"note": "test"}, headers=owner)
-    client.post(f"{graph}/models/AirRoutes/draft", headers=owner)
-    after = client.get(f"{graph}/models/AirRoutes/draft/check", headers=owner).json()
-
-    assert (published.status_code, published.json()["active"]) == (200, 1)
-    assert after["indexes"]["create"] == []
-
-
-def test_drift_finds_what_was_changed_by_hand_and_repair_and_adopt_bring_it_back(
-    client: TestClient, owner: dict[str, str], add_user: Callable[..., Account], neo4j_airports: None
-) -> None:
-    graph = _graph(client, owner, "neo4j", NEO4J)
-    model = f"{graph}/models/AirRoutes"
-    client.post(f"{graph}/models/from-starter/airroutes", headers=owner)
-    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
-        driver.execute_query("MATCH (a:airport {code: 'LGW'}) DELETE a")
-        assert client.post(f"{model}/publish", json={"note": "test"}, headers=owner).status_code == 200
-        code = driver.execute_query(
-            "SHOW CONSTRAINTS YIELD name, labelsOrTypes, properties "
-            "WHERE labelsOrTypes = ['airport'] AND properties = ['code'] RETURN name"
-        ).records[0]["name"]
-        driver.execute_query(f"DROP CONSTRAINT `{code}`")
-        driver.execute_query("CREATE INDEX by_hand FOR (n:airport) ON (n.city)")
-
-    before = client.get(f"{graph}/database", headers=owner).json()["findings"]
-    repaired = client.post(f"{model}/repair", headers=owner)
-    after = client.get(f"{graph}/database", headers=owner).json()["findings"]
-    adopted = client.post(
-        f"{model}/draft/adopt", json={"label": "airport", "keys": ["city"], "kind": "range"}, headers=owner
-    )
-
-    def found(findings: list[dict[str, Any]]) -> set[tuple[str, str]]:
-        return {(f["kind"], f["where"]) for f in findings if f["kind"].startswith("index.")}
-
-    assert found(before) == {("index.missing", "airport.code"), ("index.undeclared", "airport.city")}
-    assert [(i["keys"], i["kind"]) for i in repaired.json()["created"]] == [(["code"], "unique")]
-    assert found(after) == {("index.undeclared", "airport.city")}
-    city = next(
-        p
-        for t in adopted.json()["draft_version"]["node_types"]
-        if t["name"] == "airport"
-        for p in t["properties"]
-        if p["name"] == "city"
-    )
-    assert city["index"] == "range"
-    assert client.get(graph, headers=owner).json()["drift"] == len(after)
-
-
 def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_that_no_longer_fits(
     client: TestClient, owner: dict[str, str], neo4j_airports: None
 ) -> None:
@@ -301,6 +223,7 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
             f"{graph}/models/draft-from-data", json={"name": "Ports", "labels": ["Port", "Country"]}, headers=owner
         ).json()
         published = client.post(f"{graph}/models/Ports/publish", json={"note": "test"}, headers=owner)
+        dropped = client.post(f"{graph}/models/Ports/drop", json={"name": "any_index"}, headers=owner)
         driver.execute_query("MATCH (p:Port {code: 'DXB'}) SET p.runways = 'two'")
     findings = client.get(f"{graph}/database", headers=owner).json()["findings"]
 
@@ -314,6 +237,7 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
         "reasons"
     ]
     assert published.status_code == 200
+    assert (dropped.status_code, dropped.json()["code"]) == (422, "validation_failed")  # Invana never drops
     assert {(f["kind"], f["where"]) for f in findings if f["kind"] == "range.unfit"} == {
         ("range.unfit", "Port.runways")
     }
