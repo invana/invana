@@ -22,6 +22,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { problemOf } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -29,9 +30,11 @@ import { kindLabel } from "@/agents/parts";
 import { agentPaths } from "@/agents/paths";
 import { readStepEvent, type StepEvent } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { tokens, took } from "@/conversations/format";
+import { useSettingsRoute } from "@/settings/route";
 import { refusalWords } from "./ActivityHeader";
 import { undoWrite } from "./activityQueries";
 import { accessPaths } from "./paths";
@@ -74,6 +77,7 @@ export function ActivityEventSheet({
 	const fresh = useFreshSignIn();
 	const { run } = fresh;
 	const policies = usePolicies();
+	const settings = useSettingsRoute();
 	/** A policy the event names, as a link to its page: names are unique among the person's policies. */
 	const policyLink = (name: string | null | undefined) => {
 		if (!name) return "—";
@@ -164,7 +168,14 @@ export function ActivityEventSheet({
 			</div>
 			<div className="flex flex-col gap-3.5 overflow-auto px-4 py-3.5">
 				{error != null ? (
-					<ErrorAlert error={error} onRetry={reveal} />
+					problemOf(error)?.code === "files.changed_since" ? (
+						<ProblemAlert
+							error={error}
+							fixes={{ "open-file": () => settings.go("connections") }}
+						/>
+					) : (
+						<ErrorAlert error={error} onRetry={reveal} />
+					)
 				) : asked ? (
 					<div className="flex flex-col items-start gap-2">
 						<p className="text-muted-foreground text-sm">

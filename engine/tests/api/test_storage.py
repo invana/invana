@@ -15,6 +15,8 @@ from pydantic import SecretStr
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessContext
+from invana.backend.connectors.connections import Connection
+from invana.backend.connectors.folder import Folder
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.sources.datasets.builtin.s3 import connector as s3
 from invana.backend.connectors.storage import StorageNotSet, ensure_default_storage, storage
@@ -165,3 +167,53 @@ def test_each_person_starts_with_default_storage_and_a_choice_of_none_is_kept(
 
     assert (first, again, after_none) == (("invana-storage", f"users/{user_id}"), None, None)
     assert picked["connection"]["name"] == "invana-storage" and kept["connection"] is None
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_connection_that_keeps_files_gets_its_own_folder_in_its_owners_storage_and_follows_a_new_pick(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    owner = _bearer(client, add_user("grace"))
+    state = client.app.state  # type: ignore[attr-defined]
+    graph = client.post(
+        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner
+    ).json()
+
+    def write(name: str) -> str | None:
+        """Write ``name`` through the connection's folder, as the pool gives it to a kind that keeps files; the
+        refusal's code when it cannot."""
+
+        async def go() -> str | None:
+            async with state.database.session() as session:
+                connection = await session.get(Connection, uuid.UUID(graph["id"]))
+            folder = Folder(state.connector_pool, connection)
+            try:
+                store = await folder.files()
+                await store.create_file(name, _chunks(b"kept\n"))
+            except StorageNotSet as error:
+                return error.code
+            finally:
+                await folder.close()
+            return None
+
+        return client.portal.call(go)  # type: ignore[union-attr]
+
+    def keys() -> set[str]:
+        s3_client = boto3.client(
+            "s3",
+            endpoint_url=STORE["endpoint_url"],
+            aws_access_key_id=STORE["access_key_id"],
+            aws_secret_access_key=STORE["secret_access_key"],
+            region_name="us-east-1",
+        )
+        return {o["Key"] for o in s3_client.list_objects_v2(Bucket=BUCKET).get("Contents", [])}
+
+    unset = write("before.txt")
+    for name, prefix in (("first", "a"), ("second", "b")):
+        body = {"name": name, "kind": "s3", "config": STORE | {"bucket": BUCKET, "prefix": prefix}}
+        made = client.post("/api/connections", json=body, headers=owner).json()
+        client.put("/api/storage", json={"connection_id": made["id"]}, headers=owner)
+        write(f"{name}.txt")
+
+    assert unset == "storage.not_set"  # nowhere to keep it until the owner picks storage
+    assert keys() == {f"a/connectors/{graph['id']}/first.txt", f"b/connectors/{graph['id']}/second.txt"}

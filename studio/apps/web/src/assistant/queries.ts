@@ -31,6 +31,11 @@ type S = components["schemas"];
 export type SessionOut = S["SessionOut"];
 export type SessionDetail = S["SessionDetail"];
 export type TurnOut = S["TurnOut"];
+/** A model or type the conversation's agent's job or its LLM's cap keeps from the LLM, as the engine reads it. */
+export type HiddenFromLlm = S["HiddenFromLlm"];
+/** What a policy keeps from the LLM, whether that is every model, and the LLMs whose cap would reach it. */
+export type Hidden = S["Hidden"];
+export type Readiness = S["Readiness"];
 /** One converse of a turn: the LLM thinking, from `started_ms` for `took_ms`, before it asked for `tool_calls` calls. */
 export interface Round {
 	round: number;
@@ -131,6 +136,9 @@ export const assistantKeys = {
 	session: (id: string) => ["assistant", "session", id] as const,
 	proposal: (id: string) => ["assistant", "proposals", id] as const,
 	requests: ["assistant", "requests"] as const,
+	hidden: (agent: string, graph: string) =>
+		["assistant", "hidden", agent, graph] as const,
+	ready: (agent: string) => ["assistant", "ready", agent] as const,
 };
 
 /**
@@ -169,6 +177,44 @@ export function useAssistantSession(
 		enabled: id !== null,
 		refetchInterval: refetchMs,
 		queryFn: () => readSession(id ?? ""),
+	});
+}
+
+/**
+ * What a new conversation with `agent` in `graph` would have hidden from its LLM, before the first question; a
+ * session reads it as its own `hidden`.
+ */
+export function useHiddenBefore(
+	agent: string | undefined,
+	graph: string | undefined,
+	enabled: boolean,
+) {
+	return useQuery({
+		queryKey: assistantKeys.hidden(agent ?? "", graph ?? ""),
+		enabled: enabled && !!agent && !!graph,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/assistant/hidden", {
+					params: { query: { agent: agent ?? "", graph: graph ?? "" } },
+				}),
+			),
+	});
+}
+
+/**
+ * What would refuse a question to `agent` before it is asked (no LLM, an LLM that takes no tools, no job, no cap),
+ * as the engine words it; read again whenever the person comes back from fixing it.
+ */
+export function useReadiness(agent: string | undefined) {
+	return useQuery({
+		queryKey: assistantKeys.ready(agent ?? ""),
+		enabled: !!agent,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/assistant/ready", {
+					params: { query: { agent: agent ?? "" } },
+				}),
+			),
 	});
 }
 

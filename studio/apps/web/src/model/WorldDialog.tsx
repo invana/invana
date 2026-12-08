@@ -7,6 +7,7 @@
  * regions appear once a type has a field for them; the box reads each node type's
  * own geo, so it is always offered.
  */
+
 import {
 	Checkbox,
 	type FieldConfig,
@@ -33,9 +34,9 @@ import {
 	Eyebrow,
 	Spinner,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { modelPaths } from "./paths";
 import {
 	type FieldCandidates,
@@ -451,11 +452,7 @@ export function WorldDialog({
 								type; a type without one is not filtered by it.
 							</p>
 
-							{edit.error && (
-								<p role="alert" className="text-destructive text-sm">
-									{problemMessage(edit.error)}
-								</p>
-							)}
+							{edit.error && <ProblemAlert error={edit.error} />}
 							<DialogFooter>
 								<Button
 									type="button"

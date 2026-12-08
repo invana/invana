@@ -606,6 +606,37 @@ def test_no_llm_another_persons_session_and_a_running_turn_are_refused(
     assert [(t["n"], t["state"]) for t in after["turns"]] == [(1, "stopped")]
 
 
+def test_the_panel_reads_what_would_refuse_a_question_before_it_is_asked(
+    client: TestClient, add_user: Callable[..., Account], airports: None
+) -> None:
+    _, admin, analyst = _setup(client, add_user)
+    ready = f"{SESSIONS.removesuffix('/sessions')}/ready"
+    explore = _builtin(client, analyst)
+    llm_id = next(c["id"] for c in client.get("/api/connections", headers=admin).json() if c["kind"] == "ollama")
+    bare = client.post("/api/agents", json={"name": "finder", "connection_id": llm_id, "llm": LLM}, headers=analyst)
+    uncapped = client.post(
+        "/api/connections", json={"name": "ollama-2", "kind": "ollama", "config": {"url": OLLAMA}}, headers=admin
+    ).json()
+    client.patch(f"/api/connections/{uncapped['id']}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=admin)
+    other = client.post(
+        "/api/agents", json={"name": "other", "connection_id": uncapped["id"], "llm": LLM}, headers=analyst
+    )
+
+    fine = client.get(ready, params={"agent": explore}, headers=analyst).json()
+    no_job = client.get(ready, params={"agent": bare.json()["id"]}, headers=analyst).json()
+    no_cap = client.get(ready, params={"agent": other.json()["id"]}, headers=analyst).json()
+    client.put("/api/llm-defaults", json={"assistant": None}, headers=admin)
+    client.patch(f"/api/connections/{llm_id}/llms", json={"llms": {LLM: {"in_use": False}}}, headers=admin)
+    no_llm = client.get(ready, params={"agent": explore}, headers=analyst).json()
+    someone_elses = client.get(ready, params={"agent": explore}, headers=_bearer(client, add_user("bob")))
+
+    assert fine == {"problems": []}
+    assert [p["code"] for p in no_job["problems"]] == ["access.no_job"]
+    assert [p["code"] for p in no_cap["problems"]] == ["access.no_job", "access.no_cap"]
+    assert no_llm["problems"][0]["code"] == "assistant.no_llm"
+    assert someone_elses.status_code == 404
+
+
 async def _propose(client: TestClient, username: str, session_id: str, steps: list[dict]) -> tuple[dict, list[dict]]:
     """Run the propose tool as ``username`` inside a turn of their session, as the runtime would, without the LLM:
     in the session's Graph, or on none, as its agent."""

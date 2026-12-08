@@ -9326,6 +9326,109 @@
 				}
 			}
 		},
+		"/api/assistant/hidden": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Hidden",
+				"description": "What a new conversation with one of the caller's agents in ``graph`` would have hidden from its LLM, so the\npanel warns before the first question; a session reads it as its ``hidden``.",
+				"operationId": "hidden_api_assistant_hidden_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "agent",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Agent"
+						}
+					},
+					{
+						"name": "graph",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Hidden"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/ready": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Ready",
+				"description": "What would refuse a new conversation with one of the caller's agents (no LLM, an LLM that takes no tools, no\njob, no cap), so the panel says so before the first question rather than after a refusal.",
+				"operationId": "ready_api_assistant_ready_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "agent",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Agent"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Readiness"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/assistant/sessions/{session_id}/turns": {
 			"post": {
 				"tags": ["assistant"],
@@ -13508,6 +13611,337 @@
 					}
 				]
 			}
+		},
+		"/api/connections/{connection_id}/page-sets": {
+			"get": {
+				"tags": ["web"],
+				"summary": "List Page Sets",
+				"description": "The connection's page sets, each with its shape and last fetch.",
+				"operationId": "list_page_sets_api_connections__connection_id__page_sets_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/PageSetOut"
+									},
+									"title": "Response List Page Sets Api Connections  Connection Id  Page Sets Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["web"],
+				"summary": "Make Page Set",
+				"description": "Make a page set, its fit checked against its model's active version.",
+				"operationId": "make_page_set_api_connections__connection_id__page_sets_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PageSetIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageSetOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/page-sets/{name}": {
+			"patch": {
+				"tags": ["web"],
+				"summary": "Change Page Set",
+				"description": "Change a page set.",
+				"operationId": "change_page_set_api_connections__connection_id__page_sets__name__patch",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Name"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PageSetPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PageSetOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["web"],
+				"summary": "Delete Page Set",
+				"description": "Delete a page set and its fetches.",
+				"operationId": "delete_page_set_api_connections__connection_id__page_sets__name__delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Name"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/page-sets/{name}/fetch": {
+			"post": {
+				"tags": ["web"],
+				"summary": "Fetch Page Set",
+				"description": "Start a fetch of the page set; it answers at once, ``running``.",
+				"operationId": "fetch_page_set_api_connections__connection_id__page_sets__name__fetch_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Name"
+						}
+					}
+				],
+				"responses": {
+					"202": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FetchRecord"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/connections/{connection_id}/page-sets/{name}/fetches": {
+			"get": {
+				"tags": ["web"],
+				"summary": "List Fetches",
+				"description": "The page set's fetches, newest first, with their datasets and failures.",
+				"operationId": "list_fetches_api_connections__connection_id__page_sets__name__fetches_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "connection_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Connection Id"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Name"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FetchesOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	},
 	"components": {
@@ -15249,6 +15683,7 @@
 					"sql-database",
 					"document-database",
 					"files",
+					"web",
 					"tools",
 					"llm-provider"
 				],
@@ -16470,6 +16905,24 @@
 						},
 						"type": "array",
 						"title": "Fields"
+					},
+					"fit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/DatasetFit"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"earlier": {
+						"items": {
+							"$ref": "#/components/schemas/EarlierDataset"
+						},
+						"type": "array",
+						"title": "Earlier",
+						"default": []
 					}
 				},
 				"type": "object",
@@ -16492,6 +16945,69 @@
 				"required": ["name", "type"],
 				"title": "DatasetField",
 				"description": "A column or field, with the source's own name for its type."
+			},
+			"DatasetFit": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					}
+				},
+				"type": "object",
+				"required": ["model", "type", "kind"],
+				"title": "DatasetFit",
+				"description": "The type of a model a source shaped a dataset's rows for."
+			},
+			"DatasetRecord": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					},
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					},
+					"no_key": {
+						"type": "integer",
+						"title": "No Key",
+						"default": 0
+					},
+					"conflicts": {
+						"type": "integer",
+						"title": "Conflicts",
+						"default": 0
+					},
+					"fields": {
+						"items": {
+							"additionalProperties": {
+								"type": "string"
+							},
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Fields",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["type", "kind", "rows"],
+				"title": "DatasetRecord",
+				"description": "One node or edge type's rows in a fetch."
 			},
 			"DeactivateIn": {
 				"properties": {
@@ -16796,6 +17312,34 @@
 				"required": ["name"],
 				"title": "DropIn",
 				"description": "One index or constraint to drop, by the database's own name."
+			},
+			"EarlierDataset": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "At"
+					},
+					"count": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["name", "at", "count"],
+				"title": "EarlierDataset",
+				"description": "An earlier version of a dataset a source keeps, read by its own name."
 			},
 			"Edge": {
 				"properties": {
@@ -17860,6 +18404,133 @@
 				"required": ["destination", "llm"],
 				"title": "FellBack",
 				"description": "Where a run went once its LLM was unavailable."
+			},
+			"FetchRecord": {
+				"properties": {
+					"id": {
+						"type": "string",
+						"title": "Id"
+					},
+					"page_set": {
+						"type": "string",
+						"title": "Page Set"
+					},
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"version_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version Id"
+					},
+					"state": {
+						"type": "string",
+						"enum": ["running", "done", "partly", "failed"],
+						"title": "State"
+					},
+					"reason": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Reason"
+					},
+					"pages_read": {
+						"type": "integer",
+						"title": "Pages Read",
+						"default": 0
+					},
+					"pages_failed": {
+						"type": "integer",
+						"title": "Pages Failed",
+						"default": 0
+					},
+					"datasets": {
+						"items": {
+							"$ref": "#/components/schemas/DatasetRecord"
+						},
+						"type": "array",
+						"title": "Datasets",
+						"default": []
+					},
+					"failures": {
+						"items": {
+							"additionalProperties": {
+								"type": "string"
+							},
+							"type": "object"
+						},
+						"type": "array",
+						"title": "Failures",
+						"default": []
+					},
+					"hashes": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"type": "object",
+						"title": "Hashes",
+						"default": {}
+					},
+					"started_by": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Started By"
+					},
+					"started_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Started At"
+					},
+					"settled_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Settled At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"id",
+					"page_set",
+					"model",
+					"state",
+					"started_by",
+					"started_at"
+				],
+				"title": "FetchRecord",
+				"description": "One fetch of a page set, as ``fetch.json`` keeps it."
+			},
+			"FetchesOut": {
+				"properties": {
+					"fetches": {
+						"items": {
+							"$ref": "#/components/schemas/FetchRecord"
+						},
+						"type": "array",
+						"title": "Fetches"
+					}
+				},
+				"type": "object",
+				"required": ["fetches"],
+				"title": "FetchesOut"
 			},
 			"FieldCheck": {
 				"properties": {
@@ -19048,6 +19719,96 @@
 				"title": "Held",
 				"description": "What a destination's cap holds back from what an agent's job gives: fields lowered, paths closed."
 			},
+			"Hidden": {
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/HiddenFromLlm"
+						},
+						"type": "array",
+						"title": "Items",
+						"default": []
+					},
+					"every": {
+						"type": "boolean",
+						"title": "Every",
+						"default": false
+					},
+					"llms": {
+						"items": {
+							"$ref": "#/components/schemas/LlmThatReaches"
+						},
+						"type": "array",
+						"title": "Llms",
+						"default": []
+					}
+				},
+				"type": "object",
+				"title": "Hidden",
+				"description": "What the session's agent's job or its LLM's cap keeps from the LLM, and what would change it."
+			},
+			"HiddenFromLlm": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Type"
+					},
+					"side": {
+						"type": "string",
+						"enum": ["job", "cap"],
+						"title": "Side"
+					},
+					"policy": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Policy"
+					},
+					"policy_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Policy Id"
+					},
+					"connection": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection"
+					}
+				},
+				"type": "object",
+				"required": ["model", "side", "policy"],
+				"title": "HiddenFromLlm",
+				"description": "A model or type the person sees that the session's agent's job or its LLM's cap keeps from the LLM."
+			},
 			"HiddenOut": {
 				"properties": {
 					"model": {
@@ -20070,6 +20831,27 @@
 				"title": "LlmSwitch",
 				"description": "Whether an LLM is in use."
 			},
+			"LlmThatReaches": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"connection": {
+						"type": "string",
+						"title": "Connection"
+					},
+					"llm": {
+						"type": "string",
+						"title": "Llm"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "connection", "llm"],
+				"title": "LlmThatReaches",
+				"description": "One of the person's in-use LLMs whose cap covers every model the session's LLM's cap hides."
+			},
 			"LoadIn": {
 				"properties": {
 					"model": {
@@ -20252,6 +21034,17 @@
 							}
 						],
 						"title": "Dataset"
+					},
+					"read_as": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Read As"
 					},
 					"file_bytes": {
 						"anyOf": [
@@ -22203,6 +22996,342 @@
 				"title": "Overview",
 				"description": "The map: agents \u2192 their jobs \u2192 what those reach; caps \u2192 the destinations they hold. ``graphs`` and ``total``\ncount every policy the person may read, whatever the Graph filter."
 			},
+			"PageSetFit": {
+				"properties": {
+					"graph": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Graph"
+					},
+					"model": {
+						"type": "string",
+						"title": "Model"
+					},
+					"root": {
+						"type": "string",
+						"title": "Root"
+					},
+					"many": {
+						"type": "boolean",
+						"title": "Many",
+						"default": false
+					},
+					"follow": {
+						"items": {
+							"$ref": "#/components/schemas/PageSetFollow"
+						},
+						"type": "array",
+						"title": "Follow",
+						"default": []
+					}
+				},
+				"type": "object",
+				"required": ["model", "root"],
+				"title": "PageSetFit",
+				"description": "The model a page set fits: what each page is about, how many to a page, and the edge types to follow."
+			},
+			"PageSetFollow": {
+				"properties": {
+					"edge": {
+						"type": "string",
+						"title": "Edge",
+						"description": "The edge type's name."
+					},
+					"source": {
+						"type": "string",
+						"title": "Source",
+						"description": "The node type it is followed from: the root, or one already followed."
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in"],
+						"title": "Direction",
+						"default": "out"
+					}
+				},
+				"type": "object",
+				"required": ["edge", "source"],
+				"title": "PageSetFollow",
+				"description": "An edge type read from a type already in the shape: out (that type is its source) or in (its target)."
+			},
+			"PageSetIn": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+						"title": "Name"
+					},
+					"urls": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"maxItems": 500,
+						"title": "Urls",
+						"default": []
+					},
+					"crawl_root": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Crawl Root"
+					},
+					"crawl_depth": {
+						"type": "integer",
+						"maximum": 3.0,
+						"minimum": 0.0,
+						"title": "Crawl Depth",
+						"default": 1
+					},
+					"queries": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"maxItems": 20,
+						"title": "Queries",
+						"default": []
+					},
+					"results_per_query": {
+						"type": "integer",
+						"maximum": 20.0,
+						"minimum": 1.0,
+						"title": "Results Per Query",
+						"default": 10
+					},
+					"page_limit": {
+						"type": "integer",
+						"maximum": 500.0,
+						"minimum": 1.0,
+						"title": "Page Limit",
+						"default": 50
+					},
+					"fit": {
+						"$ref": "#/components/schemas/PageSetFit"
+					}
+				},
+				"type": "object",
+				"required": ["name", "fit"],
+				"title": "PageSetIn",
+				"description": "A page set: where its pages come from (exactly one source), how many, and the model they fit."
+			},
+			"PageSetOut": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+						"title": "Name"
+					},
+					"urls": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"maxItems": 500,
+						"title": "Urls",
+						"default": []
+					},
+					"crawl_root": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Crawl Root"
+					},
+					"crawl_depth": {
+						"type": "integer",
+						"maximum": 3.0,
+						"minimum": 0.0,
+						"title": "Crawl Depth",
+						"default": 1
+					},
+					"queries": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"maxItems": 20,
+						"title": "Queries",
+						"default": []
+					},
+					"results_per_query": {
+						"type": "integer",
+						"maximum": 20.0,
+						"minimum": 1.0,
+						"title": "Results Per Query",
+						"default": 10
+					},
+					"page_limit": {
+						"type": "integer",
+						"maximum": 500.0,
+						"minimum": 1.0,
+						"title": "Page Limit",
+						"default": 50
+					},
+					"fit": {
+						"$ref": "#/components/schemas/PageSetFit"
+					},
+					"created_by": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Created By"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Created At"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					},
+					"shape": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Shape"
+					},
+					"last_fetch": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/FetchRecord"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"required": [
+					"name",
+					"fit",
+					"created_by",
+					"created_at",
+					"updated_at",
+					"shape",
+					"last_fetch"
+				],
+				"title": "PageSetOut",
+				"description": "A page set with the shape its pages are extracted into (null when it no longer fits) and its last fetch."
+			},
+			"PageSetPatch": {
+				"properties": {
+					"urls": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Urls"
+					},
+					"crawl_root": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Crawl Root"
+					},
+					"crawl_depth": {
+						"anyOf": [
+							{
+								"type": "integer",
+								"maximum": 3.0,
+								"minimum": 0.0
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Crawl Depth"
+					},
+					"queries": {
+						"anyOf": [
+							{
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Queries"
+					},
+					"results_per_query": {
+						"anyOf": [
+							{
+								"type": "integer",
+								"maximum": 20.0,
+								"minimum": 1.0
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Results Per Query"
+					},
+					"page_limit": {
+						"anyOf": [
+							{
+								"type": "integer",
+								"maximum": 500.0,
+								"minimum": 1.0
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Page Limit"
+					},
+					"fit": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PageSetFit"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"title": "PageSetPatch",
+				"description": "What to change on a page set; a field left out stays."
+			},
 			"Panel": {
 				"properties": {
 					"id": {
@@ -23587,6 +24716,22 @@
 				"title": "PreviewOut",
 				"description": "The facts, then lines read one per line (a draft's changes)."
 			},
+			"Problem": {
+				"properties": {
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"detail": {
+						"type": "string",
+						"title": "Detail"
+					}
+				},
+				"type": "object",
+				"required": ["code", "detail"],
+				"title": "Problem",
+				"description": "Something that stops the agent's next question before it is asked: the engine's code and words."
+			},
 			"ProfileIn": {
 				"properties": {
 					"display_name": {
@@ -24116,6 +25261,21 @@
 				"required": ["at", "by", "world", "panels"],
 				"title": "ReadOf",
 				"description": "A time the board was read: who, in which World, and each panel's run."
+			},
+			"Readiness": {
+				"properties": {
+					"problems": {
+						"items": {
+							"$ref": "#/components/schemas/Problem"
+						},
+						"type": "array",
+						"title": "Problems",
+						"default": []
+					}
+				},
+				"type": "object",
+				"title": "Readiness",
+				"description": "What would refuse a new conversation with the person's agent, read before the first question."
 			},
 			"Ready": {
 				"properties": {
@@ -25708,6 +26868,14 @@
 						},
 						"type": "array",
 						"title": "Turns"
+					},
+					"hidden": {
+						"$ref": "#/components/schemas/Hidden",
+						"default": {
+							"items": [],
+							"every": false,
+							"llms": []
+						}
 					},
 					"approving_ms": {
 						"anyOf": [
@@ -30055,6 +31223,18 @@
 						"type": "array",
 						"title": "After"
 					},
+					"preview": {
+						"anyOf": [
+							{
+								"additionalProperties": true,
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Preview"
+					},
 					"state": {
 						"$ref": "#/components/schemas/invana__backend__ai__proposals__StepState"
 					},
@@ -30114,6 +31294,7 @@
 					"args",
 					"issues",
 					"after",
+					"preview",
 					"state",
 					"reason",
 					"result",

@@ -33,6 +33,7 @@ from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
 from invana.backend.policies.destinations import is_private, private_networks
+from invana.backend.policies.errors import AccessHidden
 from invana.backend.policies.models import (
     AccessPolicy,
     AttachedAs,
@@ -681,6 +682,9 @@ def step_line(kind: StepKind, name: str, connection: str | None, state: StepStat
             parts = [where, f"wrote {name}", took]
         case _:
             parts = [where, f"put back {name}", took]
+    if state is StepState.REFUSED and n.get("refusal") == AccessHidden.code:  # hidden · Landscape · Cloud safe (cap)
+        detail = n["refusal_detail"] or {}
+        return f"hidden · {detail.get('target')} · {detail.get('policy') or 'no policy'} ({detail.get('side')})"
     if state is StepState.REFUSED:
         detail = n["refusal_detail"] or {}
         by = detail.get("policy") or detail.get("side") or "a policy"
@@ -785,6 +789,7 @@ async def get_run(session: AsyncSession, principal: Principal, run_id: uuid.UUID
                     tokens_in=s.tokens_in,
                     tokens_out=s.tokens_out,
                     took_ms=s.took_ms,
+                    refusal=s.refusal,
                     refusal_detail=s.refusal_detail,
                 ),
             )

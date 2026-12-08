@@ -18,7 +18,11 @@
  * marked as the assistant's. A tool its job sets to **Ask** waits in the
  * thread as the kit's approval card, after the turn it waits in: **Approve
  * once**, **Approve for this conversation** or **Deny**, and the turn streams
- * on; settled, the card says what happened.
+ * on; settled, the card says what happened. A model or type a policy keeps
+ * from the LLM is loud: a red alert above the composer, before the first
+ * question and until it is fixed, a red `n blocked` badge in the header, and
+ * an alert first in an answer that hit it. Its Fix opens the policy with the
+ * model added at Metadata only, unsaved.
  */
 import {
 	ChatSession,
@@ -44,6 +48,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { accessPaths, type PolicyTab } from "@/access/paths";
 import { policyKeys } from "@/access/queries";
 import { agentPaths } from "@/agents/paths";
 import {
@@ -54,6 +59,7 @@ import {
 	useLlmChoices,
 } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { type Fix, problemAlert } from "@/app/problems";
 import { explorePaths } from "@/explore/paths";
 import { useForkBoard, useOpenBoards } from "@/explore/queries";
 import { recordSearch } from "@/graphdata/RecordsPage";
@@ -69,24 +75,29 @@ import {
 	fromSaved,
 	type LiveState,
 	OPEN_PARENT,
-	OPEN_SETTINGS,
 	type PanelRequest,
 	type PanelTurn,
 	requestsByTurn,
 	requestTurnId,
+	stepWhat,
 	toSpec,
 } from "./conversation";
+import { banner, fixOf, HIDDEN_LLM, HIDDEN_POLICY } from "./hidden";
 import {
 	type Decision,
 	type EngineBlock,
+	type Hidden,
 	type Reply,
 	useAssistantSession,
 	useAssistantSessions,
 	useDecide,
+	useHiddenBefore,
 	useProposals,
+	useReadiness,
 	useRequests,
 } from "./queries";
 
+const NOTHING_HIDDEN: Hidden = { items: [], every: false, llms: [] };
 const PLACEHOLDER = "Ask, or say what to change; I propose, you accept";
 const WAITING = "Waiting for your approval";
 
@@ -264,6 +275,7 @@ function Header({
 	title,
 	onFork,
 	error,
+	blocked,
 }: {
 	/** The agent the conversation runs as: its name links to its page, to tune it. */
 	agent: Agent | undefined;
@@ -272,6 +284,8 @@ function Header({
 	onFork?: () => void;
 	/** Why the last fork was refused. */
 	error?: string;
+	/** What a policy keeps from the LLM, until fixed: a red badge beside Read only. */
+	blocked: number;
 }) {
 	const assistant = useAssistant();
 	return (
@@ -338,6 +352,14 @@ function Header({
 						? assistant.graph
 						: "No Graph: it reads every Graph you own"}
 				</span>
+				{blocked ? (
+					<Badge
+						tone="destructive"
+						title="Something keeps this agent from the LLM or from asking; the alert above the composer says what"
+					>
+						{blocked} blocked
+					</Badge>
+				) : null}
 				<Badge
 					variant="outline"
 					tone="muted"
@@ -443,6 +465,7 @@ function AssistantChat() {
 			applied: assistant.applied,
 			requests: byTurn,
 			deciding: assistant.deciding,
+			llms: session.data?.hidden.llms,
 		};
 	}, [
 		byTurn,
@@ -454,6 +477,7 @@ function AssistantChat() {
 		decide.variables,
 		errors,
 		assistant.applied,
+		session.data?.hidden.llms,
 	]);
 
 	/** Decide through the engine, signing in again first when it asks; a policy or agent step changes those pages. */
@@ -482,11 +506,55 @@ function AssistantChat() {
 			);
 	};
 
+	/** A problem's fix (`problems.ts`): where it is made, or what it does; false when ``id`` is no fix. */
+	const fixed = (id: Fix): boolean => {
+		const go: Partial<Record<Fix, () => void>> = {
+			"pick-llm": () => settings.go("connections"),
+			"switch-on": () => settings.go("connections"),
+			"open-connection": () => settings.go("connections"),
+			"attach-cap": () => settings.go("connections"),
+			"change-llm": () => agentId && navigate(agentPaths.agent(agentId, "llm")),
+			"attach-job": () =>
+				agentId && navigate(agentPaths.agent(agentId, "access")),
+			retry: () => {
+				const last = turns.at(-1);
+				if (last && agentId) void assistant.ask(last.question, agentId);
+			},
+			stop: assistant.stop,
+		};
+		go[id]?.();
+		return id in go;
+	};
+
 	/** The turn an action came from, by its answer id `a<n>`. */
 	const turnOf = (id: string) => turns.find((t) => `a${t.n}` === id);
 
 	const act = (turnId: string, action: string, value: unknown) => {
-		if (action === OPEN_SETTINGS) return settings.go("connections");
+		if (fixed(action as Fix)) return;
+		if (action === "open-policy") {
+			// The policy that refused the turn, at the tab the refusal is about.
+			const failed = turnOf(turnId)?.error;
+			if (!failed?.policy_id) return;
+			const tab: PolicyTab | undefined =
+				failed.code === "access.tool_denied"
+					? "tools"
+					: failed.code === "access.path"
+						? "files"
+						: undefined;
+			return navigate(accessPaths.policy(failed.policy_id, tab));
+		}
+		const fix = fixOf(action);
+		if (fix && assistant.graph)
+			return navigate(
+				accessPaths.policy(fix.policy, undefined, {
+					graph: assistant.graph,
+					model: fix.model,
+				}),
+			);
+		if (action.startsWith(`${HIDDEN_POLICY}:`))
+			return navigate(accessPaths.policy(action.split(":")[1]));
+		if (action === HIDDEN_LLM && agentId)
+			return navigate(agentPaths.agent(agentId, "llm"));
 		if (action === FORK_HERE) return forkAt(Number(turnId.slice(1)));
 		if (action === OPEN_PARENT && fork?.board)
 			return navigate(explorePaths.board(graph, fork.board.id));
@@ -498,6 +566,20 @@ function AssistantChat() {
 				action,
 				n: Number(id.slice(cut + 1)),
 			});
+		}
+		if (action === "ask-again") {
+			// A stale step is asked for again, against what is there now.
+			const id = String(value);
+			const cut = id.lastIndexOf(":");
+			const found = liveState.proposals
+				.get(id.slice(0, cut))
+				?.steps.find((st) => st.n === Number(id.slice(cut + 1)));
+			if (found && agentId)
+				void assistant.ask(
+					`That step no longer fits: ${found.kind} ${stepWhat(found.target)}. Propose it again against what is there now.`,
+					agentId,
+				);
+			return;
 		}
 		const turn = turnOf(turnId);
 		if (!turn) return;
@@ -559,6 +641,17 @@ function AssistantChat() {
 		[session.data, parentBoard, parent?.data],
 	);
 
+	// What a policy keeps from the LLM: the session's, read with it; before the first question, the agent's in this Graph.
+	const before = useHiddenBefore(
+		agentId,
+		assistant.graph,
+		!assistant.sessionId,
+	);
+	const hidden = assistant.sessionId
+		? (session.data?.hidden ?? NOTHING_HIDDEN)
+		: (before.data ?? NOTHING_HIDDEN);
+	const ready = useReadiness(agentId);
+	const problems = ready.data?.problems;
 	const tools = useMemo(() => {
 		// The session's own LLM once it started; before, the agent's, else the person's default.
 		const on: RunsOn | undefined = session.data
@@ -567,6 +660,14 @@ function AssistantChat() {
 				? { connection_id: agent.connection_id ?? null, llm: agent.llm }
 				: choices.data?.find((c) => c.default);
 		return {
+			alerts: [
+				...(problems ?? []).map(problemAlert),
+				...banner(hidden, {
+					llm: on?.llm ?? "The LLM",
+					agent: agent?.name ?? "The agent",
+					graph: assistant.graph ?? "",
+				}),
+			],
 			controls: agents.data ? [agentControl(agents.data, agentId)] : [],
 			readouts: llmReadout(on, choices.data),
 			// A tool call waits for the person: the composer is held, and Stop ends the turn. One turn streams
@@ -585,6 +686,9 @@ function AssistantChat() {
 		agentId,
 		waiting,
 		busyElsewhere,
+		hidden,
+		problems,
+		assistant.graph,
 	]);
 	const spec = useMemo(
 		() =>
@@ -637,6 +741,7 @@ function AssistantChat() {
 						agent={agent}
 						title={title}
 						onFork={board ? () => forkAt() : undefined}
+						blocked={hidden.items.length + (problems?.length ?? 0)}
 						error={
 							forkBoard.error ? problemMessage(forkBoard.error) : undefined
 						}

@@ -4,11 +4,12 @@
  * switches crossing and removes it; Remove asks once before it goes. A
  * removed stitch stays listed in the tree, for history.
  */
+
 import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import { Badge, Button, Card, ConfirmDelete } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { type StitchInfo, useStitch } from "./queries";
 
@@ -105,11 +106,7 @@ export function StitchCard({
 						}
 					/>
 				</Form>
-				{edit.error && (
-					<p role="alert" className="text-destructive">
-						{problemMessage(edit.error)}
-					</p>
-				)}
+				{edit.error && <ProblemAlert error={edit.error} />}
 				{!removed && (
 					<Button
 						variant="outline"
@@ -130,7 +127,7 @@ export function StitchCard({
 					description="Plans that cross it stop working. It stays listed as removed."
 					label="Remove"
 					pending={edit.isPending}
-					error={edit.error ? problemMessage(edit.error) : undefined}
+					error={edit.error ? <ProblemAlert error={edit.error} /> : undefined}
 					onConfirm={() =>
 						edit.mutate(
 							{ op: "delete", id: stitch.id },

@@ -3,7 +3,8 @@
 Accepting a step checks it again and applies it as the person, through its kind's accept function, which calls the
 function that does it by hand. A step that no longer fits (a model's draft was published or discarded, a type is gone,
 a policy's version or an agent's ``updated_at`` moved, the hand-made function refuses it) turns ``stale`` and nothing
-is applied; one that needs a fresh sign-in, as by hand, is refused and stays open::
+is applied; one that needs a fresh sign-in, or that the hand-made function refuses for a reason the person can fix
+(``StaysOpen``: a draft that would not publish), is refused and stays open, to accept again::
 
     out = await accept_step(ctx, proposal.id, 1)       # stale → ProposalStale
     out = await reject_step(ctx, proposal.id, 2)
@@ -24,6 +25,7 @@ from invana.backend.ai.proposals import (
     ProposalOut,
     ProposalStep,
     Stale,
+    StaysOpen,
     StepState,
     get_proposal,
     own_proposal,
@@ -125,6 +127,11 @@ async def accept_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalO
                 session, ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, 409, decided | {"stale": stale.reason}
             )
         raise ProposalStale(f"Step {n} no longer fits: {stale.reason}") from None
+    except StaysOpen as kept:  # nothing applied; the step stays open, to accept once its cause is fixed
+        async with ctx.database.session() as session:
+            refused = decided | {"refused": kept.error.code, "detail": kept.error.detail}
+            await _record(session, ctx, AccessAction.PROPOSAL_ACCEPTED, proposal_id, n, kept.error.status, refused)
+        raise kept.error from None
 
 
 async def reject_step(ctx: Context, proposal_id: uuid.UUID, n: int) -> ProposalOut:

@@ -85,6 +85,21 @@ function ago(iso: string, now: number): string {
 export const worldLabel = (name: string) =>
 	name === "default" ? "Default" : name;
 
+/** What to do about a panel that did not fill, by the engine's code, in the spec's words (`exceptions.md` › Explore). */
+export function remedyOf(
+	status: "refused" | "failed",
+	code: string | undefined,
+): string {
+	if (code === "plan.timeout") return "Narrow it, or refresh to read it again.";
+	if (code === "plan.out_of_world")
+		return "Change the World on the left, or open its policy in Access.";
+	if (code === "plan.guarded") return "Open the guardrail in Model.";
+	if (code === "source_unavailable")
+		return "The Graph's database is down; Retry above.";
+	if (status === "refused") return "Ask the assistant to change this panel.";
+	return "Refresh to read it again.";
+}
+
 /** A panel's footer: when its source was read, in which World, how long it took; a refusal took no time. */
 const readLine = (r: PanelRead) =>
 	`${clock(r.read_at)} · ${worldLabel(r.world.name)} · ${
@@ -359,10 +374,7 @@ function kitPanel(
 			kind: "cannot",
 			options: {
 				reason: r.issue?.message ?? "This source was not read.",
-				remedy:
-					r.status === "refused"
-						? "Check the source's tool switch."
-						: "Refresh to read it again.",
+				remedy: remedyOf(r.status, r.issue?.code),
 			},
 		} as PanelSpec<Kinds>;
 	}

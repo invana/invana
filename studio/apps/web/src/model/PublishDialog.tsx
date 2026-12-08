@@ -5,6 +5,7 @@
  * rule only warns). Indexes and constraints are not shown: Invana does not
  * change a database's schema.
  */
+
 import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import {
 	Button,
@@ -23,9 +24,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { when } from "./Health";
 import { describeChange, Who } from "./history";
+import { modelPaths } from "./paths";
 import {
 	type ModelInfo,
 	useDraft,
@@ -45,6 +48,7 @@ export function PublishDialog({
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 }) {
+	const navigate = useNavigate();
 	const PublishChanges = useSchemaSlots().publishChanges;
 	const check = useDraftCheck(graph, model.name, open);
 	const draft = useDraft(graph, model.name);
@@ -87,9 +91,7 @@ export function PublishDialog({
 					{check.isPending ? (
 						<Spinner className="mx-auto" />
 					) : check.isError ? (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(check.error)}
-						</p>
+						<ProblemAlert error={check.error} />
 					) : (
 						<div className="flex max-h-[60vh] flex-col gap-5 overflow-auto">
 							<section className="flex flex-col gap-2">
@@ -178,9 +180,32 @@ export function PublishDialog({
 										{check.data.issues.length + refusals.length}
 									</Eyebrow>
 									<ul className="flex flex-col gap-1 text-destructive text-sm">
-										{check.data.issues.map((i) => (
-											<li key={`${i.code}:${i.where}`}>{i.message}</li>
-										))}
+										{check.data.issues.map((i) => {
+											// `where` is the type, or `type.property`: its page is where it is fixed.
+											const owner = i.where.split(".")[0];
+											const found = model.draft_version?.node_types.find(
+												(t) => t.name === owner,
+											);
+											return (
+												<li key={`${i.code}:${i.where}`}>
+													{i.message}
+													{found && (
+														<Button
+															variant="link"
+															size="sm"
+															onClick={() => {
+																onOpenChange(false);
+																navigate(
+																	modelPaths.type(graph, model.name, found.key),
+																);
+															}}
+														>
+															Go to {found.name}
+														</Button>
+													)}
+												</li>
+											);
+										})}
 										{refusals.map((c) => (
 											<li key={`${c.rule}:${c.where}`}>{c.message}</li>
 										))}
@@ -228,9 +253,17 @@ export function PublishDialog({
 					)}
 
 					{draft.isError && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(draft.error)}
-						</p>
+						<ProblemAlert
+							error={draft.error}
+							fixes={{
+								retry: publish,
+								"discard-draft": () =>
+									draft.mutate(
+										{ op: "discard" },
+										{ onSuccess: () => onOpenChange(false) },
+									),
+							}}
+						/>
 					)}
 					<DialogFooter>
 						<Button variant="outline" onClick={() => onOpenChange(false)}>

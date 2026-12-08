@@ -27,7 +27,7 @@ import glob
 import re
 import uuid
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -212,6 +212,35 @@ class Reach:
     cap_view: GraphView | None = None
     people: Guarded | None = None
     lower: Level = Level.READABLE  # a session's own lower limit
+    models: tuple[str, ...] = ()  # the Graph's active models: the ones a policy can cover
+
+    def hidden(
+        self, model: str, type_name: str | None = None, prop: str | None = None, *, connection: str | None = None
+    ) -> dict[str, Any] | None:
+        """What keeps ``model`` (or ``prop`` of its ``type_name``) from the LLM, as the person is shown it:
+        ``{model, type?, side, policy, policy_id?, connection?}``, the job's side first, then the cap's (``connection``
+        names the LLM the cap is on). None when both cover it, when people's rules hide it, when it is not an
+        active model, which no policy can cover, or when there is no job or no cap at all: that is ``access.no_job``
+        or ``access.no_cap``, refused on its own."""
+        if model not in self.models or self.job is None or self.cap is None:
+            return None
+        side: Literal["job", "cap"] | None = None
+        if prop is not None and type_name is not None:
+            found = self.field(f"{model}.{type_name}", prop)
+            if found.level is Level.HIDDEN and found.limited_by in ("job", "cap"):
+                side = "job" if found.limited_by == "job" else "cap"
+        elif self.job_view is None or model not in self.job_view.models:
+            side = "job"
+        elif self.cap_view is None or model not in self.cap_view.models:
+            side = "cap"
+        if side is None:
+            return None
+        policy = self.job if side == "job" else self.cap
+        item: dict[str, Any] = {"model": model, "side": side, "policy": policy.name if policy else None}
+        item |= {"type": type_name} if type_name else {}
+        item |= {"policy_id": str(policy.id)} if policy else {}
+        item |= {"connection": connection} if side == "cap" and connection else {}
+        return item
 
     def field(self, type_name: str, prop: str) -> Resolved:
         """The level ``prop`` of ``type_name`` is carried at: the lowest of job, cap, people and the session."""
@@ -277,6 +306,7 @@ async def compile_reach(
     )
     if graph is not None:
         models = await actives(session, graph)
+        reach.models = tuple(m.name for m, _ in models)
         reach.job_view = graph_view(reach.job, graph.id, models) if reach.job else None
         reach.cap_view = graph_view(reach.cap, graph.id, models) if reach.cap else None
         reach.people = await guarded(session, graph)

@@ -73,8 +73,15 @@ test("make a policy from an agent's instructions, give it as the job, check what
 		await expect(page.getByText("As a job", { exact: true })).toBeVisible();
 		await expect(page.getByText(agentName).first()).toBeVisible();
 
-		// Negative: attached, so Delete is refused.
-		await expect(page.getByRole("button", { name: "Delete" })).toBeDisabled();
+		// Negative: attached, so Delete names what uses it and stays off.
+		await page.getByRole("button", { name: "Delete" }).click();
+		const blocked = page.getByRole("alertdialog");
+		await expect(blocked.getByText(agentName)).toBeVisible();
+		await expect(
+			blocked.getByRole("button", { name: "Delete" }),
+		).toBeDisabled();
+		await blocked.getByRole("button", { name: "Cancel" }).click();
+		await expect(blocked).toHaveCount(0);
 
 		// It is listed on Policies.
 		await page.goto("/access/policies");

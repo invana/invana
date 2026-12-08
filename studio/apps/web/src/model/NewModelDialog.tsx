@@ -6,6 +6,7 @@
  * ontology's classes are picked first (`OntologyPicker`). Each opens as a
  * draft (v1), so nothing is live until it is published.
  */
+
 import {
 	type FieldConfig,
 	FieldGroup,
@@ -27,9 +28,9 @@ import {
 	ToggleGroup,
 	ToggleGroupItem,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { useSchema } from "@/connections/queries";
 import { MAX_UNPICKED, OntologyPicker } from "./OntologyPicker";
 import { modelPaths } from "./paths";
@@ -289,9 +290,7 @@ export function NewModelDialog({
 
 								{from === "data" && schema.isPending && <Spinner />}
 								{from === "data" && schema.isError && (
-									<p role="alert" className="text-destructive text-sm">
-										{problemMessage(schema.error)}
-									</p>
+									<ProblemAlert error={schema.error} />
 								)}
 								{from === "data" &&
 									schema.isSuccess &&
@@ -332,11 +331,7 @@ export function NewModelDialog({
 									/>
 								)}
 
-								{failure && (
-									<p role="alert" className="text-destructive text-sm">
-										{problemMessage(failure)}
-									</p>
-								)}
+								{failure && <ProblemAlert error={failure} />}
 							</DialogBody>
 
 							<DialogFooter>

@@ -35,12 +35,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Check, Info, Sparkles, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { type Agent, type ProblemError, useAgents } from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { Note, PageHeader, StripTabs } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useConnections } from "@/connections/queries";
@@ -285,11 +285,7 @@ function Wizard({
 							toAllow={suggestion?.to_allow ?? []}
 						/>
 					)}
-					{failed && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(failed)}
-						</p>
-					)}
+					{failed && <ProblemAlert error={failed} />}
 				</div>
 			</div>
 

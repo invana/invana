@@ -28,7 +28,7 @@ A session is its person's: another person's reads as not found. Asking is ``runt
 import uuid
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import (
@@ -59,6 +59,8 @@ from invana.backend.connectors.sources.llm.base import Llm, LlmProvider
 from invana.backend.core.db import Base, HasCreatedAt, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, ValidationFailed
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.models.store import actives
+from invana.backend.policies.compiled import attached, compile_reach, graph_view, load_policy
 from invana.backend.policies.models import StandIn, StepText
 
 
@@ -256,10 +258,38 @@ class SessionOut(BaseModel):
     updated_at: datetime
 
 
+class HiddenFromLlm(BaseModel):
+    """A model or type the person sees that the session's agent's job or its LLM's cap keeps from the LLM."""
+
+    model: str
+    type: str | None = None  # the type, when only it is hidden
+    side: Literal["job", "cap"]  # job: the agent's policy; cap: the LLM connection's
+    policy: str | None  # the policy's name; null when the agent has no job
+    policy_id: uuid.UUID | None = None
+    connection: str | None = None  # the LLM connection the cap is on; side cap only
+
+
+class LlmThatReaches(BaseModel):
+    """One of the person's in-use LLMs whose cap covers every model the session's LLM's cap hides."""
+
+    connection_id: uuid.UUID
+    connection: str
+    llm: str
+
+
+class Hidden(BaseModel):
+    """What the session's agent's job or its LLM's cap keeps from the LLM, and what would change it."""
+
+    items: list[HiddenFromLlm] = []
+    every: bool = False  # every model of the Graph is hidden
+    llms: list[LlmThatReaches] = []  # LLMs whose cap covers every model hidden by the cap; none when no cap hides
+
+
 class SessionDetail(SessionOut):
     """A session with its turns, oldest first."""
 
     turns: list[TurnOut]
+    hidden: Hidden = Hidden()  # the Graph's models its agent's job or its LLM's cap keeps from the LLM
     approving_ms: float | None = (
         None  # how long the last answer's open steps have waited for a decision; null when none are open
     )
@@ -640,7 +670,103 @@ async def get_session(session: AsyncSession, principal: Principal, session_id: u
     waiting = None
     if previous is not None and any(s.state is StepState.OPEN for s in decisions.get(previous.id, [])):
         waiting = max(0.0, (datetime.now(previous.created_at.tzinfo) - _ended(previous)).total_seconds() * 1000)
-    return SessionDetail(**out.model_dump(), turns=shown, approving_ms=waiting)
+    return SessionDetail(**out.model_dump(), turns=shown, hidden=await _hidden(session, row), approving_ms=waiting)
+
+
+async def _hidden(session: AsyncSession, row: Session) -> Hidden:
+    """The Graph's models the session's agent's job or its LLM's cap keeps from the LLM, read now, so a policy saved
+    since shows; none for a session on no Graph, or whose agent or LLM is gone."""
+    if row.graph_id is None or row.agent_id is None or row.connection_id is None:
+        return Hidden()
+    graph = await session.get(Graph, row.graph_id)
+    connection = await session.get(Connection, row.connection_id)
+    if graph is None or connection is None:
+        return Hidden()
+    return await _hidden_of(session, row.user_id, row.agent_id, connection, graph)
+
+
+async def _hidden_of(
+    session: AsyncSession, user_id: uuid.UUID, agent_id: uuid.UUID, connection: Connection, graph: Graph
+) -> Hidden:
+    """What ``agent_id`` on ``connection`` would have hidden in ``graph``, whether that is every model, and the
+    person's other in-use LLMs whose cap covers every model the cap hides."""
+    reach = await compile_reach(session, agent_id=agent_id, destination=connection, graph=graph)
+    found = (reach.hidden(m, connection=connection.name) for m in reach.models)
+    items = [HiddenFromLlm.model_validate(item) for item in found if item is not None]
+    every = bool(reach.models) and {h.model for h in items if h.type is None} >= set(reach.models)
+    capped = {h.model for h in items if h.side == "cap"}
+    llms: list[LlmThatReaches] = []
+    if capped:
+        models = await actives(session, graph)
+        for other in await list_connections(session, user_id):
+            if other.id == connection.id:
+                continue
+            on = sorted(llm for llm in (other.llm_access or {}) if in_use(other, llm))
+            cap_id = await attached(session, connection_id=other.id) if on else None
+            cap = await load_policy(session, cap_id) if cap_id else None
+            if cap is not None and capped <= set(graph_view(cap, graph.id, models).models):
+                llms += [LlmThatReaches(connection_id=other.id, connection=other.name, llm=llm) for llm in on]
+    return Hidden(items=items, every=every, llms=llms)
+
+
+async def hidden_before(session: AsyncSession, principal: Principal, agent_id: uuid.UUID, graph: Graph) -> Hidden:
+    """What a new conversation with the person's agent in ``graph`` would have hidden from its LLM, before the first
+    question: the agent's own LLM, else the person's ``assistant`` default; none when there is no LLM to think with."""
+    from invana.backend.ai.agents import Agent  # noqa: PLC0415 — agents reads sessions
+
+    agent = await session.get(Agent, agent_id)
+    if agent is None or agent.user_id != principal.user_id:
+        raise NotFound("No such agent.")
+    if agent.connection_id is not None:
+        connection = await get_connection(session, agent.connection_id, principal.user_id)
+    else:
+        default = (await list_defaults(session, principal.user_id))[Job.ASSISTANT]
+        if default is None:
+            return Hidden()
+        connection = default[0]
+    return await _hidden_of(session, principal.user_id, agent.id, connection, graph)
+
+
+class Problem(BaseModel):
+    """Something that stops the agent's next question before it is asked: the engine's code and words."""
+
+    code: str  # assistant.no_llm, assistant.llm_no_tools, access.no_job or access.no_cap
+    detail: str
+
+
+class Readiness(BaseModel):
+    """What would refuse a new conversation with the person's agent, read before the first question."""
+
+    problems: list[Problem] = []
+
+
+async def readiness_before(
+    session: AsyncSession,
+    pool: ConnectorPool,
+    principal: Principal,
+    agent_id: uuid.UUID,
+    record: CallRecord | None = None,
+) -> Readiness:
+    """What would refuse a new conversation with the person's agent, in the order a turn meets it: no LLM to think
+    with, an LLM that takes no tools, an agent with no job, an LLM with no cap. The same checks as starting a session
+    and its first tool call, so the banner above the composer says what the first question would be refused for."""
+    from invana.backend.ai.agents import Agent  # noqa: PLC0415 — agents reads sessions
+
+    agent = await session.get(Agent, agent_id)
+    if agent is None or agent.user_id != principal.user_id:
+        raise NotFound("No such agent.")
+    problems: list[Problem] = []
+    connection: Connection | None = None
+    try:
+        connection, _ = await assistant_llm(session, pool, principal, agent.connection_id, agent.llm, record)
+    except (AssistantNoLlm, AssistantLlmNoTools, PermissionDenied, NotFound) as error:
+        code = "assistant.llm_no_tools" if isinstance(error, AssistantLlmNoTools) else "assistant.no_llm"
+        problems.append(Problem(code=code, detail=error.detail))
+    if await attached(session, agent_id=agent.id) is None:
+        problems.append(Problem(code="access.no_job", detail=f"{agent.name} has no job, so it sees nothing."))
+    if connection is not None and await attached(session, connection_id=connection.id) is None:
+        problems.append(Problem(code="access.no_cap", detail=f"Nothing is sent to {connection.name}: it has no cap."))
+    return Readiness(problems=problems)
 
 
 TEXT_OF_A_STEP = ("summary", "went_in", "came_back", "llm_saw")  # what a tool step kept of what was read and said

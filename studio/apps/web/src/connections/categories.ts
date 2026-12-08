@@ -14,6 +14,7 @@ export const CATEGORIES: Record<Connector["category"], string> = {
 	"sql-database": "SQL databases",
 	"document-database": "Document databases",
 	files: "Files",
+	web: "Web",
 	tools: "Tools",
 	"llm-provider": "LLM providers",
 };
@@ -52,9 +53,14 @@ const TABS: {
 	{ key: "advanced", label: "Advanced" },
 ];
 
-/** What a dataset source calls its datasets, by protocol: "Files" for a store of files, else "Datasets". */
+/**
+ * What a dataset source calls its datasets: "Files" for a store of files, "Tables" for a SQL database, "Extracts"
+ * for web pages, else "Datasets".
+ */
 export function datasetsLabel(connector: Connector | undefined): string {
-	return connector?.protocol === "s3" ? "Files" : "Datasets";
+	if (connector?.protocol === "s3") return "Files";
+	if (connector?.category === "sql-database") return "Tables";
+	return connector?.category === "web" ? "Extracts" : "Datasets";
 }
 
 /** The tabs a connection's page shows: its category's from its capabilities, then Tools, Usage, Settings and Advanced. */

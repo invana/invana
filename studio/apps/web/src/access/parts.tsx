@@ -262,7 +262,13 @@ export function StepPanel({
 	return (
 		<section className="flex min-w-0 flex-col gap-2 border bg-card px-4 py-3.5">
 			<div className="flex flex-wrap items-center gap-2">
-				<Eyebrow>{title}</Eyebrow>
+				{/* max-w-full lets the kit's truncation work in the wrapping row; the full words stay in the tooltip. */}
+				<Eyebrow
+					className="min-w-0 max-w-full"
+					title={typeof title === "string" ? title : undefined}
+				>
+					{title}
+				</Eyebrow>
 				{aside && <span className="ml-auto">{aside}</span>}
 			</div>
 			{hint && <span className="text-muted-foreground text-sm">{hint}</span>}
@@ -329,15 +335,27 @@ export function RemovableChip({
 	onRemove?: () => void;
 }) {
 	return (
-		<span className="inline-flex h-7 items-center gap-1.5 rounded-control border border-primary bg-secondary px-2.5 [&>svg]:size-3.5 [&>svg]:text-muted-foreground">
+		<span className="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-control border border-primary bg-secondary px-2.5 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
 			{icon}
-			<b>{label}</b>
-			{hint && <span className="text-muted-foreground text-sm">{hint}</span>}
+			<b
+				className="max-w-40 shrink-0 truncate"
+				title={typeof label === "string" ? label : undefined}
+			>
+				{label}
+			</b>
+			{hint && (
+				<span
+					className="min-w-0 truncate text-muted-foreground text-sm"
+					title={typeof hint === "string" ? hint : undefined}
+				>
+					{hint}
+				</span>
+			)}
 			{onRemove && (
 				<button
 					type="button"
 					aria-label={`Drop ${typeof label === "string" ? label : "it"}`}
-					className="text-muted-foreground hover:text-foreground"
+					className="shrink-0 text-muted-foreground hover:text-foreground"
 					onClick={onRemove}
 				>
 					<X className="size-3.5" />
@@ -455,7 +473,13 @@ export function ChoicePopover({
 		<Popover>
 			<PopoverTrigger asChild>{trigger}</PopoverTrigger>
 			<PopoverContent align="start" className="flex w-[400px] flex-col gap-3">
-				<Eyebrow>{title}</Eyebrow>
+				{/* max-w-full lets the kit's truncation work in the wrapping row; the full words stay in the tooltip. */}
+				<Eyebrow
+					className="min-w-0 max-w-full"
+					title={typeof title === "string" ? title : undefined}
+				>
+					{title}
+				</Eyebrow>
 				<div className="max-h-[360px] overflow-auto">{children}</div>
 				{note && <p className="text-muted-foreground text-sm">{note}</p>}
 			</PopoverContent>

@@ -33,29 +33,29 @@ importers:
         specifier: workspace:*
         version: link:../../packages/connector-icons
       '@invana/assistant':
-        specifier: ^0.0.43
-        version: 0.0.43(411ea02610f69961c1ebef4eb797b270)
+        specifier: ^0.0.44
+        version: 0.0.44(187258249bbad18ee710270acf4839bd)
       '@invana/blocks':
-        specifier: ^0.0.43
-        version: 0.0.43(d1ddc0e019e97f57184c8216e15f2169)
+        specifier: ^0.0.44
+        version: 0.0.44(f839b06f423482db4565e07c8d360cfa)
       '@invana/boards':
-        specifier: ^0.0.43
-        version: 0.0.43(2a9452a84c5a70283a29cc824a3ebcb7)
+        specifier: ^0.0.44
+        version: 0.0.44(ac6ee80c1ee408fb385897101a0daf0c)
       '@invana/canvas-react':
         specifier: 0.0.22
-        version: 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))(@invana/graph-layer-maplibre@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/graph-layout-d3-force@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph-layout-elkjs@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/renderer-pixijs@0.0.22(@invana/canvas-core@0.0.22)(@invana/canvas-store@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))(@invana/graph-layer-maplibre@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/graph-layout-d3-force@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph-layout-elkjs@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/renderer-pixijs@0.0.22(@invana/canvas-core@0.0.22)(@invana/canvas-store@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@invana/canvas-ui':
         specifier: 0.0.22
-        version: 0.0.22(0d6e54e785a1f77aaaf3b037c55173df)
+        version: 0.0.22(37153fc5fb3450f02a66aca0ccf2cb0f)
       '@invana/charts':
-        specifier: ^0.0.43
-        version: 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/tables@0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/tables@0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@invana/editor':
-        specifier: ^0.0.43
-        version: 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@invana/forms':
-        specifier: ^0.0.43
-        version: 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@invana/graph':
         specifier: 0.0.22
         version: 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))
@@ -66,17 +66,17 @@ importers:
         specifier: 0.0.22
         version: 0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))
       '@invana/styling':
-        specifier: ^0.0.43
-        version: 0.0.43(tailwindcss@4.3.5)
+        specifier: ^0.0.44
+        version: 0.0.44(tailwindcss@4.3.5)
       '@invana/tables':
-        specifier: ^0.0.43
-        version: 0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@invana/themes':
-        specifier: ^0.0.43
-        version: 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@invana/ui':
-        specifier: ^0.0.43
-        version: 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query':
         specifier: ^5.108.6
         version: 5.108.6(@types/react@19.3.3)(react@19.3.1)
@@ -158,14 +158,14 @@ importers:
         specifier: workspace:*
         version: link:../connector-icons
       '@invana/forms':
-        specifier: ^0.0.43
-        version: 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@invana/themes':
-        specifier: ^0.0.43
-        version: 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@invana/ui':
-        specifier: ^0.0.43
-        version: 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^0.0.44
+        version: 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.88.0
         version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
@@ -594,41 +594,41 @@ packages:
       zod:
         optional: true
 
-  '@invana/assistant@0.0.43':
-    resolution: {integrity: sha512-1xlrzdKEUKlo9vGezPnSax/wXFXhuOXVG286FpNdO0tGVMNqh7iXPJvMpP+eRJdGHl8MbLStDPKg5y7qvWB0xQ==}
+  '@invana/assistant@0.0.44':
+    resolution: {integrity: sha512-s6YMOU8AHx2TTzBnN/IFd4srxuUaRxTX9zJBkxZsBqJmw3uyp3G5QfC5micTpZlx/1Qm4V80wZpRJb+bGkM1Yg==}
     peerDependencies:
-      '@invana/blocks': 0.0.43
-      '@invana/charts': 0.0.43
-      '@invana/forms': 0.0.43
-      '@invana/styling': 0.0.43
-      '@invana/tables': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/blocks': 0.0.44
+      '@invana/charts': 0.0.44
+      '@invana/forms': 0.0.44
+      '@invana/styling': 0.0.44
+      '@invana/tables': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
       react-hook-form: ^7
 
-  '@invana/blocks@0.0.43':
-    resolution: {integrity: sha512-kVKrA51m/jv1sPGf68GsvLyBB+AKbGRDRtBSa8VE+YEuZqW2evaupGs1a3yjgYAWPrnLj56Rha5eELX/4mLhug==}
+  '@invana/blocks@0.0.44':
+    resolution: {integrity: sha512-jdN94ef+w8caZc6Pv4q/+5OmOQ0OJyT/IqvcOVM/ZPsPnK5z6JJuAbkFXRUoW/hxr0puFKEpUOpzJC1XSXgsWw==}
     peerDependencies:
-      '@invana/charts': 0.0.43
-      '@invana/forms': 0.0.43
-      '@invana/styling': 0.0.43
-      '@invana/tables': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/charts': 0.0.44
+      '@invana/forms': 0.0.44
+      '@invana/styling': 0.0.44
+      '@invana/tables': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
       react-hook-form: ^7
 
-  '@invana/boards@0.0.43':
-    resolution: {integrity: sha512-r4LN2LpmePKHIsrxjEnA+1TZWFSRQquX3yCs0pbp/7ow2G3M//lXqI/OVUV9hzLf0dznPQSE6q0Ufnfn4luwVg==}
+  '@invana/boards@0.0.44':
+    resolution: {integrity: sha512-97xNVydQORoDBEFeuvMkYhzlNK8vjujcgCHnjTN7OGq9+TAmggrZYJmtzE4UNyOEj21Zdy6O7FrLxbTQ/aQ1Nw==}
     peerDependencies:
-      '@invana/blocks': 0.0.43
-      '@invana/charts': 0.0.43
-      '@invana/editor': 0.0.43
-      '@invana/forms': 0.0.43
-      '@invana/styling': 0.0.43
-      '@invana/tables': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/blocks': 0.0.44
+      '@invana/charts': 0.0.44
+      '@invana/editor': 0.0.44
+      '@invana/forms': 0.0.44
+      '@invana/styling': 0.0.44
+      '@invana/tables': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
       react-hook-form: ^7
@@ -688,28 +688,28 @@ packages:
   '@invana/canvas@0.0.22':
     resolution: {integrity: sha512-5V4Y+LeM1xsY5GutGpBI4b5b6S7JdTYLKaKq0gZDKYi+Y4RsKRseM5kdsFeaKbMCG3mTyW8xO8vrDl3rp+fL/w==}
 
-  '@invana/charts@0.0.43':
-    resolution: {integrity: sha512-TgIgtP5mWTA9ShzgB12/hdP5bb3Cr0UGTCxMV++Dr+I/aW2CLx8MJwoMx7/GytiC6yv553LLyWoCnx7BZkWQIA==}
+  '@invana/charts@0.0.44':
+    resolution: {integrity: sha512-ApgS/3OgssCwhNYbbu8Ko4veknHd5l00/guB8+vTCJn0Fwmlu0Rh9ZkDjugcyyr7CEcScspwi0e5ncelurGS/w==}
     peerDependencies:
-      '@invana/styling': 0.0.43
-      '@invana/tables': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/styling': 0.0.44
+      '@invana/tables': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
 
-  '@invana/editor@0.0.43':
-    resolution: {integrity: sha512-1F612tIwLrIV0B9RAPmKK8WKbFPz0FCw50rbCvMCCV9IN1ob5LqAlDMnQSq8KkMW7EcRLzIV+1B4QY/NB7l5wQ==}
+  '@invana/editor@0.0.44':
+    resolution: {integrity: sha512-mb1FqVNVHa8NcD0EOX0FW5NzzGHDCgzx4O/kzLxl11HF+Ja1HEpr6nDtuHZWOrlPOc78werIg37icye9CAwOFg==}
     peerDependencies:
-      '@invana/styling': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/styling': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
 
-  '@invana/forms@0.0.43':
-    resolution: {integrity: sha512-aIvmkf4NsdJH1Jm6CEYYOuWFl2lv9SERcz/7HZ+UDLIXzDN7vwdlSMtev35BXbRFa9M/KUpTgbPJAmwE14HZHw==}
+  '@invana/forms@0.0.44':
+    resolution: {integrity: sha512-RI0och2KcbGpMcPajSMfVYLZeLhFqZdDlFPXeXMYzx4q3fZup8nP+LcYkl04ey2Mr2IipEXsDro0Pb5DLt8xmA==}
     peerDependencies:
-      '@invana/styling': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/styling': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
       react-hook-form: ^7
@@ -742,30 +742,30 @@ packages:
       '@invana/canvas-core': 0.0.22
       '@invana/canvas-store': 0.0.22
 
-  '@invana/styling@0.0.43':
-    resolution: {integrity: sha512-NxKvcnZ2JsBvWk/0bOX4IU+hUhuW3YeccLoBneip9Q0VJ/lDLxMqDIXnhwNhWmf92osfmt5fo0Um9wVHy13EYg==}
+  '@invana/styling@0.0.44':
+    resolution: {integrity: sha512-kjbdEJA/XtT+VGlJWo2+s49mI+W53Uid6bNbySD9x8gRtY6koCVwEffBNuj/HQIiKrudGaM8w/ikh/mckZ9VxQ==}
     peerDependencies:
       tailwindcss: ^4.1.18
 
-  '@invana/tables@0.0.43':
-    resolution: {integrity: sha512-n9ZfYlLCo/zBDch9BAAwZig9pMI6dUa+3LvmIrVacn1wVBURWToqAdcC1lXhkTWRvCo+EPonCl1o1xmzlN5dMQ==}
+  '@invana/tables@0.0.44':
+    resolution: {integrity: sha512-/Gckm3tCZgtlE70hyx20oaY5hK+MifcsUI09A2Rer09Kbkdzd9UoP0rV/G+AuKTx0XLHBGZPs773zRTJ8FoaQQ==}
     peerDependencies:
-      '@invana/forms': 0.0.43
-      '@invana/styling': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/forms': 0.0.44
+      '@invana/styling': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
 
-  '@invana/themes@0.0.43':
-    resolution: {integrity: sha512-pnP7edgIac8Lu2UmzSZvYuilxdzB1N10oHTVk8r4ZdsGaCbeEQouym5GorL+n9lx2athQTFDXUiyQE02h4fh0g==}
+  '@invana/themes@0.0.44':
+    resolution: {integrity: sha512-Ze7qlXgXVUMHFgq6mdkP/hC9gDcqxR40dxO1eVkSwHAyDZmx8LrqkepzTWW0fKBNAy0SQsKN4N4K0EphKY21Ig==}
     peerDependencies:
-      '@invana/styling': 0.0.43
-      '@invana/ui': 0.0.43
+      '@invana/styling': 0.0.44
+      '@invana/ui': 0.0.44
       react: ^18 || ^19
       react-dom: ^18 || ^19
 
-  '@invana/ui@0.0.43':
-    resolution: {integrity: sha512-uKZ3aBBiQoRRcl+g+bDRTgYv/Mgx6oRLFJjG6pxCAF6Asl5tK9Jbm+SttnEpyuK7JorIuTGKpWecRiArzXY/iw==}
+  '@invana/ui@0.0.44':
+    resolution: {integrity: sha512-MY586whq5FCWd9bsKYF/UtuDKTAMb4XhO9qQJSmQ3kHMlADZo3NPMDNu4v4xeAOUDxcic5hg0Reqe7Q1SkKdhQ==}
     peerDependencies:
       react: ^18 || ^19
       react-dom: ^18 || ^19
@@ -3192,25 +3192,25 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@invana/assistant@0.0.43(411ea02610f69961c1ebef4eb797b270)':
+  '@invana/assistant@0.0.44(187258249bbad18ee710270acf4839bd)':
     dependencies:
-      '@invana/blocks': 0.0.43(d1ddc0e019e97f57184c8216e15f2169)
-      '@invana/charts': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/tables@0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/forms': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/tables': 0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/blocks': 0.0.44(f839b06f423482db4565e07c8d360cfa)
+      '@invana/charts': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/tables@0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/forms': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/tables': 0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-hook-form: 7.92.0(@types/react@19.3.3)(react@19.3.1)
 
-  '@invana/blocks@0.0.43(d1ddc0e019e97f57184c8216e15f2169)':
+  '@invana/blocks@0.0.44(f839b06f423482db4565e07c8d360cfa)':
     dependencies:
-      '@invana/charts': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/tables@0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/forms': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/tables': 0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/charts': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/tables@0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/forms': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/tables': 0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-hook-form: 7.92.0(@types/react@19.3.3)(react@19.3.1)
@@ -3220,15 +3220,15 @@ snapshots:
       - '@types/react'
       - supports-color
 
-  '@invana/boards@0.0.43(2a9452a84c5a70283a29cc824a3ebcb7)':
+  '@invana/boards@0.0.44(ac6ee80c1ee408fb385897101a0daf0c)':
     dependencies:
-      '@invana/blocks': 0.0.43(d1ddc0e019e97f57184c8216e15f2169)
-      '@invana/charts': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/tables@0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/editor': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/forms': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/tables': 0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/blocks': 0.0.44(f839b06f423482db4565e07c8d360cfa)
+      '@invana/charts': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/tables@0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/editor': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/forms': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/tables': 0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -3238,14 +3238,14 @@ snapshots:
 
   '@invana/canvas-core@0.0.22': {}
 
-  '@invana/canvas-react@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))(@invana/graph-layer-maplibre@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/graph-layout-d3-force@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph-layout-elkjs@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/renderer-pixijs@0.0.22(@invana/canvas-core@0.0.22)(@invana/canvas-store@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@invana/canvas-react@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))(@invana/graph-layer-maplibre@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/graph-layout-d3-force@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph-layout-elkjs@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/renderer-pixijs@0.0.22(@invana/canvas-core@0.0.22)(@invana/canvas-store@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@invana/canvas': 0.0.22(@types/react@19.3.3)(react@19.3.1)
       '@invana/canvas-store': 0.0.22(@types/react@19.3.3)(react@19.3.1)
       '@invana/graph': 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))
       '@invana/graph-layout-d3-force': 0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))
       '@invana/renderer-pixijs': 0.0.22(@invana/canvas-core@0.0.22)(@invana/canvas-store@0.0.22(@types/react@19.3.3)(react@19.3.1))
-      '@invana/themes': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/themes': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -3269,24 +3269,24 @@ snapshots:
       - react
       - use-sync-external-store
 
-  '@invana/canvas-ui@0.0.22(0d6e54e785a1f77aaaf3b037c55173df)':
+  '@invana/canvas-ui@0.0.22(37153fc5fb3450f02a66aca0ccf2cb0f)':
     dependencies:
       '@invana/canvas': 0.0.22(@types/react@19.3.3)(react@19.3.1)
-      '@invana/canvas-react': 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))(@invana/graph-layer-maplibre@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/graph-layout-d3-force@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph-layout-elkjs@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/renderer-pixijs@0.0.22(@invana/canvas-core@0.0.22)(@invana/canvas-store@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/forms': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
+      '@invana/canvas-react': 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))(@invana/graph-layer-maplibre@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/graph-layout-d3-force@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph-layout-elkjs@0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))))(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/renderer-pixijs@0.0.22(@invana/canvas-core@0.0.22)(@invana/canvas-store@0.0.22(@types/react@19.3.3)(react@19.3.1)))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/forms': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@invana/graph': 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))
       '@invana/graph-layer-maplibre': 0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1))
       '@invana/graph-layout-d3-force': 0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))
       '@invana/graph-layout-elkjs': 0.0.22(@invana/canvas-core@0.0.22)(@invana/graph@0.0.22(@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)))
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/themes': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/themes': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-hook-form: 7.92.0(@types/react@19.3.3)(react@19.3.1)
     optionalDependencies:
-      '@invana/boards': 0.0.43(2a9452a84c5a70283a29cc824a3ebcb7)
+      '@invana/boards': 0.0.44(ac6ee80c1ee408fb385897101a0daf0c)
 
   '@invana/canvas@0.0.22(@types/react@19.3.3)(react@19.3.1)':
     dependencies:
@@ -3298,31 +3298,31 @@ snapshots:
       - react
       - use-sync-external-store
 
-  '@invana/charts@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/tables@0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@invana/charts@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/tables@0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/tables': 0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/tables': 0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       uplot: 1.6.32
 
-  '@invana/editor@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@invana/editor@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@codemirror/commands': 6.11.2
       '@codemirror/language': 6.13.1
       '@codemirror/legacy-modes': 6.5.5
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.2
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
+  '@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-checkbox': 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-label': 2.1.17(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-radio-group': 1.5.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3368,19 +3368,19 @@ snapshots:
       '@invana/canvas-store': 0.0.22(@types/react@19.3.3)(react@19.3.1)
       pixi.js: 8.23.0
 
-  '@invana/styling@0.0.43(tailwindcss@4.3.5)':
+  '@invana/styling@0.0.44(tailwindcss@4.3.5)':
     dependencies:
       tailwindcss: 4.3.5
 
-  '@invana/tables@0.0.43(@invana/forms@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@invana/tables@0.0.44(@invana/forms@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@dnd-kit/core': 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/modifiers': 9.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@dnd-kit/utilities': 3.2.2(react@19.3.1)
-      '@invana/forms': 0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/forms': 0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-table': 8.21.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
@@ -3388,14 +3388,14 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@invana/themes@0.0.43(@invana/styling@0.0.43(tailwindcss@4.3.5))(@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@invana/themes@0.0.44(@invana/styling@0.0.44(tailwindcss@4.3.5))(@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@invana/styling': 0.0.43(tailwindcss@4.3.5)
-      '@invana/ui': 0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@invana/styling': 0.0.44(tailwindcss@4.3.5)
+      '@invana/ui': 0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@invana/ui@0.0.43(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@invana/ui@0.0.44(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@hookform/resolvers': 5.9.2(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(zod@4.6.7)
       '@radix-ui/react-accordion': 1.3.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

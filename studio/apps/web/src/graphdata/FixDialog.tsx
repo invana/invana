@@ -7,6 +7,7 @@
  * values as shown are sent as `seen`, so a value changed since is refused and
  * Read again starts over from the stored values. The key is never fixed.
  */
+
 import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import {
 	Button,
@@ -26,8 +27,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useCallback, useState } from "react";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { useModel } from "@/model/queries";
 import { counted, shown } from "./format";
 import { HandPreview, Settling, useHandSteps } from "./HandSteps";
@@ -299,11 +300,7 @@ export function FixDialog({
 						)}
 					</div>
 
-					{steps.error && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(steps.error)}
-						</p>
-					)}
+					{steps.error && <ProblemAlert error={steps.error} />}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">
 							Runs as you, through update_records. A fix is a load of its own;

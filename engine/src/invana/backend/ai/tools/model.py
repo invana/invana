@@ -16,15 +16,27 @@ import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.ai.proposals import Planned, ProposalStep, Proposing, Stale, StepIn, Written, step_refused
+from invana.backend.access.record.recorder import AccessAction, add_governance_event
+from invana.backend.ai.proposals import (
+    Planned,
+    ProposalStep,
+    Proposing,
+    Stale,
+    StaysOpen,
+    StepIn,
+    Written,
+    step_refused,
+)
 from invana.backend.ai.tools.registry import kind, skill
 from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphdata.run import Acting, guarded_graph
 from invana.backend.ontology.actors import Caller, caller_of
-from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, NodeTypeShape, Property
+from invana.backend.ontology.errors import PublishPrecheckFailed, VersionInvalid
+from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, NodeTypeShape, Property, Range
+from invana.backend.ontology.models.publish import publish
 from invana.backend.ontology.models.store import (
     EdgeTypeIn,
     EdgeTypePatch,
@@ -44,7 +56,8 @@ from invana.backend.ontology.models.store import (
     version_content,
 )
 from invana.backend.ontology.models.validate import validate_content
-from invana.backend.ontology.stitches import StitchIn, StitchKind, declare_stitch
+from invana.backend.ontology.recount import recount_after_publish
+from invana.backend.ontology.stitches import StitchIn, StitchKind, declare_stitch, stitches_dropped_by
 
 if TYPE_CHECKING:
     from invana.backend.ai.runtime import Context
@@ -451,14 +464,16 @@ async def accept_model(
     return {"draft": draft.number, **({"started": new} if new else {})}
 
 
+RANGES = "|".join(Range)  # what a property's range may be, as the LLM is told it: string|int|float|…
+
 for name, args, hint in (
-    ("node_type.add", NodeTypeIn, "{name, label?, properties?}"),
+    ("node_type.add", NodeTypeIn, f"{{name, label?, properties?: [{{name, range?: {RANGES}, key?}}]}}"),
     ("node_type.change", NodeTypePatch, "the fields to change"),
     ("node_type.remove", None, "none"),
     ("edge_type.add", EdgeTypeIn, "{name, source, target, type?}"),
     ("edge_type.change", EdgeTypePatch, "the fields to change"),
     ("edge_type.remove", None, "none"),
-    ("property.add", Property, "{name, range?, key?, required?, index?}"),
+    ("property.add", Property, f"{{name, range?: {RANGES} (string when left out), key?, required?, index?}}"),
     ("property.change", None, "the fields to change"),
     ("property.remove", None, "none"),
     (
@@ -468,3 +483,131 @@ for name, args, hint in (
     ),
 ):
     kind(name, MODEL_PROPOSE, args, hint, check_model, accept_model, graph=True)
+
+
+# ── publish ──
+
+MODEL_KINDS = frozenset(
+    {
+        "node_type.add",
+        "node_type.change",
+        "node_type.remove",
+        "edge_type.add",
+        "edge_type.change",
+        "edge_type.remove",
+        "property.add",
+        "property.change",
+        "property.remove",
+    }
+)
+
+
+class PublishIn(BaseModel):
+    """A publish step's note, as History shows it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = ""
+
+
+async def check_publish(p: Proposing, written: list[Written]) -> None:
+    """Add each publish step after the model steps of its model in this proposal; one with nothing to publish, or
+    with a draft that would be refused, keeps the issue."""
+    assert p.graph is not None  # a model kind needs the session's Graph
+    for w in written:
+        if not w.step.model:
+            raise ValidationFailed(f"Step {w.i} (model.publish) needs the model it publishes.")
+        model = await get_model(p.session, p.graph, w.step.model)
+        changes = {
+            n
+            for n, plan in enumerate(p.planned, 1)
+            if plan.kind in MODEL_KINDS and plan.target.get("model") == model.name
+        }
+        draft = await draft_version(p.session, model)
+        issues: list[str] = []
+        if draft is None and not changes:
+            issues.append(f"{model.name} has no draft to publish.")
+        elif draft is not None and not changes:
+            issues += [f"On publish: {i.message}" for i in validate_content(await version_content(p.session, draft))]
+        args = w.args.model_dump(mode="json") if w.args is not None else {}
+        target = {"model": model.name, "model_id": str(model.id)}
+        base = {"draft": str(draft.id) if draft else None}
+        p.planned.append(Planned("model.publish", target, args, base, issues, changes))
+
+
+async def accept_publish(
+    session: AsyncSession, ctx: Context, step: ProposalStep, steps: list[ProposalStep]
+) -> dict[str, Any]:
+    """Publish the model's draft as the person, as by hand: recount drift and conformance, then preview the load
+    steps that waited for it. Answers the version it made; ``StaysOpen`` when the draft would not publish as it
+    stands, so the step can be accepted once it is fixed; ``Stale`` when the draft moved."""
+    from invana.backend.ai.tools.loads import after_publish  # noqa: PLC0415 - loads registers after model
+
+    assert ctx.graph is not None
+    model = await session.get(Model, uuid.UUID(step.target["model_id"]))
+    if model is None:
+        raise Stale(f"The model {step.target['model']} is gone.")
+    draft = await draft_version(session, model)
+    base = step.base.get("draft")
+    started = {s.result.get("started") for s in steps if s.result}  # drafts this proposal started
+    if draft is None or (base is not None and str(draft.id) != base) or (base is None and str(draft.id) not in started):
+        raise Stale(f"{model.name}'s draft changed since this was proposed: it was published or discarded.")
+    acting = Acting(session, ctx.pool, ctx.principal, ctx.settings, ctx.record)
+    note = PublishIn.model_validate(step.args).note
+    connector = await guarded_graph(acting, ctx.graph.id)
+    dropped = await stitches_dropped_by(session, model, await version_content(session, draft))
+    try:
+        version = await publish(
+            session,
+            model,
+            connector,
+            note=note,
+            publisher_id=ctx.principal.user_id,
+            schema=ctx.schema,
+        )
+    except (VersionInvalid, PublishPrecheckFailed) as refused:  # fixed in the draft, then accepted again
+        raise StaysOpen(refused) from None
+    if ctx.record is not None:
+        await add_governance_event(
+            session,
+            AccessAction.MODEL_PUBLISHED,
+            ctx.record.context,
+            graph_id=ctx.graph.id,
+            user_id=ctx.principal.user_id,
+            model_id=model.id,
+            username=ctx.principal.username,
+            via=ctx.principal.via,
+            detail={"model": model.name, "number": version.number, "note": note, "proposal": str(step.proposal_id)},
+        )
+        for stitch in dropped:  # the stitches the publish removed, each its own event, as by hand
+            await add_governance_event(
+                session,
+                AccessAction.STITCH_REMOVED,
+                ctx.record.context,
+                graph_id=ctx.graph.id,
+                user_id=ctx.principal.user_id,
+                username=ctx.principal.username,
+                via=ctx.principal.via,
+                detail={
+                    "graph": ctx.graph.name,
+                    "stitch": str(stitch.id),
+                    "before": stitch.model_dump(mode="json", exclude={"updated_at"}),
+                    "after": None,
+                    "by_publish": model.name,
+                    "proposal": str(step.proposal_id),
+                },
+            )
+    await recount_after_publish(session, ctx.graph, connector, ctx.schema)  # as a publish by hand does
+    await after_publish(session, ctx, step, steps)
+    return {"version": version.number}
+
+
+kind(
+    "model.publish",
+    MODEL_PROPOSE,
+    PublishIn,
+    "{note?}, with the model it publishes; after its model steps",
+    check_publish,
+    accept_publish,
+    graph=True,
+)

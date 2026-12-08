@@ -42,7 +42,7 @@ from invana.backend.ai import mcp_tools
 from invana.backend.ai.agents import Agent, builtin_of
 from invana.backend.ai.errors import AssistantBoardConversation, AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.preferences import turn_limits
-from invana.backend.ai.prompt import RULES_DIR, board_text, context_text, history, system_prompt
+from invana.backend.ai.prompt import HIDDEN_NOTE, RULES_DIR, board_text, context_text, history, system_prompt
 from invana.backend.ai.sessions import Session, Turn, TurnLimit, TurnState, conversation, own_session
 from invana.backend.ai.tools import graph, registry
 from invana.backend.ai.tools.files import FILES, stores
@@ -62,6 +62,7 @@ from invana.backend.core.errors import InvanaError, SourceUnavailable
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.models.schema import NO_SCHEMA, SchemaService
 from invana.backend.policies.compiled import Reach
 from invana.backend.policies.errors import FieldRefused, RequestDenied
 from invana.backend.policies.gateway import Gateway, as_text
@@ -94,6 +95,7 @@ class Context:
     principal: Principal
     record: CallRecord | None
     graph: Graph | None  # the session's; none for a session on no Graph
+    schema: SchemaService = NO_SCHEMA  # what a publish an accepted step makes writes to the database through
 
 
 class Event(BaseModel):
@@ -115,6 +117,7 @@ class Loop(BaseModel):
     tokens_out: int = 0
     took_ms: float = 0.0  # before this stretch: a waiting turn's clock stops while it waits
     carried: dict[str, Level] = {}  # every field the LLM has been sent in this turn, at its level
+    hidden: list[dict[str, Any]] = []  # what the turn's reads hid from the LLM, for the answer's hidden block
     round: int = 0  # the round the pending calls are of
     answer: Conversed | None = None  # that round's converse
     pending: list[ToolCall] = []  # the round's calls still to answer, the waiting one first
@@ -146,6 +149,8 @@ class Begun:
     mcp: dict[str, mcp_tools.McpOffer] = field(default_factory=dict)  # the MCP tools its job names, by LLM name
     stores: Stores = field(default_factory=Stores)  # the file stores its job's paths reach
     loop: Loop | None = None  # a waiting turn's, as it carries on
+    agent: str = ""  # the agent's name, as the hidden block names it
+    hidden: list[dict[str, Any]] = field(default_factory=list)  # what the turn's reads hid from the LLM
     decided: Decided | None = None  # the request it waited on, decided
 
 
@@ -184,6 +189,8 @@ async def begin(
     begun = await _begun(ctx, agent, connection, provider, session_id, turn_id, n, llm, context, since_first)
     run = replace(_tools(ctx), reach=begun.reach, gate=begun.gate, carried=begun.carried, skills=begun.skills)
     prompt = await _prompt(run, agent, page)
+    if any(begun.reach.hidden(m) for m in begun.reach.models):  # told once, never what or how many
+        prompt = f"{prompt}\n{HIDDEN_NOTE}"
     asked = "\n".join(filter(None, [context_text(context), opened, question]))
     gate = begun.gate
     begun.messages = [
@@ -210,6 +217,7 @@ async def resume(
     loop = Loop.model_validate_json(kept)
     begun = await _begun(ctx, agent, connection, provider, row.id, turn.id, turn.n, row.llm, turn.context, since_first)
     begun.messages, begun.carried, begun.loop, begun.decided = loop.messages, loop.carried, loop, decided
+    begun.hidden = loop.hidden
     return begun
 
 
@@ -264,7 +272,7 @@ async def _begun(
     )
     await gate.begin()
     reach = await gate.reach(connection)
-    return Begun(
+    begun = Begun(
         session_id,
         turn_id,
         n,
@@ -286,6 +294,8 @@ async def _begun(
         await mcp_tools.offered(ctx.pool, ctx.principal, ctx.record, reach),
         await stores(ctx.pool, ctx.principal, ctx.record, reach),
     )
+    begun.agent = agent.name
+    return begun
 
 
 def _fallback_of(ctx: Context, agent: Agent | None) -> Callable[[], Awaitable[tuple[Guarded, Connection, str]]] | None:
@@ -379,6 +389,7 @@ def _tools(ctx: Context, begun: Begun | None = None) -> ToolRun:
         stores=begun.stores,
         skills=begun.skills,
         agent_id=begun.gate.agent_id,
+        hidden=begun.hidden,
     )
 
 
@@ -578,6 +589,7 @@ async def _tool_step(
     began = time.perf_counter()
     result: ToolResult | None = None
     offer = begun.mcp.get(call.name)
+    hid = len(begun.hidden)
     assert loop.answer is not None
     try:
         result = await _in(begun, len(loop.calls) + 1, _call(ctx, begun, call, offer, decided))
@@ -585,6 +597,8 @@ async def _tool_step(
         loop.blocks.extend(result.blocks)
     except InvanaError as error:
         outcome, text = error.code, f"{error.code}: {error.detail}"
+    if len(begun.hidden) > hid:  # the call hit something hidden: the LLM is told so, never what
+        text = f"{text}\n{HIDDEN_NOTE}"
     text = begun.gate.stand_ins.swap_out(text)  # a value the session holds as a stand-in, inside a readable one too
     since = begun.offset_ms + (began - started) * 1000
     ran = call if decided is None else call.model_copy(update={"arguments": decided.arguments})
@@ -612,6 +626,16 @@ async def _answer_calls(ctx: Context, begun: Begun, loop: Loop, started: float) 
         loop.messages.append(Message(role="tool", tool_call_id=call.id, text=text))
 
 
+def _hidden_block(begun: Begun, hidden: list[dict[str, Any]]) -> dict[str, Any]:
+    """The answer's ``hidden`` block: each item the turn's reads hid, and the LLM and agent it was hidden from."""
+    return {
+        "kind": "hidden",
+        "items": hidden,
+        "llm": {"connection": begun.destination.name, "name": begun.llm},
+        "agent": begun.agent,
+    }
+
+
 NOT_RUN = "not run: this turn has used all its tool calls."
 
 
@@ -629,7 +653,7 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
     """The turn's loop, as events; the turn is saved as answered, stopped, failed or waiting when it ends. A turn
     that waited carries on with the call it waited on."""
     loop = begun.loop or Loop(messages=list(begun.messages))
-    loop.carried = begun.carried
+    loop.carried, loop.hidden = begun.carried, begun.hidden
     started = time.perf_counter() - loop.took_ms / 1000
     specs = [*registry.offered(_tools(ctx, begun)).values(), *(o.spec for o in begun.mcp.values())]
     async with ctx.database.session() as session:
@@ -703,13 +727,15 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
                 log.warning("stand_ins_flagged", session=str(begun.session_id), turn=begun.n, tokens=flagged)
             loop.blocks.append({"kind": "text", "text": text})
             state = TurnState.ANSWERED
+        if loop.hidden:  # the engine's, never the LLM's: what this turn could not use, first
+            loop.blocks.insert(0, _hidden_block(begun, loop.hidden))
         for block in loop.blocks:
             yield Event(event="block", data=block)
         await _settle(ctx, begun, state, **totals(), resume=None)
         yield Event(event="done", data={"n": begun.n, "state": state.value, **totals()})
     except InvanaError as error:
         await _settle(ctx, begun, TurnState.FAILED, **totals(), resume=None)
-        yield Event(event="error", data={"code": error.code, "detail": error.detail})
+        yield Event(event="error", data={"code": error.code, "detail": error.detail, **error.extra})
     except BaseException:
         with anyio.CancelScope(shield=True):  # the client went away: its stream is cancelled, the save must not be
             await _settle(ctx, begun, TurnState.STOPPED, **totals(), resume=None)

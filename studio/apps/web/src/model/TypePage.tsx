@@ -33,7 +33,6 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -438,7 +437,7 @@ export function TypePage() {
 				onOpenChange={(o) => !o && setEditing(undefined)}
 				onSave={saveProperty}
 				pending={draft.isPending}
-				error={draft.isError ? problemMessage(draft.error) : null}
+				error={draft.error}
 			/>
 			<RenameDialog
 				open={renaming}

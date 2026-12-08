@@ -13,19 +13,23 @@ typed. ``SecretStr`` fields are the secrets, stored encrypted and never returned
 source answers and never raises; ``stats`` reads what it holds as a few figures,
 each family once on its contract (``stats.py``). A kind whose connections sign
 in with OAuth sets ``oauth``; the pool then hands its connector ``tokens``, which
-gives the access token to send and refreshes it.
+gives the access token to send and refreshes it. A kind that keeps files of its own sets ``keeps_files``; the pool
+hands its connector a ``folder`` in its owner's storage (``folder.py``).
 """
 
 import time
 from abc import ABC, abstractmethod
 from annotationlib import Format, ForwardRef, get_annotations
-from typing import Any, ClassVar, Protocol, Self
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self
 
 from pydantic import BaseModel, SecretStr
 
 from invana.backend.connectors.manifest import ConnectorManifest
 from invana.backend.connectors.stats import Stats
 from invana.backend.core.logging import get_logger
+
+if TYPE_CHECKING:
+    from invana.backend.connectors.folder import Folder
 
 log = get_logger(__name__)
 
@@ -75,11 +79,13 @@ class Connector(ABC):
 
     manifest: ClassVar[ConnectorManifest]  # set by InstalledConnector.connector()
     oauth: ClassVar[bool] = False  # its connections sign in with OAuth
+    keeps_files: ClassVar[bool] = False  # it keeps files of its own: the pool gives it a ``Folder``
     config: BaseModel  # a subclass narrows it to its settings model
 
     def __init__(self, config: BaseModel) -> None:
         self.config = config
         self.tokens: AccessTokens | None = None  # set by the pool for an oauth kind that is signed in
+        self.folder: Folder | None = None  # set by the pool for a kind that keeps files
 
     @classmethod
     def config_model(cls) -> type[BaseModel]:

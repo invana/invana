@@ -58,6 +58,7 @@ dev = [
     "invana-neo4j",
     "invana-postgres",
     "invana-tavily",
+    "invana-web",
     "invana-tinkergraph",
     "mcp>=2.3",
     "pytest>=9.2.0",
@@ -74,6 +75,7 @@ invana-neo4j = { path = "../connectors/graphdb/neo4j", editable = true }
 invana-postgres = { path = "../connectors/sql/postgres", editable = true }
 invana-tavily = { path = "../connectors/tools/tavily", editable = true }
 invana-tinkergraph = { path = "../connectors/graphdb/tinkergraph", editable = true }
+invana-web = { path = "../connectors/web/web", editable = true }
 
 [build-system]
 requires = ["hatchling"]

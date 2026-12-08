@@ -24,7 +24,6 @@ import {
 import { type GraphCanvas, readCssColor } from "@invana/graph";
 import { dataVar } from "@invana/styling/color";
 import { Button, ConfirmDelete, EmptyState } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	BookOpen,
@@ -50,10 +49,12 @@ import {
 	useSearchParams,
 } from "react-router";
 import { useCrumbName } from "@/app/crumbNames";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
 import { hueOf } from "@/model/board";
 import { useGlobalModel } from "@/model/queries";
+import { useSettingsRoute } from "@/settings/route";
 import {
 	CanvasProbe,
 	type CanvasWork,
@@ -186,6 +187,7 @@ export function ExplorePage() {
 	const saved = useOpenBoards(graph, open);
 	const boards = saved.map((q) => q.data);
 	const reads = useBoardReads(graph, open, world ?? "");
+	const settingsRoute = useSettingsRoute();
 	const readPanels = useReadPanels(graph);
 	const remove = useRemovePanel(graph);
 	const [removing, setRemoving] = useState<{
@@ -495,6 +497,10 @@ export function ExplorePage() {
 
 	const failed =
 		reads.find((r) => r.error)?.error ?? remove.error ?? fork.error;
+	const downIssue = activeRead?.data?.panels.find(
+		(p) => p.issue?.code === "source_unavailable",
+	)?.issue;
+	const down = downIssue && { code: downIssue.code, detail: downIssue.message };
 
 	if (loading) return <Loading />;
 	if (worldsError)
@@ -516,9 +522,27 @@ export function ExplorePage() {
 		<div className="flex h-full min-h-0 flex-col">
 			<h1 className="sr-only">Explore</h1>
 			{failed && (
-				<p role="alert" className="text-destructive px-3 py-1 text-sm">
-					{problemMessage(failed)}
-				</p>
+				<div className="px-3 py-1">
+					<ProblemAlert
+						error={failed}
+						fixes={{
+							retry: () => refresh(activeId),
+							"open-connection": () => settingsRoute.go("connections"),
+						}}
+					/>
+				</div>
+			)}
+			{down && !failed && (
+				// Every panel on a board whose database is down fails the same way: said once, above them.
+				<div className="px-3 py-1">
+					<ProblemAlert
+						error={down}
+						fixes={{
+							retry: () => refresh(activeId),
+							"open-connection": () => settingsRoute.go("connections"),
+						}}
+					/>
+				</div>
 			)}
 			{routed && routedSaved?.isError ? (
 				isMissing(routedSaved.error) ? (
@@ -622,7 +646,7 @@ export function ExplorePage() {
 				description="The board keeps its other panels."
 				label="Remove"
 				pending={remove.isPending}
-				error={remove.error ? problemMessage(remove.error) : undefined}
+				error={remove.error ? <ProblemAlert error={remove.error} /> : undefined}
 				onConfirm={() => {
 					if (removing)
 						remove.mutate(removing, { onSuccess: () => setRemoving(null) });
@@ -647,7 +671,7 @@ export function ExplorePage() {
 				description="Its panels and story go with it; nothing in the Graph changes."
 				label="Delete board"
 				pending={drop.isPending}
-				error={drop.error ? problemMessage(drop.error) : undefined}
+				error={drop.error ? <ProblemAlert error={drop.error} /> : undefined}
 				onConfirm={() => {
 					if (!deleting) return;
 					const id = deleting.id;

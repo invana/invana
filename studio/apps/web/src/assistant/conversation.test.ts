@@ -4,6 +4,7 @@ import {
 	type EngineStep,
 	exchange,
 	lands,
+	loadRows,
 	type PanelRequest,
 	type PanelTurn,
 	requestsByTurn,
@@ -73,6 +74,42 @@ describe("policy and agent steps", () => {
 	it("still name a model step by its model, type and property", () => {
 		expect(stepWhat({ model: "Air", type: "airport", property: "iata" })).toBe(
 			"Air.airport.iata",
+		);
+	});
+});
+
+describe("publish and load steps", () => {
+	it("name a load by its dataset and type, and say what its preview found and how its columns map", () => {
+		const load = {
+			...step("load.run", {
+				model: "Air",
+				type: "airport",
+				connection: "lake",
+				dataset: "airports.jsonl",
+			}),
+			args: {
+				mapping: { columns: { code: "code", city: null, name: "name" } },
+			},
+			preview: { rows: 3, created: 1, updated: 1, unchanged: 1, refused: 0 },
+		};
+		expect(stepWhat(load.target)).toBe("lake · airports.jsonl → Air.airport");
+		expect(loadRows(load)).toEqual([
+			{ label: "Rows", value: "3" },
+			{ label: "New", value: "1" },
+			{ label: "Updated", value: "1" },
+			{ label: "Unchanged", value: "1" },
+			{ label: "Refused", value: "0" },
+			{ label: "code", value: "→ code" },
+			{ label: "name", value: "→ name" },
+		]);
+		expect(lands([step("model.publish", { model: "Air" }), load])).toBe(
+			"Accepting a publish makes the draft active, as by hand; an accepted load runs as you and is in Loads, where it can be undone",
+		);
+	});
+
+	it("leave a load not yet previewed to its issue", () => {
+		expect(loadRows(step("load.run", { model: "Air", type: "airport" }))).toBe(
+			undefined,
 		);
 	});
 });

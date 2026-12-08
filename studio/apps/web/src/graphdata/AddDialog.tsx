@@ -4,6 +4,7 @@
  * them as a load of their own and opens it. Opened from a type's records, the
  * type is already picked; from Loads, it is asked for first.
  */
+
 import {
 	type FieldConfig,
 	type FieldValues,
@@ -22,9 +23,9 @@ import {
 	StageTrail,
 	type StageTrailStep,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { modelPaths } from "@/model/paths";
 import { useModel, useModels } from "@/model/queries";
 import { counted } from "./format";
@@ -235,11 +236,7 @@ export function AddDialog({
 						)}
 					</div>
 
-					{steps.error && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(steps.error)}
-						</p>
-					)}
+					{steps.error && <ProblemAlert error={steps.error} />}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">
 							Runs as you, through create_records. Shows in Loads as Added by

@@ -63,7 +63,7 @@ from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.queryplan.ir import Filter
 from invana.backend.policies.compiled import Reach
-from invana.backend.policies.errors import NoCap, Refused, ToolAsk, ToolDenied
+from invana.backend.policies.errors import AccessHidden, NoCap, Refused, ToolAsk, ToolDenied
 from invana.backend.policies.gateway import Gateway
 from invana.backend.policies.models import Level, Mode, StepKind, StepState
 
@@ -152,6 +152,27 @@ class ToolRun:
     agent_id: uuid.UUID | None = None  # the agent; a proposal never targets it or its job
     caller: Literal["assistant", "external"] = "assistant"  # a conversation or Run it; external: an outside client
     asked: AskHandler | None = None  # what an outside caller's ``ask`` comes to; None: refused ``access.tool_ask``
+    hidden: list[dict[str, Any]] = field(default_factory=list)  # what the turn's reads hid: {model, type?, side, …}
+
+    async def hide(self, tool: str, model: str, type_name: str | None = None, prop: str | None = None) -> None:
+        """Record that ``tool`` hit ``model`` (or its type ``type_name``, by its property ``prop``) and the job or the
+        cap keeps it from the LLM: once in ``hidden``, and as a refused step, ``access.hidden``, for the person. The
+        LLM still reads it as not found; nothing is recorded when people's rules hide it, or outside a turn."""
+        connection = self.destination.name if self.destination else None
+        item = self.reach.hidden(model, type_name, prop, connection=connection) if self.reach else None
+        if item is None or any(h["model"] == model and h.get("type") == type_name for h in self.hidden):
+            return
+        self.hidden.append(item)
+        if self.gate is not None:
+            target = f"{model}.{type_name}" if type_name else model
+            refused = AccessHidden(
+                f"{target} was hidden from the LLM by {item['policy'] or 'no policy'} ({item['side']}).",
+                side=item["side"],
+                policy_id=uuid.UUID(item["policy_id"]) if "policy_id" in item else None,
+                policy=item["policy"],
+                target=target,
+            )
+            await self.gate.record_refusal(StepKind.TOOL, None, tool, refused, via=self.destination)
 
     def sees_model(self, model: str) -> bool:
         """Whether the LLM may know ``model`` is there: both the job and the cap cover it."""

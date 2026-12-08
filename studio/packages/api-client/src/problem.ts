@@ -56,6 +56,14 @@ function bodyOf(error: unknown): unknown {
 		: error;
 }
 
+/** The engine's problem a failure carries, with the refusal's `side` when it has one; undefined when it carries none. */
+export function problemOf(
+	failure: unknown,
+): (Problem & { side?: string }) | undefined {
+	const error = bodyOf(failure);
+	return isProblem(error) ? error : undefined;
+}
+
 /** The sentence to show for an error body the engine returned, or an error that carries one. */
 export function problemMessage(failure: unknown): string {
 	const error = bodyOf(failure);

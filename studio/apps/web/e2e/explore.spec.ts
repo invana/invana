@@ -218,9 +218,7 @@ test("a World that lists another model refuses the panel on the hidden one", asy
 	await signIn(page);
 	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${id}?world=${WORLD}`);
 	await expect(page.getByText(/is outside this World/)).toBeVisible();
-	await expect(
-		page.getByText(/Check the source.s tool switch\./),
-	).toBeVisible();
+	await expect(page.getByText(/Change the World on the left/)).toBeVisible();
 	await expect(
 		page.getByText(new RegExp(`\\d{1,2}:\\d{2}.* · ${WORLD} · refused`)),
 	).toBeVisible();

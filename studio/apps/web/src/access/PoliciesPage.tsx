@@ -34,7 +34,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { EyeOff } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -42,6 +41,7 @@ import { agentPaths } from "@/agents/paths";
 import { ago } from "@/app/ago";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { PageHeader, PolicyName } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useGraphs } from "@/model/queries";
@@ -389,11 +389,7 @@ function CapDialog({
 					))}
 				</RadioGroup>
 			)}
-			{failed && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(attach.error)}
-				</p>
-			)}
+			{failed && <ProblemAlert error={attach.error} />}
 			{fresh.dialog}
 		</ChoiceDialog>
 	);

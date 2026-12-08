@@ -8,6 +8,7 @@ model and a `prepare.py` that downloads the data from its source and writes the 
 | [air-routes](air-routes/) | `AirRoutes` | Airports, countries, continents and the flights between them | 61,394 | Apache-2.0 |
 | [bts-t100](bts-t100/) | `UsAirTraffic` | Which carrier flew how many passengers between which airports in 2025 | 86,732 | Public domain |
 | [world-bank](world-bank/) | `WorldIndicators` | Population, GDP, tourism and air passengers for each country, 2015 to 2024 | 26,658 | CC BY 4.0 |
+| [codebase](codebase/) | `Codebase` | The apps and packages of your workspaces, what depends on what and the third-party packages they use; reads your checkouts | 737 | Your own code |
 
 Set up the stack and sign in first: [CONTRIBUTING](../CONTRIBUTING.md). Every demo's README has the same sections, and
 each loads alone. They are made to sit in one Graph, side by side.

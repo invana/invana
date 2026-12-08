@@ -10,6 +10,7 @@
  * Opened from a type's records, the type is already picked; `from="dataset"`
  * opens on a connection's dataset.
  */
+
 import {
 	type FieldValues,
 	Form,
@@ -40,9 +41,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { useConnections, useDatasets } from "@/connections/queries";
 import { modelPaths } from "@/model/paths";
 import { useModel, useModels } from "@/model/queries";
@@ -135,6 +136,18 @@ export function UploadDialog({
 		check.error ??
 		run.error ??
 		datasets.error;
+
+	/** Map again: the same source read afresh against the model's active version. */
+	const mapAgain = () => {
+		for (const m of [remap, check, run]) m.reset();
+		setPreview(null);
+		send();
+	};
+	/** Map a column: back to the columns, with the refusal cleared. */
+	const mapColumn = () => {
+		for (const m of [remap, check, run]) m.reset();
+		setStep("columns");
+	};
 
 	const close = () => {
 		if (load && load.state === "draft") void discardLoad(graph, load.id);
@@ -593,9 +606,14 @@ export function UploadDialog({
 					</DialogBody>
 
 					{error && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(error)}
-						</p>
+						<ProblemAlert
+							error={error}
+							fixes={{
+								"pick-storage": () => settings.go("storage"),
+								"map-again": mapAgain,
+								"map-column": mapColumn,
+							}}
+						/>
 					)}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">

@@ -26,11 +26,10 @@ from invana.api.deps import (
 )
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder, EventPage
-from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import IndexInfo, IndexKind
 from invana.backend.core.db import utcnow
 from invana.backend.core.deleting import DeleteImpact, refuse_blocked
-from invana.backend.core.errors import InvanaError, NotFound
+from invana.backend.core.errors import NotFound
 from invana.backend.core.logging import get_logger
 from invana.backend.graphs.activity import Activity, graph_activity
 from invana.backend.graphs.deleting import model_impact, world_impact
@@ -93,6 +92,7 @@ from invana.backend.ontology.queryplan.usage import (
     model_usage,
 )
 from invana.backend.ontology.queryplan.validator import validate
+from invana.backend.ontology.recount import recount_after_publish, recount_drift
 from invana.backend.ontology.scope.fields import Candidates, field_candidates
 from invana.backend.ontology.scope.guardrails import (
     GuardrailIn,
@@ -905,8 +905,7 @@ async def publish_draft(
                 AccessAction.STITCH_REMOVED,
                 {"stitch": str(stitch.id), "before": _dump(stitch), "after": None, "by_publish": model},
             )
-        await _refresh_drift(session, g, connector, _schema(request))
-        await _refresh_conformance(session, g, connector)
+        await recount_after_publish(session, g, connector, _schema(request))
         return await _model_out(session, m)
 
 
@@ -916,26 +915,6 @@ async def publish_draft(
 def _schema(request: Request) -> SchemaService:
     """The schema seam: Invana's own manages nothing; the enterprise edition replaces it."""
     return request.app.state.services.schema
-
-
-async def _refresh_drift(session: AsyncSession, graph: Graph, connector: Guarded | None, schema: SchemaService) -> None:
-    """Recount drift after a change to the database; a source that does not answer leaves the last counts."""
-    if connector is None:
-        return
-    try:
-        await drift(session, graph, connector, schema)
-    except InvanaError as error:
-        log.warning("drift_refresh_failed", graph=graph.name, error=error.detail)
-
-
-async def _refresh_conformance(session: AsyncSession, graph: Graph, connector: Guarded | None) -> None:
-    """Recount conformance after a publish; a source that does not answer leaves the last counts."""
-    if connector is None:
-        return
-    try:
-        await conformance.check(session, graph, connector)
-    except InvanaError as error:
-        log.warning("conformance_refresh_failed", graph=graph.name, error=error.detail)
 
 
 @router.get("/conformance")
@@ -1092,7 +1071,7 @@ async def repair_model(
             {"model": model, "created": [i.default_name() for i in created]},
             m,
         )
-        await _refresh_drift(session, g, connector, _schema(request))
+        await recount_drift(session, g, connector, _schema(request))
     return RepairOut(created=created)
 
 
@@ -1123,7 +1102,7 @@ async def drop_index(
             {"model": model, "dropped": body.name},
             m,
         )
-        await _refresh_drift(session, g, connector, _schema(request))
+        await recount_drift(session, g, connector, _schema(request))
     return dropped
 
 

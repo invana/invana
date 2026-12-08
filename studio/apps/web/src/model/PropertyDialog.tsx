@@ -21,6 +21,7 @@ import {
 	DialogTitle,
 } from "@invana/ui";
 import { useEffect } from "react";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { newProperty, type Property } from "./queries";
 import { useSchemaSlots } from "./SchemaSlots";
 import { TagsField } from "./standing";
@@ -95,7 +96,7 @@ export function PropertyDialog({
 	onOpenChange: (open: boolean) => void;
 	onSave: (property: Property) => void;
 	pending: boolean;
-	error: string | null;
+	error: unknown;
 }) {
 	const form = useForm<FieldValues>({
 		defaultValues: { property: blank() },
@@ -208,11 +209,7 @@ export function PropertyDialog({
 									{owner} already has a property named {p.name.trim()}.
 								</p>
 							)}
-							{error && (
-								<p role="alert" className="text-destructive text-sm">
-									{error}
-								</p>
-							)}
+							{error != null && <ProblemAlert error={error} />}
 							<DialogFooter>
 								<Button
 									type="button"

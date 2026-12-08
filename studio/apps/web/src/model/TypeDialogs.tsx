@@ -1,4 +1,5 @@
 /** Add a node type or an edge type to a model's draft. */
+
 import {
 	type FieldConfig,
 	FieldGroup,
@@ -17,8 +18,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect } from "react";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { type ModelInfo, newProperty, useDraft } from "./queries";
 
 interface Props {
@@ -75,11 +76,7 @@ function Shell({
 								columns={2}
 							/>
 							{children}
-							{error ? (
-								<p role="alert" className="text-destructive text-sm">
-									{problemMessage(error)}
-								</p>
-							) : null}
+							{error ? <ProblemAlert error={error} /> : null}
 							<DialogFooter>
 								<Button
 									type="button"

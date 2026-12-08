@@ -16,6 +16,7 @@ import json
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from pydantic import BaseModel
@@ -146,12 +147,20 @@ def _seer(run: ToolRun, model: str) -> Sees:
     return lambda type_name, prop: run.sees(model, type_name, prop)
 
 
-async def _model(session: AsyncSession, run: ToolRun, name: str, graph_name: str | None) -> Model:
-    """The model named ``name``, as not found when the LLM may not know it is there."""
+async def _model(session: AsyncSession, run: ToolRun, tool_name: str, name: str, graph_name: str | None) -> Model:
+    """The model named ``name``, as not found when the LLM may not know it is there, and then recorded as hidden."""
     graph = await graph_of(session, run, graph_name)
     if not run.sees_model(name):
+        await run.hide(tool_name, name)
         raise NotFound(f"{graph.name} has no model {name!r}.")
     return await get_model(session, graph, name)
+
+
+async def _hide_types(run: ToolRun, tool_name: str, model: str, content: Content) -> None:
+    """Record each type of ``model`` whose every property is kept from the LLM, as the answer leaves it out."""
+    for t in [*content.node_types, *content.edge_types]:
+        if t.properties and not any(run.knows(model, t.name, p.name) for p in t.properties):
+            await run.hide(tool_name, model, t.name, t.properties[0].name)
 
 
 class NoArguments(BaseModel):  # a tool that takes none
@@ -181,9 +190,12 @@ async def read_global_model(run: ToolRun, args: OnGraph) -> ToolResult:
         models = []
         for model in await list_models(session, graph):
             if not run.sees_model(model.name):
+                await run.hide("read_global_model", model.name)
                 continue
             active, draft, active_content, draft_content = await _versions(session, model)
             content = draft_content or active_content
+            if content:
+                await _hide_types(run, "read_global_model", model.name, content)
             sees = _seer(run, model.name)
             models.append(
                 {
@@ -224,9 +236,10 @@ class ModelName(OnGraph):
 async def read_model(run: ToolRun, args: ModelName) -> ToolResult:
     """One model's types and properties, and what its draft stages against the active version."""
     async with run.database.session() as session:
-        model = await _model(session, run, args.model, args.graph)
+        model = await _model(session, run, "read_model", args.model, args.graph)
         active, draft, active_content, draft_content = await _versions(session, model)
         content = draft_content or active_content or Content()
+        await _hide_types(run, "read_model", model.name, content)
         staged = (
             [{"kind": c.kind, "where": c.where} for c in diff(active_content, draft_content)] if draft_content else []
         )
@@ -244,15 +257,16 @@ async def read_model(run: ToolRun, args: ModelName) -> ToolResult:
 
 
 async def _type(
-    session: AsyncSession, run: ToolRun, model_name: str, type_name: str, graph_name: str | None
+    session: AsyncSession, run: ToolRun, tool_name: str, model_name: str, type_name: str, graph_name: str | None
 ) -> tuple[Model, Content, Any]:
-    model = await _model(session, run, model_name, graph_name)
+    model = await _model(session, run, tool_name, model_name, graph_name)
     _, _, active_content, draft_content = await _versions(session, model)
     content = draft_content or active_content or Content()
     found = content.node_type_named(type_name) or next((e for e in content.edge_types if e.name == type_name), None)
-    if found is None or (
-        found.properties and not any(run.knows(model.name, found.name, p.name) for p in found.properties)
-    ):
+    if found is None:
+        raise NotFound(f"{model.name} has no type {type_name}.")
+    if found.properties and not any(run.knows(model.name, found.name, p.name) for p in found.properties):
+        await run.hide(tool_name, model.name, found.name, found.properties[0].name)
         raise NotFound(f"{model.name} has no type {type_name}.")
     return model, content, found
 
@@ -272,7 +286,7 @@ class ModelType(OnGraph):
 async def read_type(run: ToolRun, args: ModelType) -> ToolResult:
     """A node or edge type's properties and, for a node type, how many records it holds."""
     async with run.database.session() as session:
-        model, content, found = await _type(session, run, args.model, args.type, args.graph)
+        model, content, found = await _type(session, run, "read_type", args.model, args.type, args.graph)
         if not isinstance(found, NodeTypeShape):
             names = {t.key: t.name for t in content.node_types}
             return ToolResult(
@@ -362,7 +376,7 @@ async def find_records(run: ToolRun, args: FindRecords) -> ToolResult:
     where = args.where or None
     q = args.q or None
     async with run.database.session() as session:
-        model, _, found = await _type(session, run, args.model, args.type, args.graph)
+        model, _, found = await _type(session, run, "find_records", args.model, args.type, args.graph)
         if not isinstance(found, NodeTypeShape):
             raise NotFound(f"{found.name} is an edge type; records are read on node types.")
         hidden = [k for k in where or {} if not run.knows(model.name, found.name, k)]
@@ -449,7 +463,8 @@ async def _query_step(run: ToolRun, model: str, type_name: str, filtered: list[s
 async def opening(run: ToolRun) -> str:
     """The Graph as Explore's and Model's prompts start with it: its models by type name (each drawn as its draft
     when it has one) and the stitches between them."""
-    overview = json.loads((await read_global_model(run, OnGraph())).text)
+    quiet = replace(run, gate=None, hidden=[])  # what it hides is the session's banner, not a step of this turn
+    overview = json.loads((await read_global_model(quiet, OnGraph())).text)
     lines = [f"Graph: {overview['graph']}"]
     for m in overview["models"]:
         state = f"v{m['active']} active" if m.get("active") else "not published"

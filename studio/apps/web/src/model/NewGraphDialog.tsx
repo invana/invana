@@ -16,6 +16,7 @@
  * goes out, `?new-graph&graph-name=…&connection=<id>` comes back, so Back and a
  * reload keep it. `Shell` mounts `<NewGraphDialog />` once, beside Settings.
  */
+
 import {
 	type FieldConfig,
 	FieldGroup,
@@ -33,8 +34,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useNavigate, useSearchParams } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { useConnections, useFreeGraphDatabases } from "@/connections/queries";
 import { FOR_PARAM, GRAPH_NAME_PARAM, SETTINGS_PARAM } from "@/settings/route";
 import { modelPaths } from "./paths";
@@ -194,11 +195,7 @@ function NewGraphForm({ onClose }: { onClose: () => void }) {
 									</div>
 								</div>
 							)}
-							{create.isError && (
-								<p role="alert" className="text-destructive text-sm">
-									{problemMessage(create.error)}
-								</p>
-							)}
+							{create.isError && <ProblemAlert error={create.error} />}
 							<DialogFooter>
 								<Button type="button" variant="outline" onClick={onClose}>
 									Cancel

@@ -9,6 +9,7 @@
  * <OntologyPicker graph="airways" content={text} picked={picked} onPick={setPicked} />
  * ```
  */
+
 import { Checkbox, Label } from "@invana/forms";
 import {
 	Accordion,
@@ -20,8 +21,8 @@ import {
 	SearchInput,
 	Spinner,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useMemo, useState } from "react";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { type ImportPreview, useImportPreview } from "./queries";
 
 /** The most classes the list shows at once; the filter narrows the rest. */
@@ -101,12 +102,7 @@ export function OntologyPicker({
 	const draft = preview.data?.draft;
 
 	if (listing.isPending) return <Spinner />;
-	if (listing.error)
-		return (
-			<p role="alert" className="text-destructive text-sm">
-				{problemMessage(listing.error)}
-			</p>
-		);
+	if (listing.error) return <ProblemAlert error={listing.error} />;
 
 	return (
 		<div className="grid gap-3">
@@ -168,11 +164,7 @@ export function OntologyPicker({
 					Preview the draft
 				</Button>
 			</div>
-			{preview.error && (
-				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(preview.error)}
-				</p>
-			)}
+			{preview.error && <ProblemAlert error={preview.error} />}
 			{draft && report && (
 				<section aria-label="What the draft will hold" className="grid gap-2">
 					<p className="text-sm">

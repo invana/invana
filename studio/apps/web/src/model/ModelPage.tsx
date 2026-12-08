@@ -21,11 +21,11 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { drawnVersion, hueOf, modelBoard } from "./board";
 import { DeleteMenu } from "./DeleteMenu";
@@ -132,7 +132,7 @@ function Header({ graph, model }: { graph: string; model: ModelInfo }) {
 				description={`Its ${model.staged} staged ${model.staged === 1 ? "change goes" : "changes go"}; v${model.active ?? ""} stays active.`}
 				label="Discard draft"
 				pending={draft.isPending}
-				error={draft.error ? problemMessage(draft.error) : undefined}
+				error={draft.error ? <ProblemAlert error={draft.error} /> : undefined}
 				onConfirm={() =>
 					draft.mutate(
 						{ op: "discard" },
@@ -389,7 +389,7 @@ function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 				undoNote="Discard the draft to get it back."
 				label="Remove"
 				pending={draft.isPending}
-				error={draft.error ? problemMessage(draft.error) : undefined}
+				error={draft.error ? <ProblemAlert error={draft.error} /> : undefined}
 				onConfirm={() => {
 					if (removingType)
 						draft.mutate(

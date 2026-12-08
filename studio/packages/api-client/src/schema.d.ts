@@ -2562,6 +2562,48 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/assistant/hidden": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Hidden
+		 * @description What a new conversation with one of the caller's agents in ``graph`` would have hidden from its LLM, so the
+		 *     panel warns before the first question; a session reads it as its ``hidden``.
+		 */
+		get: operations["hidden_api_assistant_hidden_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/ready": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Ready
+		 * @description What would refuse a new conversation with one of the caller's agents (no LLM, an LLM that takes no tools, no
+		 *     job, no cap), so the panel says so before the first question rather than after a refusal.
+		 */
+		get: operations["ready_api_assistant_ready_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/assistant/sessions/{session_id}/turns": {
 		parameters: {
 			query?: never;
@@ -3765,6 +3807,94 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/connections/{connection_id}/page-sets": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List Page Sets
+		 * @description The connection's page sets, each with its shape and last fetch.
+		 */
+		get: operations["list_page_sets_api_connections__connection_id__page_sets_get"];
+		put?: never;
+		/**
+		 * Make Page Set
+		 * @description Make a page set, its fit checked against its model's active version.
+		 */
+		post: operations["make_page_set_api_connections__connection_id__page_sets_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/page-sets/{name}": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Delete Page Set
+		 * @description Delete a page set and its fetches.
+		 */
+		delete: operations["delete_page_set_api_connections__connection_id__page_sets__name__delete"];
+		options?: never;
+		head?: never;
+		/**
+		 * Change Page Set
+		 * @description Change a page set.
+		 */
+		patch: operations["change_page_set_api_connections__connection_id__page_sets__name__patch"];
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/page-sets/{name}/fetch": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Fetch Page Set
+		 * @description Start a fetch of the page set; it answers at once, ``running``.
+		 */
+		post: operations["fetch_page_set_api_connections__connection_id__page_sets__name__fetch_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/connections/{connection_id}/page-sets/{name}/fetches": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List Fetches
+		 * @description The page set's fetches, newest first, with their datasets and failures.
+		 */
+		get: operations["list_fetches_api_connections__connection_id__page_sets__name__fetches_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4514,6 +4644,7 @@ export interface components {
 			| "sql-database"
 			| "document-database"
 			| "files"
+			| "web"
 			| "tools"
 			| "llm-provider";
 		/**
@@ -4984,6 +5115,12 @@ export interface components {
 			count: number | null;
 			/** Fields */
 			fields: components["schemas"]["DatasetField"][];
+			fit?: components["schemas"]["DatasetFit"] | null;
+			/**
+			 * Earlier
+			 * @default []
+			 */
+			earlier: components["schemas"]["EarlierDataset"][];
 		};
 		/**
 		 * DatasetField
@@ -4994,6 +5131,53 @@ export interface components {
 			name: string;
 			/** Type */
 			type: string;
+		};
+		/**
+		 * DatasetFit
+		 * @description The type of a model a source shaped a dataset's rows for.
+		 */
+		DatasetFit: {
+			/** Model */
+			model: string;
+			/** Type */
+			type: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+		};
+		/**
+		 * DatasetRecord
+		 * @description One node or edge type's rows in a fetch.
+		 */
+		DatasetRecord: {
+			/** Type */
+			type: string;
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+			/** Rows */
+			rows: number;
+			/**
+			 * No Key
+			 * @default 0
+			 */
+			no_key: number;
+			/**
+			 * Conflicts
+			 * @default 0
+			 */
+			conflicts: number;
+			/**
+			 * Fields
+			 * @default []
+			 */
+			fields: {
+				[key: string]: string;
+			}[];
 		};
 		/**
 		 * DeactivateIn
@@ -5143,6 +5327,21 @@ export interface components {
 		DropIn: {
 			/** Name */
 			name: string;
+		};
+		/**
+		 * EarlierDataset
+		 * @description An earlier version of a dataset a source keeps, read by its own name.
+		 */
+		EarlierDataset: {
+			/** Name */
+			name: string;
+			/**
+			 * At
+			 * Format: date-time
+			 */
+			at: string;
+			/** Count */
+			count: number | null;
 		};
 		/**
 		 * Edge
@@ -5541,6 +5740,73 @@ export interface components {
 			destination: string | null;
 			/** Llm */
 			llm: string;
+		};
+		/**
+		 * FetchRecord
+		 * @description One fetch of a page set, as ``fetch.json`` keeps it.
+		 */
+		FetchRecord: {
+			/** Id */
+			id: string;
+			/** Page Set */
+			page_set: string;
+			/** Model */
+			model: string;
+			/** Version Id */
+			version_id?: string | null;
+			/**
+			 * State
+			 * @enum {string}
+			 */
+			state: "running" | "done" | "partly" | "failed";
+			/** Reason */
+			reason?: string | null;
+			/**
+			 * Pages Read
+			 * @default 0
+			 */
+			pages_read: number;
+			/**
+			 * Pages Failed
+			 * @default 0
+			 */
+			pages_failed: number;
+			/**
+			 * Datasets
+			 * @default []
+			 */
+			datasets: components["schemas"]["DatasetRecord"][];
+			/**
+			 * Failures
+			 * @default []
+			 */
+			failures: {
+				[key: string]: string;
+			}[];
+			/**
+			 * Hashes
+			 * @default {}
+			 */
+			hashes: {
+				[key: string]: string;
+			};
+			/**
+			 * Started By
+			 * Format: uuid
+			 */
+			started_by: string;
+			/**
+			 * Started At
+			 * Format: date-time
+			 */
+			started_at: string;
+			/** Settled At */
+			settled_at?: string | null;
+		};
+		/** FetchesOut */
+		FetchesOut: {
+			/** Fetches */
+			fetches: components["schemas"]["FetchRecord"][];
 		};
 		/**
 		 * FieldCheck
@@ -6140,6 +6406,48 @@ export interface components {
 			files: boolean;
 		};
 		/**
+		 * Hidden
+		 * @description What the session's agent's job or its LLM's cap keeps from the LLM, and what would change it.
+		 */
+		Hidden: {
+			/**
+			 * Items
+			 * @default []
+			 */
+			items: components["schemas"]["HiddenFromLlm"][];
+			/**
+			 * Every
+			 * @default false
+			 */
+			every: boolean;
+			/**
+			 * Llms
+			 * @default []
+			 */
+			llms: components["schemas"]["LlmThatReaches"][];
+		};
+		/**
+		 * HiddenFromLlm
+		 * @description A model or type the person sees that the session's agent's job or its LLM's cap keeps from the LLM.
+		 */
+		HiddenFromLlm: {
+			/** Model */
+			model: string;
+			/** Type */
+			type?: string | null;
+			/**
+			 * Side
+			 * @enum {string}
+			 */
+			side: "job" | "cap";
+			/** Policy */
+			policy: string | null;
+			/** Policy Id */
+			policy_id?: string | null;
+			/** Connection */
+			connection?: string | null;
+		};
+		/**
 		 * HiddenOut
 		 * @description A hidden type, with whether it is a node or an edge type.
 		 */
@@ -6650,6 +6958,21 @@ export interface components {
 			in_use: boolean;
 		};
 		/**
+		 * LlmThatReaches
+		 * @description One of the person's in-use LLMs whose cap covers every model the session's LLM's cap hides.
+		 */
+		LlmThatReaches: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Connection */
+			connection: string;
+			/** Llm */
+			llm: string;
+		};
+		/**
 		 * LoadIn
 		 * @description A load from a connection's dataset.
 		 */
@@ -6736,6 +7059,8 @@ export interface components {
 			connection_id: string | null;
 			/** Dataset */
 			dataset: string | null;
+			/** Read As */
+			read_as?: string | null;
 			/** File Bytes */
 			file_bytes: number | null;
 			file_format: components["schemas"]["FileFormat"] | null;
@@ -7524,6 +7849,161 @@ export interface components {
 			total: number;
 		};
 		/**
+		 * PageSetFit
+		 * @description The model a page set fits: what each page is about, how many to a page, and the edge types to follow.
+		 */
+		PageSetFit: {
+			/** Graph */
+			graph?: string | null;
+			/** Model */
+			model: string;
+			/** Root */
+			root: string;
+			/**
+			 * Many
+			 * @default false
+			 */
+			many: boolean;
+			/**
+			 * Follow
+			 * @default []
+			 */
+			follow: components["schemas"]["PageSetFollow"][];
+		};
+		/**
+		 * PageSetFollow
+		 * @description An edge type read from a type already in the shape: out (that type is its source) or in (its target).
+		 */
+		PageSetFollow: {
+			/**
+			 * Edge
+			 * @description The edge type's name.
+			 */
+			edge: string;
+			/**
+			 * Source
+			 * @description The node type it is followed from: the root, or one already followed.
+			 */
+			source: string;
+			/**
+			 * Direction
+			 * @default out
+			 * @enum {string}
+			 */
+			direction: "out" | "in";
+		};
+		/**
+		 * PageSetIn
+		 * @description A page set: where its pages come from (exactly one source), how many, and the model they fit.
+		 */
+		PageSetIn: {
+			/** Name */
+			name: string;
+			/**
+			 * Urls
+			 * @default []
+			 */
+			urls: string[];
+			/** Crawl Root */
+			crawl_root?: string | null;
+			/**
+			 * Crawl Depth
+			 * @default 1
+			 */
+			crawl_depth: number;
+			/**
+			 * Queries
+			 * @default []
+			 */
+			queries: string[];
+			/**
+			 * Results Per Query
+			 * @default 10
+			 */
+			results_per_query: number;
+			/**
+			 * Page Limit
+			 * @default 50
+			 */
+			page_limit: number;
+			fit: components["schemas"]["PageSetFit"];
+		};
+		/**
+		 * PageSetOut
+		 * @description A page set with the shape its pages are extracted into (null when it no longer fits) and its last fetch.
+		 */
+		PageSetOut: {
+			/** Name */
+			name: string;
+			/**
+			 * Urls
+			 * @default []
+			 */
+			urls: string[];
+			/** Crawl Root */
+			crawl_root?: string | null;
+			/**
+			 * Crawl Depth
+			 * @default 1
+			 */
+			crawl_depth: number;
+			/**
+			 * Queries
+			 * @default []
+			 */
+			queries: string[];
+			/**
+			 * Results Per Query
+			 * @default 10
+			 */
+			results_per_query: number;
+			/**
+			 * Page Limit
+			 * @default 50
+			 */
+			page_limit: number;
+			fit: components["schemas"]["PageSetFit"];
+			/**
+			 * Created By
+			 * Format: uuid
+			 */
+			created_by: string;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+			/** Shape */
+			shape: {
+				[key: string]: unknown;
+			} | null;
+			last_fetch: components["schemas"]["FetchRecord"] | null;
+		};
+		/**
+		 * PageSetPatch
+		 * @description What to change on a page set; a field left out stays.
+		 */
+		PageSetPatch: {
+			/** Urls */
+			urls?: string[] | null;
+			/** Crawl Root */
+			crawl_root?: string | null;
+			/** Crawl Depth */
+			crawl_depth?: number | null;
+			/** Queries */
+			queries?: string[] | null;
+			/** Results Per Query */
+			results_per_query?: number | null;
+			/** Page Limit */
+			page_limit?: number | null;
+			fit?: components["schemas"]["PageSetFit"] | null;
+		};
+		/**
 		 * Panel
 		 * @description One view on a board, filled from its source.
 		 */
@@ -8172,6 +8652,16 @@ export interface components {
 			lines: string[];
 		};
 		/**
+		 * Problem
+		 * @description Something that stops the agent's next question before it is asked: the engine's code and words.
+		 */
+		Problem: {
+			/** Code */
+			code: string;
+			/** Detail */
+			detail: string;
+		};
+		/**
 		 * ProfileIn
 		 * @description What a user may change about themselves; a new username or email needs the current password.
 		 */
@@ -8432,6 +8922,17 @@ export interface components {
 			panels: {
 				[key: string]: unknown;
 			}[];
+		};
+		/**
+		 * Readiness
+		 * @description What would refuse a new conversation with the person's agent, read before the first question.
+		 */
+		Readiness: {
+			/**
+			 * Problems
+			 * @default []
+			 */
+			problems: components["schemas"]["Problem"][];
 		};
 		/**
 		 * Ready
@@ -9147,6 +9648,14 @@ export interface components {
 			updated_at: string;
 			/** Turns */
 			turns: components["schemas"]["TurnOut"][];
+			/**
+			 * @default {
+			 *       "items": [],
+			 *       "every": false,
+			 *       "llms": []
+			 *     }
+			 */
+			hidden: components["schemas"]["Hidden"];
 			/** Approving Ms */
 			approving_ms?: number | null;
 		};
@@ -10953,6 +11462,10 @@ export interface components {
 			issues: string[];
 			/** After */
 			after: number[];
+			/** Preview */
+			preview: {
+				[key: string]: unknown;
+			} | null;
 			state: components["schemas"]["invana__backend__ai__proposals__StepState"];
 			/** Reason */
 			reason: string | null;
@@ -16289,6 +16802,69 @@ export interface operations {
 			};
 		};
 	};
+	hidden_api_assistant_hidden_get: {
+		parameters: {
+			query: {
+				agent: string;
+				graph: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Hidden"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	ready_api_assistant_ready_get: {
+		parameters: {
+			query: {
+				agent: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Readiness"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	ask_api_assistant_sessions__session_id__turns_post: {
 		parameters: {
 			query?: never;
@@ -18519,6 +19095,202 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["SigningKey"][];
+				};
+			};
+		};
+	};
+	list_page_sets_api_connections__connection_id__page_sets_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PageSetOut"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	make_page_set_api_connections__connection_id__page_sets_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PageSetIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PageSetOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	delete_page_set_api_connections__connection_id__page_sets__name__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	change_page_set_api_connections__connection_id__page_sets__name__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PageSetPatch"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["PageSetOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fetch_page_set_api_connections__connection_id__page_sets__name__fetch_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["FetchRecord"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	list_fetches_api_connections__connection_id__page_sets__name__fetches_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				connection_id: string;
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["FetchesOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};

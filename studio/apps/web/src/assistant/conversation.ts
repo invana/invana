@@ -2,8 +2,8 @@
  * A session as the kit's `ChatSession` draws it: each engine turn becomes the
  * person's question and the assistant's answer, its tool calls the answer's
  * steps, and its blocks the kit's — `text` as `markdown`, `proposal` with its
- * `steps` (model, stitch, policy and agent kinds alike), `filters` with Apply
- * to Records. A tool request (a call its job sets to **Ask**) is the kit's
+ * `steps` (model, publish, load, stitch, policy and agent kinds alike), `filters` with Apply
+ * to Records, `hidden` (what a policy kept from the LLM) as `alert`s first. A tool request (a call its job sets to **Ask**) is the kit's
  * `approval` ask after the turn it waits in: pending, approved, denied or expired.
  *
  *     const spec = toSpec(id, title, turns, chips, placeholder);
@@ -27,8 +27,12 @@ import type {
 	TraceIoRow,
 	TraceStep,
 } from "@invana/blocks";
+import { type ProblemLike, problemAlert } from "../app/problems";
+import { inAnswer } from "./hidden";
 import type {
 	EngineBlock,
+	Hidden,
+	HiddenFromLlm,
 	RequestOut,
 	ToolCall,
 	ToolRequest,
@@ -61,7 +65,7 @@ export interface PanelTurn {
 	/** The limit it ended at, and that limit's value then. */
 	limit?: TurnOut["limit"];
 	limit_at?: number | null;
-	error?: { code: string; detail: string };
+	error?: ProblemLike;
 }
 
 /** A saved turn; its JSON columns are the engine's chips, blocks and tool calls. */
@@ -73,25 +77,6 @@ export function fromSaved(t: TurnOut): PanelTurn {
 		tools: t.tools as unknown as ToolCall[],
 	};
 }
-
-/** Refusals fixed in Settings › Connections; the answer links there. */
-export const FIXED_IN_SETTINGS = new Set([
-	"assistant.no_llm",
-	"assistant.llm_no_tools",
-	"permission_denied",
-]);
-
-export const OPEN_SETTINGS = "open-settings";
-
-const REMEDY: Record<string, string> = {
-	"assistant.no_llm":
-		"This agent has no LLM to run on. Set one on the agent's LLM and limits, or switch one on in Settings › Connections › an LLM provider › LLMs.",
-	"assistant.llm_no_tools":
-		"The assistant reads the Graph through tools, so it needs an LLM that takes them. Pick another above.",
-	permission_denied:
-		"This LLM is not switched on. Pick another above, or switch it on in Settings › Connections.",
-	"assistant.busy": "Wait for its answer, or stop it.",
-};
 
 const STATE: Record<TurnOut["state"], AnswerTurn["state"]> = {
 	running: "running",
@@ -244,6 +229,15 @@ export function traceStepOf(t: ToolCall, i: number): TraceStep {
 
 const trace = (tools: ToolCall[]): TraceStep[] => tools.map(traceStepOf);
 
+/** What a load step would write, as the engine previewed it. */
+export interface LoadStepPreview {
+	rows: number;
+	created: number;
+	updated: number;
+	unchanged: number;
+	refused: number;
+}
+
 export interface EngineStep {
 	n: number;
 	kind: string;
@@ -252,6 +246,41 @@ export interface EngineStep {
 	issues: string[];
 	state: ProposalStepState;
 	reason: string | null;
+	preview?: LoadStepPreview | null;
+}
+
+/**
+ * What a load step would do, as rows: what its preview found, then each column as it maps —
+ * `Rows 12`, `New 10`, `code → code`.
+ */
+export function loadRows(
+	s: EngineStep,
+): { label: string; value: string }[] | undefined {
+	const p = s.preview;
+	const mapping = (s.args.mapping ?? {}) as {
+		columns?: Record<string, string | null>;
+		source?: string | null;
+		target?: string | null;
+	};
+	const n = (value: number) => value.toLocaleString();
+	const found = p
+		? [
+				{ label: "Rows", value: n(p.rows) },
+				{ label: "New", value: n(p.created) },
+				{ label: "Updated", value: n(p.updated) },
+				{ label: "Unchanged", value: n(p.unchanged) },
+				{ label: "Refused", value: n(p.refused) },
+			]
+		: [];
+	const mapped = [
+		...(mapping.source ? [{ label: mapping.source, value: "→ from" }] : []),
+		...(mapping.target ? [{ label: mapping.target, value: "→ to" }] : []),
+		...Object.entries(mapping.columns ?? {})
+			.filter(([, property]) => property)
+			.map(([column, property]) => ({ label: column, value: `→ ${property}` })),
+	];
+	const rows = [...found, ...mapped];
+	return rows.length ? rows : undefined;
 }
 
 /**
@@ -260,6 +289,8 @@ export interface EngineStep {
  * attached to the other.
  */
 export function stepWhat(target: Record<string, unknown>): string {
+	if (target.dataset)
+		return `${target.connection} · ${target.dataset} → ${target.model}.${target.type}`;
 	if (target.from && target.to) return `${target.from} → ${target.to}`;
 	if (target.policy && target.agent)
 		return `${target.policy} → ${target.agent}`;
@@ -290,6 +321,8 @@ export interface LiveState {
 	requests?: Map<number, PanelRequest[]>;
 	/** The request being decided. */
 	deciding?: string;
+	/** The person's LLMs whose cap would reach what the session's cap hides: an answer's Change the LLM. */
+	llms?: Hidden["llms"];
 }
 
 /** The action id of an answer's Fork from here, beside its time: fork the board at that turn. */
@@ -302,12 +335,15 @@ export const NO_LIVE: LiveState = {
 	applied: new Set(),
 };
 
-/** Where accepting lands: the drafts of the models the steps change, a stitch made active, or a policy or agent saved. */
+/** The kinds that change no draft: a stitch, a publish, a load. */
+const NOT_DRAFT = new Set(["stitch.declare", "model.publish", "load.run"]);
+
+/** Where accepting lands: the drafts of the models the steps change, a stitch made active, a publish, a load, or a policy or agent saved. */
 export function lands(steps: EngineStep[]): string | undefined {
 	const models = [
 		...new Set(
 			steps
-				.filter((s) => s.kind !== "stitch.declare")
+				.filter((s) => !NOT_DRAFT.has(s.kind))
 				.map((s) => s.target.model)
 				.filter((m): m is string => typeof m === "string"),
 		),
@@ -315,6 +351,8 @@ export function lands(steps: EngineStep[]): string | undefined {
 	const stitches = steps.some((s) => s.kind === "stitch.declare");
 	const policies = steps.some((s) => s.kind.startsWith("policy."));
 	const agents = steps.some((s) => s.kind.startsWith("agent."));
+	const publishes = steps.some((s) => s.kind === "model.publish");
+	const loads = steps.some((s) => s.kind === "load.run");
 	const parts = [
 		models.length
 			? `Lands in the ${models.join(", ")} draft${models.length > 1 ? "s" : ""}; the database changes on Publish`
@@ -322,6 +360,10 @@ export function lands(steps: EngineStep[]): string | undefined {
 		stitches ? "a stitch is active once accepted" : "",
 		policies ? "accepting saves the policy as you would by hand" : "",
 		agents ? "accepting saves the agent as you would by hand" : "",
+		publishes ? "accepting a publish makes the draft active, as by hand" : "",
+		loads
+			? "an accepted load runs as you and is in Loads, where it can be undone"
+			: "",
 	].filter(Boolean);
 	if (!parts.length) return undefined;
 	const text = parts.join("; ");
@@ -340,7 +382,10 @@ function step(
 		busy,
 		kind: s.kind,
 		what: stepWhat(s.target),
-		note: s.reason ?? (argsLine(s.args) || undefined),
+		note:
+			s.reason ??
+			(s.kind === "load.run" ? undefined : argsLine(s.args) || undefined),
+		rows: s.kind === "load.run" ? loadRows(s) : undefined,
 		issues: s.issues.length ? s.issues : undefined,
 		state: s.state,
 	};
@@ -435,11 +480,26 @@ export function block(
 	return null;
 }
 
+/** The engine's `hidden` block as the kit's alerts: what the turn's reads could not use, named for the person. */
+function hiddenAlerts(b: EngineBlock, live: LiveState): AnswerTurn["blocks"] {
+	const llm = (b.llm ?? {}) as { name?: string };
+	return inAnswer(
+		(b.items ?? []) as HiddenFromLlm[],
+		{
+			llm: llm.name ?? "the LLM",
+			agent: String(b.agent ?? "the agent"),
+		},
+		live.llms,
+	).map((a) => ({ kind: "alert", ...a }));
+}
+
 export function answer(turn: PanelTurn, live: LiveState): AnswerTurn {
 	const failed = turn.error;
-	const blocks = turn.blocks
-		.map((b, i) => block(b, i, turn.n, live))
-		.filter((b): b is NonNullable<typeof b> => b !== null);
+	const blocks = turn.blocks.flatMap((b, i) => {
+		if (b.kind === "hidden") return hiddenAlerts(b, live);
+		const drawn = block(b, i, turn.n, live);
+		return drawn ? [drawn] : [];
+	});
 	return {
 		id: `a${turn.n}`,
 		role: "assistant",
@@ -460,14 +520,7 @@ export function answer(turn: PanelTurn, live: LiveState): AnswerTurn {
 					? trace(turn.tools)
 					: undefined,
 		blocks: failed
-			? [
-					{
-						kind: "cannot",
-						reason: failed.detail,
-						remedy:
-							REMEDY[failed.code] ?? "Try again, or start a new conversation.",
-					},
-				]
+			? [{ kind: "alert", ...problemAlert(failed) }] // its tone and fix, as the spec words the code
 			: turn.state === "failed" && !blocks.length
 				? [
 						{
@@ -477,18 +530,6 @@ export function answer(turn: PanelTurn, live: LiveState): AnswerTurn {
 						},
 					]
 				: blocks,
-		outcome:
-			failed && FIXED_IN_SETTINGS.has(failed.code)
-				? {
-						actions: [
-							{
-								id: OPEN_SETTINGS,
-								label: "Open Settings › Connections",
-								variant: "link",
-							},
-						],
-					}
-				: undefined,
 		startedAt: turn.created_at,
 		report: reportOf(turn.report),
 		duration: turn.state === "running" ? undefined : turn.took_ms,
@@ -560,7 +601,7 @@ export function toSpec(
 	chips: ContextChip[],
 	placeholder: string,
 	live: LiveState = NO_LIVE,
-	tools: Pick<ComposerSpec, "controls" | "readouts" | "held"> = {},
+	tools: Pick<ComposerSpec, "controls" | "readouts" | "held" | "alerts"> = {},
 	fork?: ForkLine,
 ): ConversationSpec {
 	const context: ComposerContext[] = chips.map((c) => ({

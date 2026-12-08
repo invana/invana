@@ -56,6 +56,13 @@ class FieldRefused(Refused):
     title = "A field is hidden"
 
 
+class AccessHidden(Refused):
+    """A model or type the person sees that the run's job or cap keeps from its LLM; the LLM reads it as not found."""
+
+    code = "access.hidden"
+    title = "Hidden from the LLM"
+
+
 class PathRefused(Refused):
     """A path the step reads or writes is beyond its access."""
 

@@ -56,10 +56,14 @@ export function panel(page: Page): Locator {
 
 /** Open the panel on a new conversation with the route's built-in. */
 export async function fresh(page: Page) {
-	const newButton = page.getByRole("button", { name: "New conversation" });
-	if (!(await newButton.isVisible()))
-		await page.getByRole("button", { name: "Assistant", exact: true }).click();
-	await newButton.click();
+	// The toggle says whether the panel is open (`aria-pressed`), so it is clicked only when shut, never to close one
+	// that has not drawn yet.
+	const toggle = page.getByRole("button", { name: "Assistant", exact: true });
+	await expect(toggle).toBeEnabled();
+	await expect(toggle).toHaveAttribute("aria-pressed", /true|false/);
+	if ((await toggle.getAttribute("aria-pressed")) !== "true")
+		await toggle.click();
+	await page.getByRole("button", { name: "New conversation" }).click();
 }
 
 /** Ask, and wait for the answer to settle: Stop gone, or the turn held on an approval card (Stop stays then). */

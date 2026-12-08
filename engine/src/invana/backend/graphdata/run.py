@@ -162,6 +162,7 @@ class LoadView(BaseModel):
     source: str
     connection_id: uuid.UUID | None
     dataset: str | None
+    read_as: str | None = None  # the exact name it reads: a source with versions names the one, as provenance
     file_bytes: int | None
     file_format: FileFormat | None
     columns: list[str]
@@ -396,7 +397,7 @@ async def _rows_from(acting: Acting, load: Load) -> tuple[Guarded, str]:
         raise NotFound(f"The connection {load.source} was read from is gone.")
     connection = await get_connection(acting.session, load.connection_id, acting.principal.user_id)
     assert load.dataset is not None
-    return await acting.pool.guarded(connection, acting.principal, acting.record), load.dataset
+    return await acting.pool.guarded(connection, acting.principal, acting.record), load.read_as or load.dataset
 
 
 type Batches = Callable[[], AsyncIterator[list[tuple[int, dict[str, Any]]]]]
@@ -539,6 +540,8 @@ async def create_load(
         if connection is None:
             raise NotFound(f"No connection is named {source[0]!r}.")
         load.connection_id, load.dataset, load.source = connection.id, source[1], f"{connection.name} · {source[1]}"
+        pinned = await acting.pool.guarded(connection, acting.principal, acting.record)
+        load.read_as = await pinned.pinned(source[1])  # the version it reads, so a newer one never changes it
     try:
         rows, dataset = await _rows_from(acting, load)
         load.columns = await _columns(rows, dataset, acting.settings.load_batch)

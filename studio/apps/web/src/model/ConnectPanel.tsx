@@ -7,6 +7,7 @@
  * declared. An anchor whose values do not match is warned of, with the pairs
  * the data suggests for these two types.
  */
+
 import {
 	type FieldConfig,
 	type FieldValues,
@@ -15,8 +16,8 @@ import {
 	useForm,
 } from "@invana/forms";
 import { Button, StatusDot, ToggleGroup, ToggleGroupItem } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useState } from "react";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { useSchema } from "@/connections/queries";
 import { drawnVersion } from "./board";
 import {
@@ -135,9 +136,7 @@ function EdgeTypeForm({
 					</p>
 				)}
 				{(check.error ?? draft.error) && (
-					<p role="alert" className="text-destructive text-sm">
-						{problemMessage(check.error ?? draft.error)}
-					</p>
+					<ProblemAlert error={check.error ?? draft.error} />
 				)}
 				<div className="flex justify-end gap-2">
 					<Button type="button" variant="outline" size="sm" onClick={onDone}>
@@ -361,11 +360,7 @@ function StitchForm({
 						))}
 					</ul>
 				)}
-				{failure && (
-					<p role="alert" className="text-destructive text-sm">
-						{problemMessage(failure)}
-					</p>
-				)}
+				{failure && <ProblemAlert error={failure} />}
 				<div className="flex justify-end gap-2">
 					<Button type="button" variant="outline" size="sm" onClick={onDone}>
 						Cancel

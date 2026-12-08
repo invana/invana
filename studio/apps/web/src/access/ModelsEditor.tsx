@@ -96,15 +96,22 @@ const covers = (value: PolicyIn, c: CatalogModel) =>
 	value.models.some((m) => m.graph === c.graph && m.model === c.model.name);
 
 /** Add or drop a model; a dropped model's fields go with it. A model added starts at Metadata only. */
+/** `value` covering `model` of `graph`, at Metadata only for every field; unchanged when it already does. */
+export function withModel(
+	value: PolicyIn,
+	graph: string,
+	model: string,
+): PolicyIn {
+	if (value.models.some((m) => m.graph === graph && m.model === model))
+		return value;
+	return {
+		...value,
+		models: [...value.models, { graph, model, default_level: "metadata_only" }],
+	};
+}
+
 function toggleModel(value: PolicyIn, c: CatalogModel, on: boolean): PolicyIn {
-	if (on)
-		return {
-			...value,
-			models: [
-				...value.models,
-				{ graph: c.graph, model: c.model.name, default_level: "metadata_only" },
-			],
-		};
+	if (on) return withModel(value, c.graph, c.model.name);
 	const prefix = `${c.model.name}.`;
 	return {
 		...value,

@@ -156,6 +156,35 @@ test("its owner publishes the draft", async ({ page }) => {
 	await expect(page.getByText(`Editing ${MODEL} v1 draft`)).toHaveCount(0);
 });
 
+test("a draft that would not publish names what is wrong, and Go to the type opens it", async ({
+	page,
+}) => {
+	const models = `/api/graphs/${GRAPH}/models`;
+	await ok(api.post(models, { data: { name: "Keyless" } }));
+	await ok(
+		api.post(`${models}/Keyless/draft/node-types`, {
+			data: {
+				name: "Hangar",
+				label: "E2EHangar",
+				properties: [{ name: "bay" }],
+			},
+		}),
+	);
+
+	await signIn(page, E2E_USER);
+	await page.goto(`/g/${GRAPH}/model/models/Keyless`);
+	await page.getByRole("button", { name: "Review and publish" }).click();
+	const publish = page.getByRole("dialog");
+	await expect(publish.getByText("Hangar has no key property.")).toBeVisible();
+	await expect(
+		publish.getByRole("button", { name: /^Publish v/ }),
+	).toBeDisabled();
+
+	await publish.getByRole("button", { name: "Go to Hangar" }).click();
+	await expect(page).toHaveURL(/\/models\/Keyless\/types\//);
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 const AVIATION = `@prefix : <https://example.org/aviation#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .

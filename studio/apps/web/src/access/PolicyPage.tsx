@@ -11,37 +11,25 @@
  * | Attached to | its agents and destinations, and what limits it (`AttachedTab`) |
  *
  * While the draft differs from the saved policy, the engine's impact names who would get more, and of
- * what. A save that shows more asks for a fresh sign-in. The starter (**Metadata only**) is read-only, and
- * a policy that is attached can't be deleted.
+ * what. A save that shows more asks for a fresh sign-in. Opened with `?add-graph=&add-model=` (a hidden model's
+ * **Fix**), the draft starts with that model added at Metadata only, marked and unsaved. The starter (**Metadata only**) is read-only, and
+ * a policy that is attached lists what uses it when **Delete** opens, each a way to let go, and stays undeleted.
  */
 
-import {
-	AccessLevelBadge,
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	Badge,
-	Button,
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { AccessLevelBadge, Badge, Button, ConfirmDelete } from "@invana/ui";
 import { Box, Info, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
+import { agentPaths } from "@/agents/paths";
 import { type ProblemError, usePolicy } from "@/agents/queries";
 import { ago } from "@/app/ago";
 import { useCrumbName } from "@/app/crumbNames";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { Note, PageHeader, StripTabs } from "@/app/pageParts";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
+import { useSettingsRoute } from "@/settings/route";
 import { AttachedTab } from "./AttachedTab";
 import { FilesEditor } from "./FilesEditor";
 import { HistoryDialog } from "./HistoryDialog";
@@ -50,8 +38,9 @@ import {
 	ModelChoices,
 	ModelsEditor,
 	RecordPreviews,
+	withModel,
 } from "./ModelsEditor";
-import { ChoicePopover, modelLabel, RemovableChip } from "./parts";
+import { ChoicePopover, RemovableChip } from "./parts";
 import { accessPaths, type PolicyTab } from "./paths";
 import {
 	type Gain,
@@ -107,7 +96,15 @@ function Loaded({ policy }: { policy: Policy }) {
 		"models") as PolicyTab;
 	useCrumbName(`${policy.id}:tab`, TABS.find((t) => t.key === open)?.label);
 	const saved = policyIn(policy);
-	const [draft, setDraft] = useState<PolicyIn>(saved);
+	// A hidden model's Fix: opened with the model added at Metadata only, unsaved; saving stays the person's.
+	const [added] = useState(() => {
+		const graph = params.get("add-graph");
+		const model = params.get("add-model");
+		return graph && model && !policy.builtin ? { graph, model } : undefined;
+	});
+	const [draft, setDraft] = useState<PolicyIn>(() =>
+		added ? withModel(saved, added.graph, added.model) : saved,
+	);
 	const [deleting, setDeleting] = useState(false);
 	const [history, setHistory] = useState(false);
 	const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -187,25 +184,13 @@ function Loaded({ policy }: { policy: Policy }) {
 							Duplicate
 						</Button>
 						{!policy.builtin && (
-							<Tooltip>
-								<TooltipTrigger asChild>
-									<span>
-										<Button
-											size="sm"
-											variant="ghost"
-											disabled={policy.attached.length > 0}
-											onClick={() => setDeleting(true)}
-										>
-											Delete
-										</Button>
-									</span>
-								</TooltipTrigger>
-								{policy.attached.length > 0 && (
-									<TooltipContent>
-										A policy that is attached can't be deleted
-									</TooltipContent>
-								)}
-							</Tooltip>
+							<Button
+								size="sm"
+								variant="ghost"
+								onClick={() => setDeleting(true)}
+							>
+								Delete
+							</Button>
 						)}
 						{!policy.builtin && (
 							<>
@@ -263,11 +248,7 @@ function Loaded({ policy }: { policy: Policy }) {
 							asks you to sign in again.
 						</Note>
 					)}
-					{failed && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(failed)}
-						</p>
-					)}
+					{failed && <ProblemAlert error={failed} />}
 					{open === "models" && (
 						<>
 							<LadderLegend ladder="fields" />
@@ -282,12 +263,24 @@ function Loaded({ policy }: { policy: Policy }) {
 										<div className="flex flex-wrap items-center gap-2">
 											<span>Sees</span>
 											{draft.models.map((m) => (
-												<RemovableChip
+												<span
 													key={`${m.graph}-${m.model}`}
-													icon={<Box aria-hidden />}
-													label={modelLabel(m.graph, m.model)}
-													onRemove={() => dropModel(m.graph, m.model)}
-												/>
+													className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5"
+												>
+													<RemovableChip
+														icon={<Box aria-hidden />}
+														label={m.model}
+														hint={m.graph}
+														onRemove={() => dropModel(m.graph, m.model)}
+													/>
+													{dirty &&
+													added?.graph === m.graph &&
+													added.model === m.model ? (
+														<Badge variant="soft" size="sm" tone="warning">
+															added, not saved
+														</Badge>
+													) : null}
+												</span>
 											))}
 											<ChoicePopover
 												title="Add a model · every Graph"
@@ -364,37 +357,40 @@ function DeletePolicy({
 	onClose: () => void;
 }) {
 	const navigate = useNavigate();
+	const settings = useSettingsRoute();
 	const remove = useDeletePolicy();
+	// What still uses it blocks the delete; each is let go where it lives.
+	const blockedBy = policy.attached.map((a) => ({
+		key: a.agent_id ?? a.connection_id ?? a.name,
+		name: a.name,
+		kind: a.kind === "job" ? "Agent, as its job" : "Connection, as its cap",
+		fix: a.kind === "job" ? "Open the agent" : "Open the connection",
+		onSelect: () =>
+			a.agent_id
+				? navigate(agentPaths.agent(a.agent_id, "access"))
+				: settings.go("connections"),
+	}));
 	return (
-		<AlertDialog open onOpenChange={(open) => !open && onClose()}>
-			<AlertDialogContent>
-				<AlertDialogHeader>
-					<AlertDialogTitle>Delete {policy.name}?</AlertDialogTitle>
-					<AlertDialogDescription>
-						It is attached to nothing, so no agent or destination loses access.
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				{remove.error && (
-					<p role="alert" className="text-destructive text-sm">
-						{problemMessage(remove.error)}
-					</p>
-				)}
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						onClick={(e) => {
-							e.preventDefault();
-							// The promise, not a per-call onSuccess: that one is dropped once this dialog unmounts.
-							remove
-								.mutateAsync(policy.id)
-								.then(() => navigate(accessPaths.policies()))
-								.catch(() => undefined);
-						}}
-					>
-						Delete
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+		<ConfirmDelete
+			open
+			onOpenChange={(open) => !open && onClose()}
+			title={`Delete ${policy.name}?`}
+			description={
+				blockedBy.length
+					? `${policy.name} is the job or cap of ${blockedBy.length}; let go of ${blockedBy.length === 1 ? "it" : "each"} first.`
+					: "It is attached to nothing, so no agent or destination loses access."
+			}
+			blockedBy={blockedBy}
+			light={blockedBy.length === 0}
+			pending={remove.isPending}
+			error={remove.error ? <ProblemAlert error={remove.error} /> : undefined}
+			onConfirm={() =>
+				// The promise, not a per-call onSuccess: that one is dropped once this dialog unmounts.
+				remove
+					.mutateAsync(policy.id)
+					.then(() => navigate(accessPaths.policies()))
+					.catch(() => undefined)
+			}
+		/>
 	);
 }

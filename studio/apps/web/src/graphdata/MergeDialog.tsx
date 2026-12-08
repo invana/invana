@@ -9,6 +9,7 @@
  * picked record's where the survivor has none — the engine's own default; only
  * the rows changed by hand are sent as `keep`.
  */
+
 import {
 	type FieldValues,
 	Form,
@@ -37,9 +38,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useCallback, useId, useState } from "react";
 import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { modelPaths } from "@/model/paths";
 import { useModel } from "@/model/queries";
 import { counted, shown } from "./format";
@@ -378,11 +379,7 @@ export function MergeDialog({
 						)}
 					</div>
 
-					{error && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(error)}
-						</p>
-					)}
+					{error && <ProblemAlert error={error} />}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">
 							Runs as you, through create_records, update_records and

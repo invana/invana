@@ -8,6 +8,7 @@
  *     <RunItDialog agent={agent} onClose={() => setRunning(false)} />
  */
 
+import { AlertBlock } from "@invana/blocks";
 import {
 	Field,
 	FieldDescription,
@@ -30,10 +31,10 @@ import {
 	DialogTitle,
 	RunStatusText,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { limitNote } from "@/assistant/conversation";
 import type { ToolCall, ToolRequest, TurnEvent } from "@/assistant/queries";
 import { useGraphs } from "@/model/queries";
@@ -63,7 +64,7 @@ export function RunItDialog({
 	const [task, setTask] = useState("");
 	const [phase, setPhase] = useState<Phase>("ready");
 	const [steps, setSteps] = useState<ToolCall[]>([]);
-	const [message, setMessage] = useState<string | null>(null);
+	const [failure, setFailure] = useState<unknown>(null);
 	const [limited, setLimited] = useState<string | undefined>();
 	const [request, setRequest] = useState<ToolRequest | null>(null);
 	const abort = useRef<AbortController | null>(null);
@@ -77,7 +78,7 @@ export function RunItDialog({
 			setLimited(limitNote(event.data.limit, event.data.limit_at));
 		} else if (event.event === "error") {
 			setPhase("failed");
-			setMessage(event.data.detail);
+			setFailure(event.data);
 		}
 	};
 
@@ -87,7 +88,7 @@ export function RunItDialog({
 		abort.current = controller;
 		setPhase("running");
 		setSteps([]);
-		setMessage(null);
+		setFailure(null);
 		setLimited(undefined);
 		setRequest(null);
 		try {
@@ -100,7 +101,7 @@ export function RunItDialog({
 		} catch (error) {
 			if (controller.signal.aborted) return;
 			setPhase("failed");
-			setMessage(problemMessage(error));
+			setFailure(error);
 		} finally {
 			abort.current = null;
 			void queries.invalidateQueries({ queryKey: agentKeys.all });
@@ -211,11 +212,29 @@ export function RunItDialog({
 														: "Failed"
 									}
 								/>
-								{limited && <p className="text-muted-foreground">{limited}</p>}
-								{message && (
-									<p role="alert" className="text-destructive">
-										{message}
-									</p>
+								{limited && (
+									<AlertBlock
+										spec={{
+											tone: "warning",
+											title: limited,
+											actions: [{ id: "raise", label: "Raise the budget" }],
+										}}
+										onAction={() => {
+											close();
+											navigate(agentPaths.agent(agent.id, "llm"));
+										}}
+									/>
+								)}
+								{failure != null && (
+									<ProblemAlert
+										error={failure}
+										fixes={{
+											"attach-job": () => {
+												close();
+												navigate(agentPaths.agent(agent.id, "access"));
+											},
+										}}
+									/>
 								)}
 							</div>
 						)}

@@ -5,6 +5,7 @@
  * The file and the refused rows download through the signed-in client; Undo
  * load asks first, then opens the undo load.
  */
+
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -30,11 +31,11 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { ChevronRight, Download } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { PageTitle } from "@/app/PageTitle";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
@@ -540,11 +541,7 @@ export function LoadPage() {
 							The undo is a load of its own, and cannot itself be undone.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
-					{undo.error && (
-						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(undo.error)}
-						</p>
-					)}
+					{undo.error && <ProblemAlert error={undo.error} />}
 					<AlertDialogFooter>
 						<AlertDialogCancel>Keep it</AlertDialogCancel>
 						<AlertDialogAction

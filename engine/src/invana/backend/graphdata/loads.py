@@ -114,6 +114,7 @@ class Load(HasId, HasCreatedAt, Base):
     source: Mapped[str]  # the file name, or "connection · dataset"
     connection_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("connections.id", ondelete="SET NULL"))
     dataset: Mapped[str | None]  # for how=connection
+    read_as: Mapped[str | None]  # for how=connection: the exact name it reads, the source's ``pinned(dataset)``
     file_path: Mapped[str | None]  # for how=upload: the object in storage
     file_bytes: Mapped[int | None] = mapped_column(BigInteger)
     file_format: Mapped[FileFormat | None] = mapped_column(_enum(FileFormat, "load_file_format"))
@@ -236,6 +237,15 @@ async def loads_counts(session: AsyncSession, graph: Graph) -> LoadsCounts:
         )
     }
     return LoadsCounts(total=sum(by_state.values()), by_model=by_model, by_state=by_state)
+
+
+async def read_from(session: AsyncSession, connection_id: uuid.UUID) -> set[str]:
+    """The exact dataset names loads from ``connection_id`` read (their ``read_as``), so a source that keeps versions
+    keeps every version a load read, as long as the load is kept."""
+    found = await session.scalars(
+        select(Load.read_as).where(Load.connection_id == connection_id, Load.read_as.is_not(None)).distinct()
+    )
+    return {name for name in found if name}
 
 
 async def model_name(session: AsyncSession, load: Load) -> str | None:

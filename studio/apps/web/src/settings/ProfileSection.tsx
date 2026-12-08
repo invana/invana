@@ -10,6 +10,7 @@
  * | Danger zone | Deactivate my account asks in place, for the username; an extension may refuse it, and its reason shows |
  */
 
+import { AlertBlock } from "@invana/blocks";
 import {
 	type FieldConfig,
 	FieldGroup,
@@ -39,6 +40,7 @@ import { useAuth } from "@invana-studio/auth";
 import { useEffect, useState } from "react";
 import { useAgents } from "@/agents/queries";
 import { ago } from "@/app/ago";
+import { problemAlert } from "@/app/problems";
 import { baseUrl } from "@/app/session";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
@@ -365,6 +367,22 @@ function ApiKeys() {
 				</div>
 			)}
 			{keys.isPending && <Loading />}
+			{(keys.data ?? [])
+				.filter((k) => !k.agent_id)
+				.map((k) => (
+					<AlertBlock
+						key={k.id}
+						// A key for the API alone needs no agent, so this is a warning here; an MCP client with it is refused.
+						spec={{
+							...problemAlert({
+								code: "mcp.no_agent",
+								detail: `${k.name} acts as no agent, so an MCP client signing in with it is refused.`,
+							}),
+							tone: "warning",
+						}}
+						onAction={() => document.getElementById(`acts-as-${k.id}`)?.focus()}
+					/>
+				))}
 			{keys.data && keys.data.length > 0 && (
 				<Table>
 					<TableHeader>
@@ -392,6 +410,7 @@ function ApiKeys() {
 										}
 									>
 										<SelectTrigger
+											id={`acts-as-${k.id}`}
 											aria-label={`${k.name} acts as`}
 											className="h-7 w-auto gap-1.5"
 										>

@@ -3,9 +3,10 @@
 It is offered to an agent holding a skill with proposal kinds, and its ``kind`` lists only those kinds (a model kind
 only on a session in a Graph). Each step names a kind; its ``args`` are read as the kind reads them, and a step that
 does not fit, or a kind the agent does not hold, refuses the whole ``propose`` so the LLM writes it again. The kinds
-that share a check are checked together, in the order the first of them was written; a step that would not fit what
-it changes is kept with its issues, so the person sees why. A step on the proposing agent itself or its job is
-refused ``access.self``, a refused step of the run. Nothing changes until the person accepts a step::
+that share a check are checked together, in the order their kinds registered (a load after the publish it waits
+for); a step that would not fit what it changes is kept with its issues, so the person sees why. A step on the
+proposing agent itself or its job is refused ``access.self``, a refused step of the run. Nothing changes until the
+person accepts a step::
 
     result = await call(run, "propose", {"summary": "Add iata", "steps": [
         {"kind": "property.add", "model": "AirRoutes", "type": "airport", "args": {"name": "iata"}},
@@ -39,7 +40,7 @@ from invana.backend.ai.tools.registry import (
     graph_of,
     tool,
 )
-from invana.backend.core.errors import ValidationFailed
+from invana.backend.core.errors import NotFound, ValidationFailed
 
 
 def kinds_of(run: ToolRun) -> list[str]:
@@ -100,7 +101,8 @@ async def propose(
     checks: dict[Check, list[Written]] = {}
     for w in written:
         checks.setdefault(KINDS[w.step.kind].check, []).append(w)
-    for check, together in checks.items():
+    order = {name: i for i, name in enumerate(KINDS)}  # a check that reads earlier kinds' steps runs after them
+    for check, together in sorted(checks.items(), key=lambda c: min(order[w.step.kind] for w in c[1])):
         await check(p, together)
     graph_id = p.graph.id if p.graph is not None and any(KINDS[w.step.kind].graph for w in written) else None
     proposal = Proposal(session_id=session_id, turn_id=turn_id, graph_id=graph_id, summary=summary or "Changes")
@@ -114,6 +116,17 @@ async def propose(
     await p.session.flush()
     await p.session.refresh(proposal)
     return await proposal_out(p.session, proposal)
+
+
+async def _not_hidden(run: ToolRun, graph: str, steps: list[dict[str, Any]]) -> None:
+    """Refuse a proposal on a model the LLM may not know is there as not found, as the read tools do, and record it
+    as hidden: a step's ``model``, or a stitch's ends."""
+    for step in steps:
+        ends = (step.get("args") or {}) if step.get("kind") == "stitch.declare" else {}
+        for name in filter(None, [step.get("model"), ends.get("from_model"), ends.get("to_model")]):
+            if isinstance(name, str) and not run.sees_model(name):
+                await run.hide("propose", name)
+                raise NotFound(f"{graph} has no model {name!r}.")
 
 
 @tool(
@@ -131,7 +144,11 @@ async def propose_changes(run: ToolRun, args: Propose) -> ToolResult:
     steps = [s.model_dump(exclude_none=True) for s in args.steps]
     async with run.database.session() as session:  # a ``SelfTarget`` refusal is the call's step, settled by call()
         graph = await graph_of(session, run) if run.graph_id is not None else None
-        proposing = Proposing(session, run.principal, graph, run.agent_id)
+        if graph is not None:
+            await _not_hidden(run, graph.name, steps)
+        proposing = Proposing(
+            session, run.principal, graph, run.agent_id, pool=run.pool, settings=run.settings, record=run.record
+        )
         proposal = await propose(proposing, run.session_id, run.turn_id, args.summary, steps, kinds_of(run))
     shown = [{"n": s.n, "kind": s.kind, "target": s.target, "issues": s.issues} for s in proposal.steps]
     return ToolResult(

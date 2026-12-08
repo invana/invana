@@ -11,6 +11,7 @@
  * | Runs | its runs (`RunsView`) |
  */
 
+import { AlertBlock } from "@invana/blocks";
 import { MarkdownEditorBlock } from "@invana/editor";
 import { Field, FieldGroup, FieldLabel, Input } from "@invana/forms";
 import {
@@ -33,13 +34,14 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Bot, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ago } from "@/app/ago";
 import { useCrumbName } from "@/app/crumbNames";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { PageHeader, StripTabs } from "@/app/pageParts";
+import { problemAlert } from "@/app/problems";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { BUILTINS, type BuiltinKey } from "@/assistant/builtins";
 import { isNotFound } from "@/model/isNotFound";
@@ -163,6 +165,15 @@ function Loaded({ agent }: { agent: Agent }) {
 			/>
 			<div className="min-h-0 flex-1 overflow-auto">
 				<div className="flex flex-col gap-4 px-6 pt-4 pb-24">
+					{!agent.job && (
+						<AlertBlock
+							spec={problemAlert({
+								code: "agent.no_job",
+								detail: `${agent.name} has no job, so it sees nothing and is not run.`,
+							})}
+							onAction={() => setParams({ tab: "access" }, { replace: true })}
+						/>
+					)}
 					{open === "instructions" && <InstructionsTab agent={agent} />}
 					{open === "skills" && <SkillsTab agent={agent} />}
 					{open === "access" && <AccessTab agent={agent} />}
@@ -202,11 +213,7 @@ function InstructionsTab({ agent }: { agent: Agent }) {
 				Sent after Invana's rules, before the task. Nothing here lifts a policy:
 				“post to Slack” does nothing until its policy switches Slack on.
 			</p>
-			{save.error && (
-				<p role="alert" className="text-sm text-destructive">
-					{problemMessage(save.error)}
-				</p>
-			)}
+			{save.error && <ProblemAlert error={save.error} />}
 			{dirty && (
 				<div className="flex gap-2">
 					<Button
@@ -282,11 +289,7 @@ function RenameAgent({
 								onChange={(e) => setName(e.target.value)}
 							/>
 						</Field>
-						{save.error && (
-							<p role="alert" className="text-sm text-destructive">
-								{problemMessage(save.error)}
-							</p>
-						)}
+						{save.error && <ProblemAlert error={save.error} />}
 						<DialogFooter>
 							<Button type="button" variant="outline" onClick={onClose}>
 								Cancel
@@ -323,11 +326,7 @@ function DeleteAgent({
 						Its runs stay and read “agent deleted”. Its job stays in Access.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
-				{remove.error && (
-					<p role="alert" className="text-sm text-destructive">
-						{problemMessage(remove.error)}
-					</p>
-				)}
+				{remove.error && <ProblemAlert error={remove.error} />}
 				<AlertDialogFooter>
 					<AlertDialogCancel>Cancel</AlertDialogCancel>
 					<AlertDialogAction

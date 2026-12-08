@@ -4,7 +4,8 @@ A connector is opened on first use and kept, so its driver's connection pool is
 reused across requests. Editing a connection changes its ``updated_at``, and the
 next use reopens it; deleting one drops it. ``close_all`` runs at shutdown. A
 connector whose connection is signed in with OAuth is given a ``TokenSource``,
-which reads and renews its tokens (``sign_in.py``).
+which reads and renews its tokens (``sign_in.py``); one whose kind keeps files is given a
+``Folder`` in its owner's storage (``folder.py``).
 
 A request reaches a connector only through ``guarded``, which checks each call
 against the caller's role and the connection's tool switches (``guard.py``).
@@ -18,6 +19,7 @@ from datetime import datetime
 from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.connections import Connection, connector_kind, open_values
+from invana.backend.connectors.folder import Folder
 from invana.backend.connectors.guard import Access, CallRecord, Guarded
 from invana.backend.connectors.sources.tools.sign_in import TokenSource
 from invana.backend.core.db import Database
@@ -41,10 +43,12 @@ class ConnectorPool:
             if held is not None and held[0] == connection.updated_at:
                 return held[1]
             if held is not None:
-                await held[1].close()
+                await _close(held[1])
             connector = connector_kind(connection.kind).from_values(open_values(connection, self.box))
             if connector.oauth and connection.oauth:
                 connector.tokens = TokenSource(self.database, self.box, connection.id, connection.owner_id)
+            if connector.keeps_files:
+                connector.folder = Folder(self, connection)
             await connector.open()
             self._open[connection.id] = (connection.updated_at, connector)
             return connector
@@ -71,11 +75,18 @@ class ConnectorPool:
         async with self._lock:
             held = self._open.pop(connection_id, None)
         if held is not None:
-            await held[1].close()
+            await _close(held[1])
 
     async def close_all(self) -> None:
         """Close every open connector."""
         async with self._lock:
             held, self._open = list(self._open.values()), {}
         for _, connector in held:
-            await connector.close()
+            await _close(connector)
+
+
+async def _close(connector: Connector) -> None:
+    """Close a connector, and its folder when it keeps one."""
+    await connector.close()
+    if connector.folder is not None:
+        await connector.folder.close()

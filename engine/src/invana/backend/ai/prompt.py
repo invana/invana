@@ -21,6 +21,12 @@ HISTORY_TURNS = 10  # answered turns sent again with each question, newest kept
 RULES_DIR = Path(__file__).parent / "rules"
 CORE = RULES_DIR / "core.md"  # Invana's core rules, first in every prompt
 
+# What the LLM is told when a policy hides something from it: the same words whatever is hidden, never a name or count.
+HIDDEN_NOTE = (
+    "Some of this Graph is hidden from you by a policy. Do not assume it is empty and do not propose new models or "
+    "types to work around it; tell the person you cannot reach it."
+)
+
 
 def system_prompt(rules: list[Path], opening: str, page: str | None = None) -> str:
     """The prompt: Invana's core rules, then ``rules`` (the product's), what the assistant starts with and the page

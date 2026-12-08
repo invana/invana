@@ -32,13 +32,17 @@ from invana.backend.ai.preferences import (
 from invana.backend.ai.proposals import Proposal, ProposalOut, get_proposal
 from invana.backend.ai.runtime import Begun, Context, Event, begin, resume, run
 from invana.backend.ai.sessions import (
+    Hidden,
+    Readiness,
     SessionDetail,
     SessionOut,
     SessionPage,
     delete_session,
     get_session,
+    hidden_before,
     list_all_sessions,
     own_session,
+    readiness_before,
     start_session,
 )
 from invana.backend.ai.tools.requests import RequestOut, Scope, State, decidable, list_requests
@@ -115,7 +119,9 @@ class TurnIn(BaseModel):
 
 def _context(request: Request, database: Database, principal: Principal, graph: Graph | None) -> Context:
     state = request.app.state
-    return Context(database, state.connector_pool, state.settings, principal, call_record(request), graph)
+    return Context(
+        database, state.connector_pool, state.settings, principal, call_record(request), graph, state.services.schema
+    )
 
 
 @router.post("/sessions", status_code=status.HTTP_201_CREATED)
@@ -133,6 +139,22 @@ async def session_detail(session_id: uuid.UUID, principal: CurrentPrincipal, dat
     """One of the caller's sessions, with its turns."""
     async with database.session() as session:
         return await get_session(session, principal, session_id)
+
+
+@router.get("/hidden")
+async def hidden(agent: uuid.UUID, graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> Hidden:
+    """What a new conversation with one of the caller's agents in ``graph`` would have hidden from its LLM, so the
+    panel warns before the first question; a session reads it as its ``hidden``."""
+    async with database.session() as session:
+        return await hidden_before(session, principal, agent, await get_graph(session, graph, principal.user_id))
+
+
+@router.get("/ready")
+async def ready(agent: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep) -> Readiness:
+    """What would refuse a new conversation with one of the caller's agents (no LLM, an LLM that takes no tools, no
+    job, no cap), so the panel says so before the first question rather than after a refusal."""
+    async with database.session() as session:
+        return await readiness_before(session, request.app.state.connector_pool, principal, agent, call_record(request))
 
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)

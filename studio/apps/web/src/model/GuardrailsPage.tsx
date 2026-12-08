@@ -7,6 +7,7 @@
  * a deprecated status), offers the tags in use, and refuses a target that
  * matches nothing; it is deleted from its row.
  */
+
 import {
 	type FieldConfig,
 	FieldGroup,
@@ -39,11 +40,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { ErrorAlert, Loading } from "@/app/states";
 import {
 	type GuardrailInfo,
@@ -207,11 +208,7 @@ export function GuardrailDialog({
 									)}
 								</div>
 							)}
-							{edit.error && (
-								<p role="alert" className="text-destructive text-sm">
-									{problemMessage(edit.error)}
-								</p>
-							)}
+							{edit.error && <ProblemAlert error={edit.error} />}
 							<DialogFooter>
 								<Button type="button" variant="outline" onClick={onClose}>
 									Cancel
@@ -367,7 +364,7 @@ export function GuardrailsPage() {
 						: undefined
 				}
 				pending={edit.isPending}
-				error={edit.error ? problemMessage(edit.error) : undefined}
+				error={edit.error ? <ProblemAlert error={edit.error} /> : undefined}
 				onConfirm={() => {
 					if (deleting)
 						edit.mutate(

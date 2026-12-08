@@ -39,6 +39,7 @@ class Category(StrEnum):
     SQL_DATABASE = "sql-database"  # read as datasets
     DOCUMENT_DATABASE = "document-database"  # read as datasets
     FILES = "files"  # files in a store, read as datasets
+    WEB = "web"  # public web pages, extracted by a service and read as datasets
     TOOLS = "tools"  # services whose operations are called as tools
     LLM_PROVIDER = "llm-provider"  # offers LLMs to think with
 

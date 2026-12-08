@@ -948,6 +948,7 @@ dev = [
     { name = "invana-postgres" },
     { name = "invana-tavily" },
     { name = "invana-tinkergraph" },
+    { name = "invana-web" },
     { name = "mcp" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -995,6 +996,7 @@ dev = [
     { name = "invana-postgres", editable = "../connectors/sql/postgres" },
     { name = "invana-tavily", editable = "../connectors/tools/tavily" },
     { name = "invana-tinkergraph", editable = "../connectors/graphdb/tinkergraph" },
+    { name = "invana-web", editable = "../connectors/web/web" },
     { name = "mcp", specifier = ">=2.3" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
@@ -1098,6 +1100,26 @@ requires-dist = [{ name = "invana", extras = ["gremlin"], editable = "." }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.4" }]
+
+[[package]]
+name = "invana-web"
+version = "0.0.0"
+source = { editable = "../connectors/web/web" }
+dependencies = [
+    { name = "invana" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "invana", editable = "." }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "invana-neo4j", editable = "../connectors/graphdb/neo4j" },
+    { name = "pytest", specifier = ">=8.4" },
+    { name = "pytest-asyncio", specifier = ">=1.0" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "uvicorn", specifier = ">=0.30" },
+]
 
 [[package]]
 name = "isodate"

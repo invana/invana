@@ -1,0 +1,119 @@
+id: https://invana.io/models/Codebase
+name: Codebase
+description: The workspaces of a codebase, the apps and packages in them, what depends on what, and the third-party packages they use.
+prefixes:
+  linkml: https://w3id.org/linkml/
+imports:
+  - linkml:types
+default_range: string
+enums:
+  depends_on_scope_enum:
+    permissible_values:
+      dependencies: {}
+      peerDependencies: {}
+      devDependencies: {}
+  depends_on_link_kind_enum:
+    permissible_values:
+      workspace:
+        description: A workspace member, declared with a workspace range.
+      link:
+        description: A local path, declared as a link or file path or by an override.
+      published:
+        description: A registry version.
+  uses_scope_enum:
+    permissible_values:
+      dependencies: {}
+      peerDependencies: {}
+      devDependencies: {}
+classes:
+  workspace:
+    description: One repository with a package manager workspace.
+    attributes:
+      name:
+        range: string
+        identifier: true
+        required: true
+        description: The name it is given on the command line.
+      package_manager:
+        range: string
+        description: pnpm, npm or yarn.
+  package:
+    description: An app or a package in a workspace, keyed by its package name.
+    attributes:
+      name:
+        range: string
+        identifier: true
+        required: true
+      kind:
+        range: string
+        required: true
+        description: app when it lives under apps/, otherwise package.
+      version:
+        range: string
+      path:
+        range: string
+        description: Folder inside its workspace.
+      private:
+        range: boolean
+        description: True when it is never published.
+      workspace:
+        range: string
+        description: Name of the workspace that holds it.
+  external:
+    description: A third-party package that a package of the codebase uses, keyed by its package name.
+    attributes:
+      name:
+        range: string
+        identifier: true
+        required: true
+      ecosystem:
+        range: string
+        description: npm.
+  in_workspace:
+    description: A package is a member of a workspace.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: package
+        required: true
+      object:
+        range: workspace
+        required: true
+  depends_on:
+    description: A package depends on another package of the codebase.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: package
+        required: true
+      object:
+        range: package
+        required: true
+      scope:
+        range: depends_on_scope_enum
+        required: true
+        description: Which list of the dependent's package.json names it.
+      range:
+        range: string
+        description: The version range, or the path, as the dependent declares it.
+      link_kind:
+        range: depends_on_link_kind_enum
+        required: true
+        description: How it resolves; link is a local path, the one to revert before a commit.
+  uses:
+    description: A package uses a third-party package.
+    represents_relationship: true
+    attributes:
+      subject:
+        range: package
+        required: true
+      object:
+        range: external
+        required: true
+      scope:
+        range: uses_scope_enum
+        required: true
+        description: Which list of the package's package.json names it.
+      range:
+        range: string
+        description: The version range the package declares.

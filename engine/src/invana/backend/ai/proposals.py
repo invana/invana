@@ -23,11 +23,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from invana.backend.access.identity.models import Principal
 from invana.backend.ai.sessions import Session
 from invana.backend.core.db import Base, HasCreatedAt, HasId
-from invana.backend.core.errors import NotFound, ValidationFailed
+from invana.backend.core.errors import InvanaError, NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph
 
 if TYPE_CHECKING:
     from invana.backend.ai.runtime import Context
+    from invana.backend.connectors.guard import CallRecord
+    from invana.backend.connectors.pool import ConnectorPool
+    from invana.backend.core.config import Settings
 
 
 def _enum(kind: type[StrEnum], name: str) -> Enum:
@@ -119,14 +122,18 @@ class Planned:
 @dataclass
 class Proposing:
     """What a proposal is checked in: the person's database session, the person, the Graph (none for a proposal with
-    no model step) and the proposing agent, which no step may target; each kind's check adds its steps to
-    ``planned``, a step's number being its place there."""
+    no model step) and the proposing agent, which no step may target; the pool, settings and record a check that
+    reads a connection reaches it through (a load's preview); each kind's check adds its steps to ``planned``, a
+    step's number being its place there."""
 
     session: AsyncSession
     principal: Principal
     graph: Graph | None
     agent_id: uuid.UUID | None
     planned: list[Planned] = field(default_factory=list)
+    pool: ConnectorPool | None = None
+    settings: Settings | None = None
+    record: CallRecord | None = None
 
 
 class Stale(Exception):
@@ -135,6 +142,15 @@ class Stale(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+class StaysOpen(Exception):
+    """The function that does a step by hand refused it for a reason the person can fix (a draft that would not
+    publish): nothing is applied, the step stays open to accept again, and ``error`` is what the person is told."""
+
+    def __init__(self, error: InvanaError) -> None:
+        super().__init__(error.detail)
+        self.error = error
 
 
 def step_refused(i: int, error: ValidationError) -> ValidationFailed:
@@ -153,6 +169,7 @@ class StepOut(BaseModel):
     args: dict[str, Any]
     issues: list[str]  # found when proposed
     after: list[int]  # steps it needs accepted first
+    preview: dict[str, Any] | None  # what a load step would write: rows, created, updated, unchanged, refused
     state: StepState
     reason: str | None
     result: dict[str, Any] | None
@@ -179,6 +196,7 @@ def _step_out(step: ProposalStep) -> StepOut:
         args=step.args,
         issues=step.base.get("issues", []),
         after=step.base.get("after", []),
+        preview=step.base.get("preview"),
         state=step.state,
         reason=step.reason,
         result=step.result,

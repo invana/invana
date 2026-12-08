@@ -1,9 +1,9 @@
 """Invana's tools, one module per skill and the ``propose`` tool, and its four built-in assistants; importing the
 package registers them in ``registry.REGISTRY``, ``registry.SKILLS``, ``registry.KINDS`` and ``registry.BUILTINS``.
 
-The order is the order the LLM is offered them: the Graph's reads, proposing, boards, files, then Access's and
-Agents' reads; proposal kinds in the order of their skills: models, policies, agents. The built-ins register in
-product order: Explore, Model, Access, Agents.
+The order is the order the LLM is offered them: the Graph's reads, proposing, boards, files, datasets, then Access's
+and Agents' reads; proposal kinds in the order of their skills: models (and publishing), loads, policies, agents. The
+built-ins register in product order: Explore, Model, Access, Agents.
 """
 # ruff: noqa: I001 — registration order is the order offered
 
@@ -12,6 +12,8 @@ from invana.backend.ai.tools import propose  # noqa: F401 — importing register
 from invana.backend.ai.tools import model
 from invana.backend.ai.tools import boards
 from invana.backend.ai.tools import files
+from invana.backend.ai.tools import datasets
+from invana.backend.ai.tools import loads
 from invana.backend.ai.tools import access
 from invana.backend.ai.tools import agents
 from invana.backend.ai.prompt import RULES_DIR
@@ -28,7 +30,7 @@ builtin(
 builtin(
     "model",
     "Model",
-    (graph.GRAPH_READ, model.MODEL_PROPOSE, files.FILES),
+    (graph.GRAPH_READ, model.MODEL_PROPOSE, datasets.DATASETS_READ, loads.LOADS_PROPOSE, files.FILES),
     RULES_DIR / "model.md",
     graph.opening,
     graph=True,

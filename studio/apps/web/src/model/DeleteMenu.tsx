@@ -22,10 +22,10 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { MoreHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useNavigate } from "react-router";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { explorePaths } from "@/explore/paths";
 import { modelPaths } from "./paths";
 import {
@@ -91,11 +91,11 @@ export function DeleteMenu({
 		setOpen(next);
 		if (!next) remove.reset();
 	};
-	const description: ReactNode = impact.isPending
-		? "Reading what goes with it…"
-		: impact.isError
-			? problemMessage(impact.error)
-			: undefined;
+	const description: ReactNode = impact.isPending ? (
+		"Reading what goes with it…"
+	) : impact.isError ? (
+		<ProblemAlert error={impact.error} />
+	) : undefined;
 
 	return (
 		<>
@@ -159,7 +159,7 @@ export function DeleteMenu({
 				}
 				confirmName={target.kind === "world" ? undefined : name}
 				pending={remove.isPending || impact.isPending}
-				error={remove.error ? problemMessage(remove.error) : undefined}
+				error={remove.error ? <ProblemAlert error={remove.error} /> : undefined}
 				onConfirm={() =>
 					remove.mutate(undefined, {
 						onSuccess: () => {

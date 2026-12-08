@@ -1,0 +1,19 @@
+manifest: 1
+kind: web-pages
+title: Web pages
+summary: Public web pages, extracted by CRW or Firecrawl into a model's types. Pages are read by the service.
+category: web
+protocol: http
+publisher: Invana
+released: 2026-12-07
+icon: icon.svg
+links:
+  docs: https://github.com/us/crw
+  quick:
+    - title: CRW
+      url: https://github.com/us/crw
+    - title: Firecrawl
+      url: https://docs.firecrawl.dev/
+address: url
+capabilities: [check, datasets, rows]
+connector: invana_web.pages.connector:WebPagesConnector

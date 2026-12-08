@@ -15,9 +15,9 @@ import {
 } from "@invana/forms";
 import { dataVar } from "@invana/styling/color";
 import { Badge, Button, Card } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ProblemAlert } from "@/app/ProblemAlert";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
 import { drawnVersion, hueOf } from "./board";
 import { describe } from "./describe";
@@ -249,9 +249,7 @@ export function EdgeTypeCard({
 						</ul>
 					</section>
 					{draft.isError && editing === undefined && (
-						<p role="alert" className="text-destructive">
-							{problemMessage(draft.error)}
-						</p>
+						<ProblemAlert error={draft.error} />
 					)}
 
 					<div className="flex gap-2">
@@ -285,7 +283,7 @@ export function EdgeTypeCard({
 				onOpenChange={(o) => !o && setEditing(undefined)}
 				onSave={saveProperty}
 				pending={draft.isPending}
-				error={draft.isError ? problemMessage(draft.error) : null}
+				error={draft.error}
 			/>
 		</Card>
 	);
