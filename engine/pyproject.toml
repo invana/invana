@@ -9,7 +9,7 @@ dependencies = [
     "argon2-cffi>=25.1",
     "asyncpg>=0.32.0",
     "boto3>=1.44.18",  # S3: the built-in s3 kind, and Invana's own files
-    "cryptography>=51.0.0",
+    "cryptography>=51.0.1",
     "fastapi>=0.165.1",
     "httpx2>=2.17.1",
     "opentelemetry-exporter-otlp-proto-grpc>=1.45.3",
@@ -30,8 +30,8 @@ dependencies = [
 cypher = ["neo4j>=6.4.1"]  # Bolt: Neo4j, Memgraph, …
 gremlin = ["gremlinpython>=3.8.3"]  # Gremlin Server: TinkerGraph, JanusGraph, …
 mcp = ["mcp>=2.3"]  # remote MCP servers: the built-in mcp-server kind and MCP packages
-anthropic = ["anthropic>=2.16.0"]  # the Anthropic API: the built-in anthropic kind
-claude-agent = ["anthropic>=2.16.0", "claude-agent-sdk>=0.2.189"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
+anthropic = ["anthropic>=2.17.0"]  # the Anthropic API: the built-in anthropic kind
+claude-agent = ["anthropic>=2.17.0", "claude-agent-sdk>=0.2.189"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
 
 [project.scripts]
 invana = "invana.cli.main:app"
@@ -50,7 +50,7 @@ claude-agent-sdk = "invana.backend.connectors.sources.llm.builtin.claude_agent_s
 
 [dependency-groups]
 dev = [
-    "anthropic>=2.16.0",
+    "anthropic>=2.17.0",
     "claude-agent-sdk>=0.2.189",
     "invana-arcadedb",
     "invana-janusgraph",
