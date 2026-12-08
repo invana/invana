@@ -55,7 +55,7 @@ const FEATURES = [
 		icon: ShieldCheck,
 		title: "Governed AI access",
 		blurb:
-			"Worlds and guardrails apply on every read. The assistant proposes; you accept each step.",
+			"A policy decides what each agent sees and where it may send it, and every call is checked and recorded.",
 	},
 	{
 		icon: Shapes,
