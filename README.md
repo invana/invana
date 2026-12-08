@@ -5,17 +5,27 @@
 Decision intelligence on one governed knowledge graph: connect your sources, model them, and let people and agents
 work under one set of rules.
 
-Invana is open source and in **beta**. ✅ available · 🟡 usable, with parts still being built.
+Invana is open source and **under active development**. ✅ available · 🟡 usable, with parts still being built.
 
 ## Core features
 
-### Governed AI access ✅
+### Governed AI access 🟡
 
-- **Worlds** decide which models and types a person or the assistant sees, bounded by a time window, a map area and
-  regions
-- **Guardrails** mask a field as `•••` or keep it from ever leaving, targeted by property, wildcard or tag
-- **The same rules on every read**: queries, records, loads and boards
-- **Proposals, not writes**: the assistant proposes, and a person accepts each step
+- **A policy for every agent** ✅: per field Hidden, Metadata only, Masked or Readable, plus the files and tools it
+  may use
+- **A cap on every destination** ✅: each LLM provider and MCP server gets at most what its cap allows, and the
+  stricter side wins
+- **Private or Cloud, decided by the address** ✅: sending more to a Cloud destination needs a fresh sign-in
+- **Every call checked before it leaves** 🟡: each LLM call and query is a recorded step, each field at its level,
+  each refusal named; tool and file steps are next
+- **You see what the LLM never saw** ✅: an answer says what a policy held back
+- **Check access and Activity** 🟡: what an agent gets where it sends and which side limited it, and what each run
+  sent, refused and used
+- **A signed evidence pack** ✅: policies, history and activity, hashed and signed by your install
+- **Approvals** 🟡: Allow, Ask or Deny each tool an agent can call
+- **Masked values as stand-ins** 🟡: `PERSON_NAME_1` to the LLM, swapped back only for you; not yet built
+- **Worlds** ✅: named subgraphs of a Graph, bounded by models, types, a time window, a map area and regions
+- **Proposals, not writes** ✅: the assistant proposes, and a person accepts each step
 
 ### Your graph database, no copy ✅
 
@@ -123,7 +133,7 @@ make dev                  # the engine on :8200 and Studio on :8300
 | Graph database | Neo4j (Cypher) and ArcadeDB (Gremlin) start by default. Memgraph and JanusGraph are Compose profiles, for example `docker compose --profile memgraph up -d`, or both with `--profile extra-dbs` |
 | Storage | S3-compatible (RustFS) on <http://localhost:9000>, bucket `invana-storage`, keys `invana` / `change_this_password`; add it as an S3 connection with that endpoint |
 | Telemetry | HyperDX, with `docker compose --profile telemetry up -d` |
-| Demo data | [Three demos](demos/README.md): air routes, US air traffic and World Bank indicators, step by step, with stitches between them and a guardrail |
+| Demo data | [Three demos](demos/README.md): air routes, US air traffic and World Bank indicators, step by step, with stitches between them and a World |
 
 > **This is the development stack.** Before anyone else can reach it, set `INVANA_SECRET_KEY` and
 > `INVANA_ENCRYPTION_KEY` ([CONTRIBUTING.md › Environment variables](CONTRIBUTING.md#environment-variables))
