@@ -90,16 +90,26 @@ class Access:
         connection_name: str,
         stored: dict[str, bool] | None,
         llm_access: dict[str, dict[str, Any]] | None = None,
+        connection_id: uuid.UUID | None = None,
     ) -> None:
         self.connection_name = connection_name
+        self.connection_id = connection_id
         self.stored = stored or {}
         self.llm_access = llm_access or {}
+
+    def _off(self, detail: str, switch: str, tab: str = "tools") -> PermissionDenied:
+        """A refusal for a switch that is off, naming the connection, its tab (``tools`` · ``llms``) and the switch, so
+        a page can open it."""
+        error = PermissionDenied(detail)
+        if self.connection_id is not None:
+            error.extra = {"connection_id": str(self.connection_id), "tab": tab, "switch": switch}
+        return error
 
     def require_llm(self, llm: str) -> None:
         """Refuse an LLM that is not in use here."""
         switches = self.llm_access.get(llm)
         if not switches or not switches.get("in_use"):
-            raise PermissionDenied(f"{llm} is not in use on {self.connection_name!r}; switch it on first.")
+            raise self._off(f"{llm} is not in use on {self.connection_name!r}; switch it on first.", llm, "llms")
 
     def allows(self, t: Tool) -> bool:
         """Whether ``t`` is on here: its stored switch, else its default."""
@@ -108,7 +118,7 @@ class Access:
     def require(self, t: Tool) -> None:
         """Refuse a call to ``t`` that is off, or one the running feature did not declare."""
         if not self.allows(t):
-            raise PermissionDenied(f"{t.title} is off on {self.connection_name!r}.")
+            raise self._off(f"{t.title} is off on {self.connection_name!r}.", t.name)
         running = current_feature.get()
         if running is not None and t not in running.needs and t not in granted.get():
             asked = "without asking for it first" if t in running.per_run else "without declaring it"
@@ -116,10 +126,11 @@ class Access:
 
     def require_all(self, tools: Iterable[Tool], feature: Feature | None = None) -> None:
         """Refuse at once, naming every missing tool, before anything runs."""
-        missing = [t.title for t in tools if not self.allows(t)]
+        missing = [t for t in tools if not self.allows(t)]
         if missing:
             subject = feature.title if feature else "This"
-            raise PermissionDenied(f"{subject} needs {', '.join(missing)}, switched off on {self.connection_name!r}.")
+            titles = ", ".join(t.title for t in missing)
+            raise self._off(f"{subject} needs {titles}, switched off on {self.connection_name!r}.", missing[0].name)
 
 
 class Guarded:

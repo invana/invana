@@ -574,7 +574,7 @@ function Checked({
 						</TableHeader>
 						<TableBody>
 							{c.fields
-								.filter((f) => f.gets !== "hidden")
+								.filter((f) => f.gets !== "hidden" && f.gets !== "sealed")
 								.map((f) => (
 									<TableRow key={`${f.graph}-${f.target}`}>
 										<TableCell className="font-mono">{fieldName(f)}</TableCell>
@@ -601,8 +601,9 @@ function Checked({
 										</TableCell>
 									</TableRow>
 								))}
-							{c.fields.every((f) => f.gets === "hidden") &&
-								muted("Nothing is allowed here.", 2)}
+							{c.fields.every(
+								(f) => f.gets === "hidden" || f.gets === "sealed",
+							) && muted("Nothing is allowed here.", 2)}
 						</TableBody>
 					</Table>
 				</TableSection>

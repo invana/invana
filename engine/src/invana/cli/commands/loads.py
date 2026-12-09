@@ -354,8 +354,8 @@ def changes(
     """The values a load wrote, each with the value before it."""
 
     async def work(acting: Acting) -> list:
-        g, found = await _found(acting, graph, load)
-        return await load_changes(acting.session, g, found, kind=kind, property=property_, limit=limit)
+        _, found = await _found(acting, graph, load)
+        return await load_changes(acting.session, found, kind=kind, property=property_, limit=limit)
 
     rows = signed_in(token, work, "invana loads changes")
     if not printed(rows, as_json):
@@ -377,13 +377,13 @@ def refusals(
     """Why rows were kept out; with --csv, the refused rows to fix and load again."""
 
     async def work(acting: Acting) -> list:
-        g, found = await _found(acting, graph, load)
+        _, found = await _found(acting, graph, load)
         if csv_file is not None:
             with csv_file.open("w", encoding="utf-8", newline="") as out:
-                async for line in refusals_csv(acting.session, g, found):
+                async for line in refusals_csv(acting.session, found):
                     out.write(line)
             return []
-        return await load_refusals(acting.session, g, found, limit=limit)
+        return await load_refusals(acting.session, found, limit=limit)
 
     rows = signed_in(token, work, "invana loads refusals")
     if csv_file is not None:

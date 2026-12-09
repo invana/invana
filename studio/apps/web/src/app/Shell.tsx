@@ -16,7 +16,7 @@
  *     {
  *       path: "/g/:graph/model",
  *       handle: { navVertical: useModelNavVertical, treeView: useModelTreeView },
- *       children: [{ path: "guardrails", handle: { crumb: () => ["Guardrails"] }, … }],
+ *       children: [{ path: "history", handle: { crumb: () => ["History"] }, … }],
  *     }
  *
  * The views column folds to its icon rail; ⌘B (Ctrl+B) flips it, and the choice

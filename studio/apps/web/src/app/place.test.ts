@@ -56,11 +56,6 @@ const CASES: [Place, string, PlaceIn][] = [
 		{ area: "model", section: "performance" },
 	],
 	[
-		place({ section: "guardrails" }),
-		"/g/airways/model/guardrails",
-		{ area: "model", section: "guardrails" },
-	],
-	[
 		place({ section: "model", model: "AirRoutes" }),
 		"/g/airways/model/models/AirRoutes",
 		{ area: "model", section: "model", model: "AirRoutes" },
@@ -126,14 +121,11 @@ describe("place ↔ route", () => {
 
 	it("keeps the World in use on the way out and in", () => {
 		const eu = { id: "w1", name: "EU" };
-		const path = placePath(
-			"airways",
-			place({ section: "guardrails", world: eu }),
-		);
-		expect(path).toBe("/g/airways/model/guardrails?world=EU");
-		expect(placeFromPath("/g/airways/model/guardrails", "EU")?.place).toEqual({
+		const path = placePath("airways", place({ section: "loads", world: eu }));
+		expect(path).toBe("/g/airways/model/loads?world=EU");
+		expect(placeFromPath("/g/airways/model/loads", "EU")?.place).toEqual({
 			area: "model",
-			section: "guardrails",
+			section: "loads",
 			world: "EU",
 		});
 	});

@@ -22,7 +22,6 @@ from invana.backend.core.deleting import Blocker, DeleteImpact, goes_with
 from invana.backend.graphdata.loads import Load
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Model, ModelVersion
-from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World, WorldModel
 from invana.backend.ontology.stitches import Stitch
 
@@ -40,7 +39,6 @@ async def graph_impact(session: AsyncSession, graph: Graph) -> DeleteImpact:
     by_graph = {
         "model": select(Model.name).where(Model.graph_id == graph.id).order_by(Model.name),
         "world": select(World.name).where(World.graph_id == graph.id).order_by(World.name),
-        "guardrail": select(Guardrail.name).where(Guardrail.graph_id == graph.id).order_by(Guardrail.name),
         "board": select(Board.title).where(Board.graph_id == graph.id).order_by(Board.title),
         "load": select(Load.source).where(Load.graph_id == graph.id).order_by(Load.created_at.desc()),
         "assistant_session": select(AssistantSession.title)
@@ -54,7 +52,6 @@ async def graph_impact(session: AsyncSession, graph: Graph) -> DeleteImpact:
             *goes_with("model", found["model"]),
             *goes_with("stitch", stitches),
             *goes_with("world", found["world"]),
-            *goes_with("guardrail", found["guardrail"]),
             *goes_with("board", found["board"]),
             *goes_with("load", found["load"]),
             *goes_with("assistant_session", found["assistant_session"]),

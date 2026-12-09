@@ -59,7 +59,7 @@ class SearchKind(StrEnum):
     LOAD = "load"
     WORLD = "world"
     RECORD = "record"  # a recent only: a record's page
-    VIEW = "view"  # a recent only: a page that is not a thing, Guardrails or Performance
+    VIEW = "view"  # a recent only: a page that is not a thing, History or Performance
 
 
 KIND_OF_SECTION = {

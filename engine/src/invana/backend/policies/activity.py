@@ -252,7 +252,7 @@ async def summary(
         StepFieldDaily.day >= since,
         StepFieldDaily.day <= until,
         StepFieldDaily.agent_id.in_(mine),
-        StepFieldDaily.level != Level.HIDDEN,
+        StepFieldDaily.level.not_in((Level.SEALED, Level.HIDDEN)),
     ]
     if graph is not None:
         daily.append(StepFieldDaily.graph_id == graph.id)

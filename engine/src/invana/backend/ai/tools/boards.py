@@ -16,9 +16,11 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from invana.backend.ai.tools.registry import Text, ToolResult, ToolRun, as_json, graph_of, in_graph, skill, tool
 from invana.backend.boards.boards import BoardNotFound, create_board, get_board, link_session, patch_board, tell_story
-from invana.backend.boards.spec import MAX_PANELS, BoardSpec, PatchOp
+from invana.backend.boards.spec import MAX_PANELS, AddOp, AggregateSource, BoardSpec, ChangeOp, PatchOp, Source
 from invana.backend.boards.story import Step
 from invana.backend.core.errors import ValidationFailed
+from invana.backend.policies.errors import FieldRefused
+from invana.backend.policies.models import StepKind
 
 BOARDS = skill("boards", "Lay out boards")
 
@@ -72,6 +74,39 @@ class CreateBoard(BaseModel):
     spec: dict[str, Any]
 
 
+def _named(source: Source) -> list[tuple[str, str]]:
+    """Each (``Model.Type``, property) a source names: its plan's filters, and an aggregate's group and measures."""
+    plan = source.plan
+    found = [(plan.start.type, f.property) for f in plan.start.where]
+    for s in plan.steps:
+        found += [(s.to, f.property) for f in s.where] + [(s.via, f.property) for f in s.edge_where]
+    if isinstance(source, AggregateSource):
+        types = [plan.start.type, *(s.to for s in plan.steps)]
+        at = [(source.group_by.at, source.group_by.property)] if source.group_by else []
+        at += [(m.at, m.property) for m in source.measures if m.property]
+        found += [(types[i], name) for i, name in at if 0 <= i < len(types)]
+    return found
+
+
+async def _known(run: ToolRun, tool_name: str, sources: list[Source]) -> None:
+    """Refuse ``tool_name`` ``access.field`` when a source names a field the agent may not know: Hidden or Sealed."""
+    if run.reach is None:
+        return
+    for type_name, prop in (n for s in sources for n in _named(s)):
+        model, _, name = type_name.partition(".")
+        if run.knows(model, name, prop):
+            continue
+        side = run.reach.field(type_name, prop).limited_by
+        refused = FieldRefused(
+            f"{type_name}.{prop} is hidden from this agent; a board it lays out cannot read it.",
+            side="cap" if side == "cap" else "job",
+            target=f"{type_name}.{prop}",
+        )
+        if run.gate is None:
+            raise refused
+        await run.gate.refuse(StepKind.TOOL, None, tool_name, refused, f"{type_name}.{prop}")
+
+
 @tool(
     "create_board",
     BOARDS,
@@ -92,6 +127,7 @@ class CreateBoard(BaseModel):
 async def create_board_tool(run: ToolRun, args: CreateBoard) -> ToolResult:
     """A new board in the turn's World; answers its id and its panels' ids, or the refusal with every issue."""
     spec = _parsed(BoardSpec, args.spec, "spec")
+    await _known(run, "create_board", [p.source for p in spec.panels() if p.source is not None])
     async with run.database.session() as session:
         graph = await graph_of(session, run)
         world, opened = _chip(run, "world"), _chip(run, "board")
@@ -124,6 +160,8 @@ async def patch_board_tool(run: ToolRun, args: PatchBoard) -> ToolResult:
     """Apply ops to a board, all or nothing; answers the panels added, changed and removed, or every issue."""
     board_id = _board_id(run, args.board, "patch_board")
     ops = _parsed(_OPS, args.ops, "ops")
+    sources = [o.panel.source if isinstance(o, AddOp) else o.source for o in ops if isinstance(o, AddOp | ChangeOp)]
+    await _known(run, "patch_board", [s for s in sources if s is not None])
     async with run.database.session() as session:
         patched = await patch_board(session, await graph_of(session, run), run.principal, board_id, ops)
     delta = {"added": patched.added, "changed": patched.changed, "removed": patched.removed}

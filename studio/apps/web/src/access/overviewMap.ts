@@ -154,7 +154,11 @@ export function overviewMap(
 				subtitle: `${m.graph} · model`,
 				hue: HUE.model,
 			});
-			edge(m.level === "hidden" ? "none" : "model", id, to);
+			edge(
+				m.level === "hidden" || m.level === "sealed" ? "none" : "model",
+				id,
+				to,
+			);
 		}
 		for (const f of p.paths) {
 			const to = nodeId("path", `${f.connection_id}/${f.path}`);

@@ -33,6 +33,7 @@ from invana.backend.connectors.sources.graph.base import (
     IndexKind,
     Join,
     LabelInfo,
+    Neighbourhood,
     Node,
     NodeUpdate,
     Scope,
@@ -44,7 +45,7 @@ from invana.backend.connectors.sources.graph.base import (
     scan_warnings,
     summarise,
 )
-from invana.backend.connectors.sources.graph.cypher_text import bind, filters, quote, scope_condition
+from invana.backend.connectors.sources.graph.cypher_text import bind, filters, members, quote, scope_condition
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 
@@ -103,6 +104,7 @@ class CypherConnector(GraphConnector):
     """A Bolt graph database, read with portable Cypher."""
 
     config: CypherConnectionSettings
+    node_id = "elementId"  # the function that reads a node's own id; a vendor without elementId overrides it
     node_by_id = "elementId(n) = $id"  # finds a node by its id; a vendor without elementId overrides it
     edge_order = "elementId(r)"  # orders a node's edges for paging; a vendor without elementId overrides it
 
@@ -195,7 +197,7 @@ class CypherConnector(GraphConnector):
             rule = scope.node_rule(label)
             if rule is None:
                 return []
-            where = filters("n", rule.where, params)
+            where = [*filters("n", rule.where, params), *members("n", scope, params, self.node_id)]
             clause = f" WHERE {' AND '.join(where)}" if where else ""
         records = await self.run(f"MATCH (n:{quote(label)}){clause} RETURN n LIMIT $limit", **params)
         return [to_node(r["n"]) for r in records]
@@ -203,17 +205,19 @@ class CypherConnector(GraphConnector):
     async def _found(self, node_id: str, scope: Scope | None, params: dict[str, Any]) -> str | None:
         """The ``MATCH`` of the node inside ``scope``, its params added; ``None`` when it is not there."""
         params["id"] = node_id
-        inside = f" AND {scope_condition('n', scope.nodes, params)}" if scope is not None else ""
+        inside = f" AND {self._inside('n', scope, params)}" if scope is not None else ""
         found = f"MATCH (n) WHERE {self.node_by_id}{inside}"
         return found if await self.run(f"{found} RETURN n LIMIT 1", **params) else None
 
-    @staticmethod
-    def _other(scope: Scope | None, params: dict[str, Any]) -> str:
+    def _inside(self, var: str, scope: Scope, params: dict[str, Any], *, edge: bool = False) -> str:
+        """The condition that keeps node or relationship ``var`` inside ``scope``."""
+        return scope_condition(var, scope, params, node_id=self.node_id, edge=edge)
+
+    def _other(self, scope: Scope | None, params: dict[str, Any]) -> str:
         """The condition on ``r`` and ``m`` that keeps both inside ``scope``."""
         if scope is None:
             return ""
-        edge, other = scope_condition("r", scope.edges, params, edge=True), scope_condition("m", scope.nodes, params)
-        return f" WHERE {edge} AND {other}"
+        return f" WHERE {self._inside('r', scope, params, edge=True)} AND {self._inside('m', scope, params)}"
 
     async def neighbours(
         self,
@@ -262,6 +266,22 @@ class CypherConnector(GraphConnector):
             counts += [EdgeCount(type=r["type"], direction=direction, other=r["other"], count=r["count"])
                        for r in records]  # fmt: skip
         return counts
+
+    async def neighbourhood_ids(self, neighbourhood: Neighbourhood, scope: Scope, cap: int) -> list[Any]:
+        params: dict[str, Any] = {}
+        seed = neighbourhood.seed
+        held = filters("s", seed.where, params)
+        left, right = {"out": ("-", "->"), "in": ("<-", "-"), "both": ("-", "-")}[neighbourhood.direction]
+        types = "|".join(quote(t) for t in neighbourhood.via)
+        records = await self.run(  # a path's nodes include its seed, so the Scope holds for the seed too
+            f"MATCH (s:{quote(seed.name)}){' WHERE ' + ' AND '.join(held) if held else ''} "
+            f"MATCH p = (s){left}[:{types}*0..{neighbourhood.hops}]{right}(m) "
+            f"WHERE all(x IN nodes(p) WHERE {self._inside('x', scope, params)}) "
+            f"AND all(r IN relationships(p) WHERE {self._inside('r', scope, params, edge=True)}) "
+            f"RETURN DISTINCT {self.node_id}(m) AS id LIMIT {bind(params, cap + 1)}",
+            **params,
+        )
+        return [r["id"] for r in records]
 
     async def profile(self, label: str, keys: tuple[str, ...]) -> list[ValueProfile]:
         records = await self.run(
@@ -333,7 +353,7 @@ class CypherConnector(GraphConnector):
             rule = scope.node_rule(label)
             if rule is None:
                 return None
-            conditions += filters("n", rule.where, params)
+            conditions += [*filters("n", rule.where, params), *members("n", scope, params, self.node_id)]
         return f"MATCH (n:{quote(label)}) WHERE {' AND '.join(conditions)}"
 
     async def list_records(
@@ -383,9 +403,9 @@ class CypherConnector(GraphConnector):
         where = ""
         if scope is not None:
             inside = [
-                scope_condition("a", scope.nodes, params),
-                scope_condition("b", scope.nodes, params),
-                scope_condition("e", scope.edges, params, edge=True),
+                self._inside("a", scope, params),
+                self._inside("b", scope, params),
+                self._inside("e", scope, params, edge=True),
             ]
             where = " WHERE " + " AND ".join(f"({c})" for c in inside)
         records = await self.run(

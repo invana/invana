@@ -63,7 +63,8 @@ async def scoped_nodes(
     t = ws.nodes.get(type_name)
     if t is None:
         raise NotFound(f"No node type {type_name} in this World.")
-    found = await connector.within(ws.world.id if ws.world else None).sample(t.db, limit, ws.scope())
+    g = connector.within(ws.world.id if ws.world else None)
+    found = await g.sample(t.db, limit, await ws.scope(g))
     nodes, _ = ws.shape(Subgraph(nodes=found, edges=[]))
     return ScopedRead(nodes=nodes)
 
@@ -93,9 +94,8 @@ async def scoped_neighbours(
         if via not in ws.edges:
             raise NotFound(f"No edge type or stitch {via} in this World.")
         db_type = ws.edges[via].db
-    found = await connector.within(ws.world.id if ws.world else None).neighbours(
-        node_id, limit + 1, ws.scope(), via=db_type, direction=direction, skip=after
-    )
+    g = connector.within(ws.world.id if ws.world else None)
+    found = await g.neighbours(node_id, limit + 1, await ws.scope(g), via=db_type, direction=direction, skip=after)
     more = len(found.edges) > limit
     if more:  # one edge past the page says there is a next one; keep only what the page's edges reach
         found.edges.pop()
@@ -120,7 +120,8 @@ async def expand_counts(
     """What a node inside ``world`` expands to: per edge type or stitch and direction, its count inside the World."""
     ws = await world_scope(session, graph, world, principal)
     ws.require_whole()
-    counts = await connector.within(ws.world.id if ws.world else None).neighbour_counts(node_id, ws.scope())
+    g = connector.within(ws.world.id if ws.world else None)
+    counts = await g.neighbour_counts(node_id, await ws.scope(g))
     if counts is None:
         raise NotFound("No such node in this World.")
     by_label: dict[str, str] = {}

@@ -4,6 +4,7 @@
  * | Piece | Shows or edits |
  * |---|---|
  * | `WhichRecords` | the type's conditions ("status is not sealed"), every one holding, and how many records they keep of all the type holds ("· 1,902 of 1,940"); none is all records |
+ * | `withoutFilter` | the tabs with one type's conditions on one property dropped |
  * | `RecordPreview` | the first record inside the tabs' Which records, each field at its level: the value, the stand-in it would be sent as, its name and kind, or nothing |
  *
  *     <WhichRecords graph="case-files" type="CaseFiles.Case" properties={props} value={draft} onChange={setDraft} />
@@ -29,15 +30,17 @@ import {
 	PopoverTrigger,
 } from "@invana/ui";
 import { problemMessage } from "@invana-studio/api-client";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { Loading } from "@/app/states";
 import { StepPanel } from "./parts";
 import {
 	type Filter,
 	type PolicyIn,
+	type SealedFilter,
 	usePreview,
 	useRecordsCount,
+	useSealedFilters,
 } from "./queries";
 
 const OPS: { value: Filter["op"]; label: string }[] = [
@@ -76,6 +79,22 @@ function words(f: Filter): string {
 	return `${f.property} ${op} ${value}`;
 }
 
+/** `value` with `type`'s conditions on `property` dropped. */
+export function withoutFilter(
+	value: PolicyIn,
+	s: Pick<SealedFilter, "graph" | "type" | "property">,
+): PolicyIn {
+	const where =
+		value.records.find((r) => r.graph === s.graph && r.type === s.type)
+			?.where ?? [];
+	return setWhere(
+		value,
+		s.graph,
+		s.type,
+		where.filter((f) => f.property !== s.property),
+	);
+}
+
 /** `value` with `type`'s conditions set to `where`; none drops the row, so the type is all its records. */
 function setWhere(
 	value: PolicyIn,
@@ -111,6 +130,9 @@ export function WhichRecords({
 		value.records.find((r) => r.graph === graph && r.type === type)?.where ??
 		[];
 	const count = useRecordsCount(graph, type, where);
+	const sealed = (useSealedFilters(value).data ?? [])
+		.filter((s) => s.graph === graph && s.type === type)
+		.map((s) => s.property);
 	const [property, setProperty] = useState("");
 	const [op, setOp] = useState<Filter["op"]>("eq");
 	const [raw, setRaw] = useState("");
@@ -131,19 +153,29 @@ export function WhichRecords({
 		where.length === 0
 			? "all records"
 			: `${where.map(words).join(" and ")}${
-					count.data
-						? ` · ${count.data.matched.toLocaleString()} of ${count.data.total.toLocaleString()}`
-						: ""
+					sealed.length
+						? ` · ${sealed.join(", ")} ${sealed.length === 1 ? "is" : "are"} Sealed`
+						: count.data
+							? ` · ${count.data.matched.toLocaleString()} of ${count.data.total.toLocaleString()}`
+							: ""
 				}`;
-	if (!onChange) return <span className="text-sm">{summary}</span>;
+	if (!onChange)
+		return (
+			<span className={sealed.length ? "text-sm text-warning" : "text-sm"}>
+				{summary}
+			</span>
+		);
 	return (
 		<Popover>
 			<PopoverTrigger asChild>
 				<button
 					type="button"
 					aria-label={`Which records of ${type}`}
-					className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-control border bg-background px-2.5 text-sm"
+					className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-control border bg-background px-2.5 text-sm ${sealed.length ? "border-warning text-warning" : ""}`}
 				>
+					{sealed.length > 0 && (
+						<TriangleAlert className="size-3 shrink-0" aria-hidden />
+					)}
 					<span className="truncate">{summary}</span>
 					<ChevronDown
 						className="size-3 shrink-0 text-muted-foreground"
@@ -163,6 +195,7 @@ export function WhichRecords({
 							key={i}
 							variant="soft"
 							size="sm"
+							tone={sealed.includes(f.property) ? "warning" : undefined}
 							className="gap-1 font-mono"
 						>
 							{words(f)}
@@ -256,6 +289,8 @@ function carried(f: {
 	level: string;
 	value?: unknown;
 }): string {
+	if (f.level === "sealed")
+		return "not sent; its reads can't filter, sort or count on it";
 	if (f.level === "hidden") return "not sent, not even its name";
 	if (f.level === "metadata_only") return `${f.field}: ${f.range}`;
 	return f.value == null ? "—" : String(f.value);

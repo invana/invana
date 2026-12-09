@@ -52,9 +52,11 @@ from invana.backend.graphdata.records import (
     RecordEvent,
     RecordPage,
     TypeCount,
+    WorldPreview,
     edge_type_counts,
     get_record,
     list_records,
+    preview_world,
     record_counts,
     record_history,
 )
@@ -71,6 +73,7 @@ from invana.backend.graphdata.run import (
 )
 from invana.backend.graphdata.undo import UndoPreview, preview_undo, undo_load
 from invana.backend.graphs.graphs import Graph, get_graph
+from invana.backend.ontology.scope.world import WorldIn
 
 router = APIRouter(prefix="/api/graphs/{graph}", tags=["graph data"])
 
@@ -337,8 +340,8 @@ async def changes(
 ) -> ChangesPage:
     """The values the load wrote, each with the value before it, in write order."""
     async with database.session() as session:
-        g, load = await _load(session, graph, load_id, principal)
-        found = await load_changes(session, g, load, q=q, kind=kind, property=property_, after=after, limit=limit + 1)
+        _g, load = await _load(session, graph, load_id, principal)
+        found = await load_changes(session, load, q=q, kind=kind, property=property_, after=after, limit=limit + 1)
         page = found[:limit]
         return ChangesPage(changes=page, next=page[-1].id if len(found) > limit else None)
 
@@ -354,8 +357,8 @@ async def refusals(
 ) -> RefusalsPage:
     """Why each refused row was kept out, in row order."""
     async with database.session() as session:
-        g, load = await _load(session, graph, load_id, principal)
-        found = await load_refusals(session, g, load, after=after, limit=limit + 1)
+        _g, load = await _load(session, graph, load_id, principal)
+        found = await load_refusals(session, load, after=after, limit=limit + 1)
         page = found[:limit]
         return RefusalsPage(refusals=page, next=page[-1].id if len(found) > limit else None)
 
@@ -371,8 +374,8 @@ async def refusals_file(
 
     async def lines() -> AsyncIterator[str]:
         async with database.session() as session:
-            g, found = await _load(session, graph, load_id, principal)
-            async for line in refusals_csv(session, g, found):
+            _g, found = await _load(session, graph, load_id, principal)
+            async for line in refusals_csv(session, found):
                 yield line
 
     return StreamingResponse(
@@ -437,6 +440,17 @@ async def record_totals(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         return await record_counts(_acting(request, session, principal), g, world=world)
+
+
+@router.post("/worlds/preview")
+async def world_preview(
+    graph: str, body: WorldIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> WorldPreview:
+    """What a World as drafted would hold, for the World dialog: records per type, and a neighbourhood's seeds and
+    members. It is checked as a save would check it (``world.invalid``); nothing is saved."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await preview_world(_acting(request, session, principal), g, body)
 
 
 @router.get("/edges/counts")

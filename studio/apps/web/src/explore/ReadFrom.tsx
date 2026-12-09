@@ -2,7 +2,7 @@
  * A panel's **Read from**: what answered it, from the run it was recorded as
  * (`GET …/runs/{run_id}`). The model versions it read with who published each
  * and why, the World as it was (the models it saw, what it hid, its window
- * and regions), the guardrails in force, what it read that is deprecated, and
+ * and regions), what it read that is deprecated, and
  * the query's shape, every filter value a `?`. All of it the engine's; the log never keeps values, so neither
  * does this.
  */
@@ -21,11 +21,6 @@ import { Link } from "react-router";
 import { ErrorAlert, Loading } from "@/app/states";
 import { modelPaths } from "@/model/paths";
 import { useRun } from "./queries";
-
-const RULE = {
-	masked: { label: "masked", tone: "warning" },
-	never_leaves: { label: "never leaves", tone: "destructive" },
-} as const;
 
 const when = (iso: string | null | undefined) =>
 	iso
@@ -52,7 +47,6 @@ type Scope = {
 	hidden?: string[];
 	window?: [string | null, string | null] | null;
 	regions?: string[] | null;
-	guardrails?: { name: string; rule: keyof typeof RULE; target: string }[];
 };
 
 export function ReadFrom({
@@ -143,27 +137,6 @@ export function ReadFrom({
 								<span className="text-muted-foreground">
 									This run was recorded before scopes were kept.
 								</span>
-							)}
-						</Row>
-						<Row label="Guardrails">
-							{scope?.guardrails?.length ? (
-								scope.guardrails.map((g) => (
-									<span key={g.name} className="flex items-center gap-1.5">
-										<Badge
-											variant="soft"
-											size="xs"
-											tone={RULE[g.rule]?.tone ?? "warning"}
-										>
-											{RULE[g.rule]?.label ?? g.rule}
-										</Badge>
-										<b>{g.name}</b>
-										<code className="font-mono text-muted-foreground text-xs">
-											{g.target}
-										</code>
-									</span>
-								))
-							) : (
-								<span className="text-muted-foreground">None in force.</span>
 							)}
 						</Row>
 						{d.deprecated.length > 0 && (

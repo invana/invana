@@ -1,8 +1,9 @@
 """Typed Cypher, read into a QueryPlan by names, with a map from each part back to where it was written.
 
 ``read_cypher`` reads the subset of Cypher a QueryPlan can say: one ``MATCH`` of a
-typed node and up to three typed hops, inline ``{property: value}`` maps,
-``WHERE`` comparisons joined by ``AND``, a ``RETURN`` of nodes or their
+typed node and up to three typed hops, inline ``{property: value}`` maps on a node
+or a relationship, ``WHERE`` comparisons joined by ``AND`` (on a relationship's
+variable, its step's ``edge_where``), a ``RETURN`` of nodes or their
 properties, and ``LIMIT``. Text that reads as Cypher but says more is
 ``plan.unsupported``; text that does not read is ``plan.syntax``. The reader
 keeps going after an unsupported part, so every one is named at once. Names stay
@@ -139,27 +140,7 @@ class _Reader(Reader):
             self.unsupported(first, "Every relationship in a plan names its type, as -[:ROUTE]->.")
             self.next()
         else:
-            self.expect("[")
-            variable = self.next().text if self.peek().kind == "name" else None
-            if self.at_symbol(":"):
-                self.next()
-                edge = self.name("an edge type")
-                hop.via, hop.at = edge.value, edge.at
-                while self.at_symbol("|"):
-                    self.unsupported(self.next(), "A step goes along one edge type.")
-                    self.name("an edge type")
-            else:
-                self.unsupported(first, "Every relationship in a plan names its type, as -[:ROUTE]->.")
-            if self.at_symbol("*"):
-                self.unsupported(self.peek(), "A variable-length relationship is not supported; write each step.")
-                self.skip_until(words=set(), symbols=("]", "{"))
-            if self.at_symbol("{"):
-                self.unsupported(self.peek(), "A plan does not filter on an edge's properties.")
-                self.skip_balanced()
-            self.expect("]")
-            self.expect("-")
-            if variable:
-                self.names[variable] = ("edge", len(self.hops))
+            self.relationship(hop, first)
         right = self.at_symbol(">")
         if right:
             self.next()
@@ -169,6 +150,30 @@ class _Reader(Reader):
         if len(self.hops) == MAX_STEPS:
             self.unsupported(first, f"A plan takes up to {MAX_STEPS} steps.")
         self.hops.append(hop)
+
+    def relationship(self, hop: Hop, first: Token) -> None:
+        """``[r:TYPE {…}]-``: the hop's edge type, its inline filters, and its variable."""
+        self.expect("[")
+        variable = self.next().text if self.peek().kind == "name" else None
+        if self.at_symbol(":"):
+            self.next()
+            edge = self.name("an edge type")
+            hop.via, hop.at = edge.value, edge.at
+            while self.at_symbol("|"):
+                self.unsupported(self.next(), "A step goes along one edge type.")
+                self.name("an edge type")
+        else:
+            self.unsupported(first, "Every relationship in a plan names its type, as -[:ROUTE]->.")
+        if self.at_symbol("*"):
+            self.unsupported(self.peek(), "A variable-length relationship is not supported; write each step.")
+            self.skip_until(words=set(), symbols=("]", "{"))
+        if self.at_symbol("{"):
+            for prop, value, at in self.properties():
+                hop.where.append((Filter(property=prop, op="eq", value=value), at))
+        self.expect("]")
+        self.expect("-")
+        if variable:
+            self.names[variable] = ("edge", len(self.hops))
 
     def properties(self) -> list[tuple[str, Any, Position]]:
         self.expect("{")
@@ -259,12 +264,8 @@ class _Reader(Reader):
         self.next()
         prop = self.name("a property")
         kind, index = self.names.get(variable, ("", 0))
-        if kind == "edge":
-            self.unsupported(token, "A plan does not filter on an edge's properties.")
-            self.skip_condition()
-            return
-        if kind != "node":
-            raise Syntax(token, f"{variable} is not a node in the MATCH.")
+        if kind not in ("node", "edge"):
+            raise Syntax(token, f"{variable} is not a node or relationship in the MATCH.")
         op_token = self.peek()
         op = COMPARISONS.get(op_token.text) if op_token.kind == "symbol" else None
         op = op or {"IN": "in", "CONTAINS": "contains"}.get(self.word() or "")
@@ -282,7 +283,8 @@ class _Reader(Reader):
             return
         value = self.literal()
         if value is not SKIP:
-            self.nodes[index].where.append((Filter(property=prop.value, op=op, value=value), token.at))
+            on = self.nodes[index] if kind == "node" else self.hops[index]
+            on.where.append((Filter(property=prop.value, op=op, value=value), token.at))
 
     def return_(self) -> None:
         self.next()

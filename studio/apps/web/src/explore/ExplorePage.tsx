@@ -54,6 +54,8 @@ import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
 import { hueOf } from "@/model/board";
 import { useGlobalModel } from "@/model/queries";
+import { WorldDialog } from "@/model/WorldDialog";
+import type { WorldSeed } from "@/model/worldDraft";
 import { useSettingsRoute } from "@/settings/route";
 import {
 	CanvasProbe,
@@ -92,6 +94,12 @@ import {
 	worldLabel,
 } from "./toKit";
 import { isMissing, useExploreWorld } from "./world";
+import {
+	useSeedOf,
+	WORLD_AROUND_MENUS,
+	WorldAroundCommand,
+	WorldAroundSaved,
+} from "./worldAround";
 
 const ICONS = {
 	refresh: RefreshCw,
@@ -158,6 +166,9 @@ export function ExplorePage() {
 	const [marks, setMarks] = useState<Record<string, Record<string, Mark>>>({});
 	const [asking, setAsking] = useState<Asking | null>(null);
 	const [deleting, setDeleting] = useState<BoardOut | null>(null);
+	const [around, setAround] = useState<WorldSeed | null>(null);
+	const [aroundSaved, setAroundSaved] = useState<string | null>(null);
+	const seedOf = useSeedOf(graph);
 	const [renaming, setRenaming] = useState<BoardOut | null>(null);
 	const [now, setNow] = useState(Date.now());
 	// The board whose Story is playing, and the panel and records its step shows.
@@ -562,11 +573,17 @@ export function ExplorePage() {
 					resolveData={resolveData}
 					expand={expand}
 					typeName={typeName}
+					menus={WORLD_AROUND_MENUS}
 				>
 					{canvasesIn(open).map((c) => (
 						<Fragment key={c.id}>
 							<CanvasProbe id={c.id} engines={engines} />
 							<SelectionChips id={c.id} />
+							<WorldAroundCommand
+								id={c.id}
+								seedOf={seedOf}
+								onPick={setAround}
+							/>
 						</Fragment>
 					))}
 					<div className="relative min-h-0 flex-1">
@@ -591,7 +608,33 @@ export function ExplorePage() {
 								onClose={closeStory}
 							/>
 						)}
+						{aroundSaved && (
+							<WorldAroundSaved
+								graph={graph}
+								name={aroundSaved}
+								world={world}
+								onSwitch={() => {
+									setAroundSaved(null);
+									navigate(
+										routed
+											? explorePaths.board(graph, routed, aroundSaved)
+											: explorePaths.home(graph, aroundSaved),
+									);
+								}}
+								onClose={() => setAroundSaved(null)}
+							/>
+						)}
 					</div>
+					{around && (
+						<WorldDialog
+							key={`${around.model}.${around.type}:${around.value}`}
+							graph={graph}
+							seed={around}
+							open
+							onOpenChange={(o) => !o && setAround(null)}
+							onSaved={setAroundSaved}
+						/>
+					)}
 				</AppPanelsProvider>
 			) : (
 				<EmptyState

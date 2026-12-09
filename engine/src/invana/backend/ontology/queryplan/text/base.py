@@ -41,7 +41,7 @@ class Token:
 
 @dataclass
 class Returned:
-    """A property the text returns, checked against guardrails: on the plan's ``node`` (0 is the start)."""
+    """A property the text returns, checked against its type: on the plan's ``node`` (0 is the start)."""
 
     node: int
     property: str
@@ -116,11 +116,12 @@ class Node:
 
 @dataclass
 class Hop:
-    """A step as written: its edge type or stitch (``None`` when not named), direction, and where."""
+    """A step as written: its edge type or stitch (``None`` when not named), direction, where, and its filters."""
 
     via: str | None
     direction: str
     at: Position
+    where: list[tuple[Filter, Position]] = field(default_factory=list)
 
 
 SKIP = object()  # a value the reader refused, already reported
@@ -200,13 +201,19 @@ class Reader:
             return read
         start = self.nodes[0]
         read.at["start"] = start.at
-        plan = QueryPlan(start=Start(type=start.type, where=self.filters(start, "start", read)))
+        plan = QueryPlan(start=Start(type=start.type, where=self.filters(start.where, "start.where", read)))
         for i, (hop, node) in enumerate(zip(self.hops[:MAX_STEPS], self.nodes[1:], strict=False)):
             if hop.via is None or node.type is None:
                 break
             at = f"steps[{i}]"
             read.at[at], read.at[f"{at}.to"] = hop.at, node.at
-            step = Step(via=hop.via, direction=hop.direction, to=node.type, where=self.filters(node, at, read))
+            step = Step(
+                via=hop.via,
+                direction=hop.direction,
+                to=node.type,
+                where=self.filters(node.where, f"{at}.where", read),
+                edge_where=self.filters(hop.where, f"{at}.edge_where", read),
+            )
             plan.steps.append(step)
         if self.limit is not None:
             plan.limit, read.at["limit"] = self.limit
@@ -215,7 +222,8 @@ class Reader:
         return read
 
     @staticmethod
-    def filters(node: Node, at: str, read: TextPlan) -> list[Filter]:
-        for j, (_, where) in enumerate(node.where):
-            read.at[f"{at}.where[{j}]"] = where
-        return [f for f, _ in node.where]
+    def filters(written: list[tuple[Filter, Position]], at: str, read: TextPlan) -> list[Filter]:
+        """The filters as written, each mapped to where: ``at[0]``, ``at[1]`` …"""
+        for j, (_, where) in enumerate(written):
+            read.at[f"{at}[{j}]"] = where
+        return [f for f, _ in written]

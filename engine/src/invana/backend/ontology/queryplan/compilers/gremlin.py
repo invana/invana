@@ -19,7 +19,9 @@ from invana.backend.connectors.sources.graph.base import (
     CompiledQuery,
     Match,
     MatchAggregate,
-    MatchFilter,
+    MatchAll,
+    MatchAny,
+    MatchCondition,
     MatchMeasure,
     MatchNode,
     ScopeRule,
@@ -43,14 +45,19 @@ def _s(name: str) -> str:
     return json.dumps(name).replace('"', "'")
 
 
-def _has(where: list[MatchFilter], params: dict[str, Any]) -> str:
-    text = ""
-    for f in where:
-        name = f"p{len(params)}"
-        params[name] = f.value
-        has = f".has({_s(f.key)}, {OPS[f.op]}(${name}))"
-        text += f".or(__{has}, __.hasNot({_s(f.key)}))" if f.or_missing else has
-    return text
+def _condition(c: MatchCondition, params: dict[str, Any]) -> str:
+    """``c`` as steps on ``__``: ``.has(…)`` for a leaf, ``.and(…)`` or ``.or(…)`` for a group."""
+    if isinstance(c, MatchAll | MatchAny):
+        step, each = ("and", c.all) if isinstance(c, MatchAll) else ("or", c.any)
+        return f".{step}({', '.join(f'__{_condition(one, params)}' for one in each)})"
+    name = f"p{len(params)}"
+    params[name] = c.value
+    has = f".has({_s(c.key)}, {OPS[c.op]}(${name}))"
+    return f".or(__{has}, __.hasNot({_s(c.key)}))" if c.or_missing else has
+
+
+def _has(where: list[MatchCondition], params: dict[str, Any]) -> str:
+    return "".join(_condition(c, params) for c in where)
 
 
 def _strategy(match: Match, params: dict[str, Any]) -> str | None:
@@ -64,13 +71,19 @@ def _strategy(match: Match, params: dict[str, Any]) -> str | None:
         return [r for r in found if r.name in names]
 
     vertices, edges = rules(match.scope.nodes, labels), rules(match.scope.edges, types)
-    if not any(r.where for r in [*vertices, *edges]):
+    members = match.scope.members
+    if members is None and not any(r.where for r in [*vertices, *edges]):
         return None
     parts = []
     for name, kept in (("vertices", vertices), ("edges", edges)):
         if kept:
             each = ", ".join(f"__.hasLabel({_s(r.name)}){_has(r.where, params)}" for r in kept)
-            parts.append(f"{name}: __.or({each})")
+            either = f"__.or({each})"
+            if name == "vertices" and members is not None:
+                key = f"p{len(params)}"
+                params[key] = members
+                either = f"__.hasId(within(${key})).and({either})"
+            parts.append(f"{name}: {either}")
     return f"g.withStrategies(SubgraphStrategy({', '.join(parts)}))"
 
 
@@ -91,7 +104,8 @@ def _lines(match: Match, params: dict[str, Any]) -> tuple[list[str], list[str]]:
             lines.append(f".V(){node(hop.node)}.as('n{i}').where('n{i}', eq('n{i - 1}')).by(__{this}).by(__{before})")
             continue
         edge, end = STEPS[hop.direction]
-        lines.append(f".{edge}({_s(hop.type or '')}).as('r{i}').{end}(){node(hop.node)}.as('n{i}')")
+        crossed = f".{edge}({_s(hop.type or '')}){_has(hop.edge_where, params)}"
+        lines.append(f"{crossed}.as('r{i}').{end}(){node(hop.node)}.as('n{i}')")
     return lines, world
 
 

@@ -1,8 +1,8 @@
 /**
- * Govern › History: the Graph's governance events, newest first, grouped by
- * day: when, what, who (the person; a mark for an API key or the assistant)
- * and a link to the thing. Above the list, a year of governance events as an
- * activity grid; **Export CSV** downloads every event the filters match. The
+ * Model › History: the Graph's changes, newest first, grouped by day: when,
+ * what, who (the person; a mark for an API key or the assistant) and a link
+ * to the thing. Above the list, a year of changes as an activity grid;
+ * **Export CSV** downloads every change the filters match. The
  * tree column holds the filters (`?action=` a category, `?model=`); the engine
  * pages the list and counts every number.
  */
@@ -95,7 +95,7 @@ function EventsList({
 		return (
 			<EmptyState
 				title="Nothing here yet"
-				description="Every publish, draft, delete, stitch, load, World and guardrail change in this Graph shows here, newest first."
+				description="Every publish, draft, delete, stitch, load and World change in this Graph shows here, newest first."
 			/>
 		);
 	const next = here.offset + PAGE;
@@ -221,7 +221,7 @@ export function HistoryPage() {
 			<PageTitle
 				title="History"
 				lead={[
-					all.data ? count(all.data.total, "event") : null,
+					all.data ? count(all.data.total, "change") : null,
 					"kept for ever",
 				]
 					.filter(Boolean)
@@ -242,22 +242,22 @@ export function HistoryPage() {
 					{category && <Badge variant="outline">{category.label}</Badge>}
 					{filter.model && <Badge variant="outline">{filter.model}</Badge>}
 					<Link className="text-sm" to="?">
-						Every event
+						Every change
 					</Link>
 				</div>
 			)}
 			{year.data && (
 				<ActivityGrid
-					title="Governance events per day"
+					title="Changes per day"
 					summary={[
 						"the last 53 weeks",
-						count(year.data.totals.events, "event"),
+						count(year.data.totals.events, "change"),
 						filter.model ?? "every model",
 					].join(" · ")}
 					days={year.data.days}
 					value={(d) => d.events}
 					marked={() => false}
-					label={(d) => [dayName(d.day), count(d.events, "event")].join(" · ")}
+					label={(d) => [dayName(d.day), count(d.events, "change")].join(" · ")}
 				/>
 			)}
 			<EventsList
@@ -268,8 +268,8 @@ export function HistoryPage() {
 			<p className="flex items-center gap-2 border px-3 py-2 text-muted-foreground text-sm">
 				<Info className="size-3.5 shrink-0" />
 				You own {graph} and publish alone: there is no reviewer while a Graph
-				has one owner. Each change and its event are written together, so a
-				change is never missing from History.
+				has one owner. Each change is written to History with the change itself,
+				so none is ever missing.
 			</p>
 		</div>
 	);

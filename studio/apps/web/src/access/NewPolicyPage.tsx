@@ -156,10 +156,12 @@ function Wizard({
 			.catch(() => undefined);
 
 	const levels = draft.fields.map((f) => f.level);
+	const sealed = levels.filter((l) => l === "sealed").length;
 	const summary = [
 		`${draft.models.length} ${draft.models.length === 1 ? "model" : "models"}`,
 		`${levels.filter((l) => l === "readable").length} readable`,
 		`${levels.filter((l) => l === "hidden").length} hidden`,
+		...(sealed ? [`${sealed} sealed`] : []),
 	].join(" · ");
 	const paths = draft.paths.length;
 	const allowed = draft.tools.filter((t) => t.mode === "allow").length;

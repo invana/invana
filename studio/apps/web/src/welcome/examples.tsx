@@ -9,6 +9,7 @@
  */
 import { Checkbox, Input, Textarea } from "@invana/forms";
 import {
+	AccessLevelBadge,
 	Badge,
 	Button,
 	MetricGrid,
@@ -152,10 +153,10 @@ export function GovernExample() {
 			</Part>
 			<Part n={2}>
 				<Heading
-					title="Guardrails"
+					title="A policy · field levels"
 					side={
 						<Button variant="outline" size="xs">
-							Add a Guardrail
+							Set a policy
 						</Button>
 					}
 				/>
@@ -163,28 +164,24 @@ export function GovernExample() {
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead>Target</TableHead>
+								<TableHead>Field</TableHead>
 								<TableHead>Kind</TableHead>
-								<TableHead>Rule</TableHead>
+								<TableHead>Level</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{[
-								["salary", "Property", "Mask as •••", "success"],
-								["passport_no", "Property", "Never leaves", "warning"],
-								["pii", "Tag", "Mask as •••", "success"],
-							].map(([target, kind, rule, tone]) => (
-								<TableRow key={target}>
-									<TableCell className="font-mono">{target}</TableCell>
+							{(
+								[
+									["name", "string", "masked"],
+									["salary", "number", "metadata_only"],
+									["passport_no", "string", "sealed"],
+								] as const
+							).map(([field, kind, level]) => (
+								<TableRow key={field}>
+									<TableCell className="font-mono">{field}</TableCell>
 									<TableCell>{kind}</TableCell>
 									<TableCell>
-										<Badge
-											variant="soft"
-											size="sm"
-											tone={tone as "success" | "warning"}
-										>
-											{rule}
-										</Badge>
+										<AccessLevelBadge level={level} size="sm" />
 									</TableCell>
 								</TableRow>
 							))}
@@ -448,7 +445,7 @@ export function TraceExample() {
 					title="Step 2 · Tool call · run_query"
 					side={
 						<Badge variant="soft" size="sm" tone="warning">
-							1 field masked by a Guardrail
+							1 field Masked by a policy
 						</Badge>
 					}
 				/>
@@ -459,7 +456,11 @@ export function TraceExample() {
 					}
 				</Code>
 				<span className="text-muted-foreground text-sm">Came back</span>
-				<Code>{"ATL  232  •••\nORD  198  •••\nDFW  184  •••"}</Code>
+				<Code>
+					{
+						"ATL  232  AIRPORT_CONTACT_1\nORD  198  AIRPORT_CONTACT_2\nDFW  184  AIRPORT_CONTACT_3"
+					}
+				</Code>
 				<div className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-sm">
 					Then sent on to the LLM in step 4:
 					<Badge variant="outline" size="sm">

@@ -4793,7 +4793,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "History",
-				"description": "The Graph's governance events, newest first, a page at a time; ``model`` names one model's.",
+				"description": "The Graph's changes, newest first, a page at a time; ``model`` names one model's.",
 				"operationId": "history_api_graphs__graph__history_get",
 				"security": [
 					{
@@ -4914,7 +4914,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "History Export",
-				"description": "Every governance event that matches the filters of ``\u2026/history``, as a CSV file.",
+				"description": "Every change that matches the filters of ``\u2026/history``, as a CSV file.",
 				"operationId": "history_export_api_graphs__graph__history_csv_get",
 				"security": [
 					{
@@ -5996,165 +5996,6 @@
 				}
 			}
 		},
-		"/api/graphs/{graph}/guardrails": {
-			"get": {
-				"tags": ["ontology"],
-				"summary": "Guardrails",
-				"description": "Every guardrail of the Graph, with how many properties each matches.",
-				"operationId": "guardrails_api_graphs__graph__guardrails_get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/GuardrailOut"
-									},
-									"title": "Response Guardrails Api Graphs  Graph  Guardrails Get"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			},
-			"post": {
-				"tags": ["ontology"],
-				"summary": "Create A Guardrail",
-				"description": "Add a guardrail; it is in force at once, in every World.",
-				"operationId": "create_a_guardrail_api_graphs__graph__guardrails_post",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/GuardrailIn"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/GuardrailOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/guardrails/matches": {
-			"get": {
-				"tags": ["ontology"],
-				"summary": "Guardrail Matches",
-				"description": "What a target would match in the active versions, and why it cannot be saved, before it is.",
-				"operationId": "guardrail_matches_api_graphs__graph__guardrails_matches_get",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "target",
-						"in": "query",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Target"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/TargetMatches"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/api/graphs/{graph}/tags": {
 			"get": {
 				"tags": ["ontology"],
@@ -6191,119 +6032,6 @@
 								}
 							}
 						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/graphs/{graph}/guardrails/{rail_id}": {
-			"patch": {
-				"tags": ["ontology"],
-				"summary": "Change Guardrail",
-				"description": "Rename a guardrail, or change its rule or target.",
-				"operationId": "change_guardrail_api_graphs__graph__guardrails__rail_id__patch",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "rail_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Rail Id"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/GuardrailPatch"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/GuardrailOut"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			},
-			"delete": {
-				"tags": ["ontology"],
-				"summary": "Remove Guardrail",
-				"description": "Delete a guardrail.",
-				"operationId": "remove_guardrail_api_graphs__graph__guardrails__rail_id__delete",
-				"security": [
-					{
-						"HTTPBearer": []
-					}
-				],
-				"parameters": [
-					{
-						"name": "graph",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"title": "Graph"
-						}
-					},
-					{
-						"name": "rail_id",
-						"in": "path",
-						"required": true,
-						"schema": {
-							"type": "string",
-							"format": "uuid",
-							"title": "Rail Id"
-						}
-					}
-				],
-				"responses": {
-					"204": {
-						"description": "Successful Response"
 					},
 					"422": {
 						"description": "Validation Error",
@@ -6601,7 +6329,7 @@
 			"post": {
 				"tags": ["ontology"],
 				"summary": "Query",
-				"description": "Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out.",
+				"description": "Run a QueryPlan in its World; the run is recorded, values left out.",
 				"operationId": "query_api_graphs__graph__query_post",
 				"security": [
 					{
@@ -8333,6 +8061,62 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/worlds/preview": {
+			"post": {
+				"tags": ["graph data"],
+				"summary": "World Preview",
+				"description": "What a World as drafted would hold, for the World dialog: records per type, and a neighbourhood's seeds and\nmembers. It is checked as a save would check it (``world.invalid``); nothing is saved.",
+				"operationId": "world_preview_api_graphs__graph__worlds_preview_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WorldIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorldPreview"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/edges/counts": {
 			"get": {
 				"tags": ["graph data"],
@@ -9365,6 +9149,171 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Hidden"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/sessions/{session_id}/hidden/fix": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Fix",
+				"description": "Write the Fix of a model the session hides from its LLM: Invana's proposal of one step adding it at Metadata\nonly to the policy that hides it; no LLM is asked, and nothing changes until the step is accepted.",
+				"operationId": "fix_api_assistant_sessions__session_id__hidden_fix_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/FixIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/sessions/{session_id}/cap/fix": {
+			"post": {
+				"tags": ["assistant"],
+				"summary": "Fix No Cap",
+				"description": "Write the Fix of an LLM connection with no cap: Invana's proposal of one step attaching Metadata only as its\ncap; no LLM is asked, and nothing is attached until the step is accepted.",
+				"operationId": "fix_no_cap_api_assistant_sessions__session_id__cap_fix_post",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CapFixIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProposalOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/assistant/sessions/{session_id}/fixes": {
+			"get": {
+				"tags": ["assistant"],
+				"summary": "Fixes",
+				"description": "The session's Fixes with an open step, oldest first, so its banner shows them after a reload.",
+				"operationId": "fixes_api_assistant_sessions__session_id__fixes_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "session_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Session Id"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ProposalOut"
+									},
+									"title": "Response Fixes Api Assistant Sessions  Session Id  Fixes Get"
 								}
 							}
 						}
@@ -11509,6 +11458,55 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Matched"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/policies/sealed": {
+			"post": {
+				"tags": ["policies"],
+				"summary": "Sealed",
+				"description": "Each Which records filter on a field the tabs seal, and the row that seals it: what Save would refuse as\n``policy.invalid``; nothing is saved.",
+				"operationId": "sealed_api_policies_sealed_post",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PolicyIn"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/SealedFilter"
+									},
+									"type": "array",
+									"title": "Response Sealed Api Policies Sealed Post"
 								}
 							}
 						}
@@ -13966,7 +13964,6 @@
 					"model_repaired",
 					"index_dropped",
 					"world_changed",
-					"guardrail_changed",
 					"llm_defaults_changed",
 					"board_read",
 					"storage_changed",
@@ -15076,6 +15073,106 @@
 				"title": "AggregateSource",
 				"description": "An aggregate over a plan, read in the board's World; the plan never names a World of its own."
 			},
+			"AllOf-Input": {
+				"properties": {
+					"all": {
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Filter"
+								},
+								{
+									"$ref": "#/components/schemas/AllOf-Input"
+								},
+								{
+									"$ref": "#/components/schemas/AnyOf-Input"
+								}
+							]
+						},
+						"type": "array",
+						"title": "All"
+					}
+				},
+				"type": "object",
+				"required": ["all"],
+				"title": "AllOf",
+				"description": "A group that holds when every one of its conditions holds."
+			},
+			"AllOf-Output": {
+				"properties": {
+					"all": {
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Filter"
+								},
+								{
+									"$ref": "#/components/schemas/AllOf-Output"
+								},
+								{
+									"$ref": "#/components/schemas/AnyOf-Output"
+								}
+							]
+						},
+						"type": "array",
+						"title": "All"
+					}
+				},
+				"type": "object",
+				"required": ["all"],
+				"title": "AllOf",
+				"description": "A group that holds when every one of its conditions holds."
+			},
+			"AnyOf-Input": {
+				"properties": {
+					"any": {
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Filter"
+								},
+								{
+									"$ref": "#/components/schemas/AllOf-Input"
+								},
+								{
+									"$ref": "#/components/schemas/AnyOf-Input"
+								}
+							]
+						},
+						"type": "array",
+						"title": "Any"
+					}
+				},
+				"type": "object",
+				"required": ["any"],
+				"title": "AnyOf",
+				"description": "A group that holds when at least one of its conditions holds."
+			},
+			"AnyOf-Output": {
+				"properties": {
+					"any": {
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Filter"
+								},
+								{
+									"$ref": "#/components/schemas/AllOf-Output"
+								},
+								{
+									"$ref": "#/components/schemas/AnyOf-Output"
+								}
+							]
+						},
+						"type": "array",
+						"title": "Any"
+					}
+				},
+				"type": "object",
+				"required": ["any"],
+				"title": "AnyOf",
+				"description": "A group that holds when at least one of its conditions holds."
+			},
 			"ApiKeyIn": {
 				"properties": {
 					"name": {
@@ -15657,6 +15754,18 @@
 				"required": ["model", "type", "kind", "options", "suggested"],
 				"title": "Candidates",
 				"description": "What each field of one type may read, and the suggested pick."
+			},
+			"CapFixIn": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id"],
+				"title": "CapFixIn"
 			},
 			"Capability": {
 				"type": "string",
@@ -18902,6 +19011,17 @@
 				"title": "Fit",
 				"description": "How one policy fits the agent's job: what it lacks, what it gives beyond it, and the steps it would refuse."
 			},
+			"FixIn": {
+				"properties": {
+					"model": {
+						"type": "string",
+						"title": "Model"
+					}
+				},
+				"type": "object",
+				"required": ["model"],
+				"title": "FixIn"
+			},
 			"Focus": {
 				"properties": {
 					"rows": {
@@ -19303,10 +19423,6 @@
 						"type": "integer",
 						"title": "Worlds"
 					},
-					"guardrails": {
-						"type": "integer",
-						"title": "Guardrails"
-					},
 					"drift": {
 						"anyOf": [
 							{
@@ -19379,7 +19495,6 @@
 					"drafts",
 					"loads",
 					"worlds",
-					"guardrails",
 					"drift",
 					"drift_checked_at",
 					"breaking",
@@ -19488,103 +19603,6 @@
 				"required": ["property"],
 				"title": "GroupBy",
 				"description": "What an aggregate groups by: a property of the node at path position ``at`` (0 the start, ``i`` ``steps[i-1]``),\na date or datetime one optionally cut to a ``bucket``."
-			},
-			"GuardrailIn": {
-				"properties": {
-					"name": {
-						"type": "string",
-						"title": "Name"
-					},
-					"rule": {
-						"$ref": "#/components/schemas/GuardrailRule"
-					},
-					"target": {
-						"type": "string",
-						"title": "Target"
-					}
-				},
-				"type": "object",
-				"required": ["name", "rule", "target"],
-				"title": "GuardrailIn",
-				"description": "A new guardrail."
-			},
-			"GuardrailOut": {
-				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid",
-						"title": "Id"
-					},
-					"name": {
-						"type": "string",
-						"title": "Name"
-					},
-					"rule": {
-						"$ref": "#/components/schemas/GuardrailRule"
-					},
-					"target": {
-						"type": "string",
-						"title": "Target"
-					},
-					"matches": {
-						"type": "integer",
-						"title": "Matches"
-					},
-					"updated_at": {
-						"type": "string",
-						"format": "date-time",
-						"title": "Updated At"
-					}
-				},
-				"type": "object",
-				"required": ["id", "name", "rule", "target", "matches", "updated_at"],
-				"title": "GuardrailOut",
-				"description": "A guardrail and how many properties it matches in the active versions."
-			},
-			"GuardrailPatch": {
-				"properties": {
-					"name": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Name"
-					},
-					"rule": {
-						"anyOf": [
-							{
-								"$ref": "#/components/schemas/GuardrailRule"
-							},
-							{
-								"type": "null"
-							}
-						]
-					},
-					"target": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Target"
-					}
-				},
-				"type": "object",
-				"title": "GuardrailPatch",
-				"description": "What to change on a guardrail; a field left out stays."
-			},
-			"GuardrailRule": {
-				"type": "string",
-				"enum": ["never_leaves", "masked"],
-				"title": "GuardrailRule",
-				"description": "What a guardrail does to its target."
 			},
 			"HTTPValidationError": {
 				"properties": {
@@ -19904,7 +19922,7 @@
 					"detail"
 				],
 				"title": "HistoryEventOut",
-				"description": "One governance event of a Graph: what happened, who did it, and what it names in its detail."
+				"description": "One change to a Graph: what happened, who did it, and what it names in its detail."
 			},
 			"HistoryOut": {
 				"properties": {
@@ -20551,7 +20569,7 @@
 			},
 			"Level": {
 				"type": "string",
-				"enum": ["hidden", "metadata_only", "masked", "readable"],
+				"enum": ["sealed", "hidden", "metadata_only", "masked", "readable"],
 				"title": "Level",
 				"description": "How much of one field a reader gets, lowest first."
 			},
@@ -21745,22 +21763,6 @@
 				"title": "MappingIn",
 				"description": "A draft's new mapping."
 			},
-			"Match": {
-				"properties": {
-					"property": {
-						"type": "string",
-						"title": "Property"
-					},
-					"reason": {
-						"type": "string",
-						"title": "Reason"
-					}
-				},
-				"type": "object",
-				"required": ["property", "reason"],
-				"title": "Match",
-				"description": "A property a target matches, and why."
-			},
 			"Matched": {
 				"properties": {
 					"matched": {
@@ -22479,6 +22481,64 @@
 				"required": ["now", "after", "fields", "paths", "fresh"],
 				"title": "MoveOut",
 				"description": "What sending an agent to another LLM changes: where it sends, and each field and path that changes."
+			},
+			"NeighbourhoodIn-Input": {
+				"properties": {
+					"seed": {
+						"$ref": "#/components/schemas/Seed-Input"
+					},
+					"hops": {
+						"type": "integer",
+						"title": "Hops",
+						"default": 1
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in", "both"],
+						"title": "Direction",
+						"default": "both"
+					},
+					"via": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Via"
+					}
+				},
+				"type": "object",
+				"required": ["seed", "via"],
+				"title": "NeighbourhoodIn",
+				"description": "A neighbourhood: the seed, how many steps, which way, and the edge types (``Model.edge``) a step may take."
+			},
+			"NeighbourhoodIn-Output": {
+				"properties": {
+					"seed": {
+						"$ref": "#/components/schemas/Seed-Output"
+					},
+					"hops": {
+						"type": "integer",
+						"title": "Hops",
+						"default": 1
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in", "both"],
+						"title": "Direction",
+						"default": "both"
+					},
+					"via": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Via"
+					}
+				},
+				"type": "object",
+				"required": ["seed", "via"],
+				"title": "NeighbourhoodIn",
+				"description": "A neighbourhood: the seed, how many steps, which way, and the edge types (``Model.edge``) a step may take."
 			},
 			"NewApiKeyOut": {
 				"properties": {
@@ -23780,25 +23840,6 @@
 				"title": "PendingOut",
 				"description": "Where a sign-in stands while the form waits."
 			},
-			"PeopleField": {
-				"properties": {
-					"graph": {
-						"type": "string",
-						"title": "Graph"
-					},
-					"target": {
-						"type": "string",
-						"title": "Target"
-					},
-					"level": {
-						"$ref": "#/components/schemas/Level"
-					}
-				},
-				"type": "object",
-				"required": ["graph", "target", "level"],
-				"title": "PeopleField",
-				"description": "A field the Graph's people rules lower below Readable, and the most they let through."
-			},
 			"PerDay": {
 				"properties": {
 					"day": {
@@ -24443,13 +24484,6 @@
 						"type": "array",
 						"title": "Graphs"
 					},
-					"people": {
-						"items": {
-							"$ref": "#/components/schemas/PeopleField"
-						},
-						"type": "array",
-						"title": "People"
-					},
 					"changed_by": {
 						"anyOf": [
 							{
@@ -24475,7 +24509,6 @@
 					"version",
 					"attached",
 					"graphs",
-					"people",
 					"changed_by",
 					"updated_at"
 				],
@@ -24725,6 +24758,18 @@
 					"detail": {
 						"type": "string",
 						"title": "Detail"
+					},
+					"connection_id": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connection Id"
 					}
 				},
 				"type": "object",
@@ -24959,9 +25004,21 @@
 						"title": "Session Id"
 					},
 					"turn_id": {
-						"type": "string",
-						"format": "uuid",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Turn Id"
+					},
+					"author": {
+						"type": "string",
+						"enum": ["agent", "invana"],
+						"title": "Author"
 					},
 					"summary": {
 						"type": "string",
@@ -24985,6 +25042,7 @@
 					"id",
 					"session_id",
 					"turn_id",
+					"author",
 					"summary",
 					"created_at",
 					"steps"
@@ -26450,6 +26508,37 @@
 				"title": "ScopedRead",
 				"description": "Nodes and the edges among them, by model names, inside a World."
 			},
+			"SealedFilter": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"target": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "type", "property", "target"],
+				"title": "SealedFilter",
+				"description": "A Which records filter on a field the same policy seals: the policy cannot be saved while one is left."
+			},
 			"SearchItem": {
 				"properties": {
 					"item": {
@@ -26637,7 +26726,6 @@
 					"database",
 					"usage",
 					"performance",
-					"guardrails",
 					"model",
 					"type",
 					"records",
@@ -26649,6 +26737,64 @@
 				],
 				"title": "Section",
 				"description": "One Studio page of an area."
+			},
+			"Seed-Input": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"where": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Filter"
+							},
+							{
+								"$ref": "#/components/schemas/AllOf-Input"
+							},
+							{
+								"$ref": "#/components/schemas/AnyOf-Input"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Where"
+					}
+				},
+				"type": "object",
+				"required": ["type"],
+				"title": "Seed",
+				"description": "The node or nodes a neighbourhood grows from: a node type, as ``Model.type``, and the condition they hold."
+			},
+			"Seed-Output": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"where": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Filter"
+							},
+							{
+								"$ref": "#/components/schemas/AllOf-Output"
+							},
+							{
+								"$ref": "#/components/schemas/AnyOf-Output"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Where"
+					}
+				},
+				"type": "object",
+				"required": ["type"],
+				"title": "Seed",
+				"description": "The node or nodes a neighbourhood grows from: a node type, as ``Model.type``, and the condition they hold."
 			},
 			"SeesNothing": {
 				"properties": {
@@ -27440,7 +27586,7 @@
 			},
 			"Side": {
 				"type": "string",
-				"enum": ["job", "cap", "people", "settings"]
+				"enum": ["job", "cap", "settings"]
 			},
 			"SignIn": {
 				"properties": {
@@ -28586,36 +28732,6 @@
 				"required": ["tag", "properties"],
 				"title": "TagUse",
 				"description": "A tag carried in the active versions, and how many properties it reaches."
-			},
-			"TargetMatches": {
-				"properties": {
-					"target": {
-						"type": "string",
-						"title": "Target"
-					},
-					"matches": {
-						"items": {
-							"$ref": "#/components/schemas/Match"
-						},
-						"type": "array",
-						"title": "Matches"
-					},
-					"problem": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Problem"
-					}
-				},
-				"type": "object",
-				"required": ["target", "matches", "problem"],
-				"title": "TargetMatches",
-				"description": "What a guardrail target would match in the active versions, before it is saved."
 			},
 			"TextIn": {
 				"properties": {
@@ -30374,6 +30490,34 @@
 						"type": "boolean",
 						"title": "Include Missing",
 						"default": false
+					},
+					"conditions": {
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Filter"
+								},
+								{
+									"$ref": "#/components/schemas/AllOf-Input"
+								},
+								{
+									"$ref": "#/components/schemas/AnyOf-Input"
+								}
+							]
+						},
+						"type": "object",
+						"title": "Conditions",
+						"default": {}
+					},
+					"neighbourhood": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/NeighbourhoodIn-Input"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
@@ -30466,6 +30610,33 @@
 						"type": "boolean",
 						"title": "Include Missing"
 					},
+					"conditions": {
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Filter"
+								},
+								{
+									"$ref": "#/components/schemas/AllOf-Output"
+								},
+								{
+									"$ref": "#/components/schemas/AnyOf-Output"
+								}
+							]
+						},
+						"type": "object",
+						"title": "Conditions"
+					},
+					"neighbourhood": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/NeighbourhoodIn-Output"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -30505,6 +30676,8 @@
 					"bbox",
 					"regions",
 					"include_missing",
+					"conditions",
+					"neighbourhood",
 					"updated_at",
 					"lens",
 					"counts",
@@ -30645,6 +30818,40 @@
 						],
 						"title": "Include Missing"
 					},
+					"conditions": {
+						"anyOf": [
+							{
+								"additionalProperties": {
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/Filter"
+										},
+										{
+											"$ref": "#/components/schemas/AllOf-Input"
+										},
+										{
+											"$ref": "#/components/schemas/AnyOf-Input"
+										}
+									]
+								},
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Conditions"
+					},
+					"neighbourhood": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/NeighbourhoodIn-Input"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"set_window": {
 						"type": "boolean",
 						"title": "Set Window",
@@ -30654,11 +30861,57 @@
 						"type": "boolean",
 						"title": "Set Bbox",
 						"default": false
+					},
+					"set_neighbourhood": {
+						"type": "boolean",
+						"title": "Set Neighbourhood",
+						"default": false
 					}
 				},
 				"type": "object",
 				"title": "WorldPatch",
-				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window and box are replaced whole: send both window ends (or none) and the whole box (or none)."
+				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window, box and neighbourhood are replaced whole: send both window ends (or none), the whole box (or none)\nand the whole neighbourhood (or none)."
+			},
+			"WorldPreview": {
+				"properties": {
+					"types": {
+						"items": {
+							"$ref": "#/components/schemas/TypeCount"
+						},
+						"type": "array",
+						"title": "Types"
+					},
+					"seeds": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Seeds"
+					},
+					"members": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Members"
+					},
+					"too_large": {
+						"type": "boolean",
+						"title": "Too Large"
+					}
+				},
+				"type": "object",
+				"required": ["types", "seeds", "members", "too_large"],
+				"title": "WorldPreview",
+				"description": "What a World as drafted would hold, counted in the database; nothing is saved."
 			},
 			"WorldSummary": {
 				"properties": {
@@ -30745,6 +30998,33 @@
 						"type": "boolean",
 						"title": "Include Missing"
 					},
+					"conditions": {
+						"additionalProperties": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Filter"
+								},
+								{
+									"$ref": "#/components/schemas/AllOf-Output"
+								},
+								{
+									"$ref": "#/components/schemas/AnyOf-Output"
+								}
+							]
+						},
+						"type": "object",
+						"title": "Conditions"
+					},
+					"neighbourhood": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/NeighbourhoodIn-Output"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -30764,6 +31044,8 @@
 					"bbox",
 					"regions",
 					"include_missing",
+					"conditions",
+					"neighbourhood",
 					"updated_at"
 				],
 				"title": "WorldSummary",
@@ -31633,12 +31915,20 @@
 						"type": "array",
 						"title": "Where",
 						"default": []
+					},
+					"edge_where": {
+						"items": {
+							"$ref": "#/components/schemas/Filter"
+						},
+						"type": "array",
+						"title": "Edge Where",
+						"default": []
 					}
 				},
 				"type": "object",
 				"required": ["via", "to"],
 				"title": "Step",
-				"description": "One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``."
+				"description": "One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``.\n\n``where`` filters the node it reaches; ``edge_where`` the edge it crosses, which only an edge type has."
 			},
 			"invana__backend__ontology__queryplan__log__RunDetail": {
 				"properties": {

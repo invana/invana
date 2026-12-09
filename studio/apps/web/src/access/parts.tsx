@@ -367,6 +367,7 @@ export function RemovableChip({
 
 /** A rung's colour as a swatch and as text: the tone the kit gives it, never chosen here. */
 export const SWATCH: Record<AccessTone, { bg: string; text: string }> = {
+	foreground: { bg: "bg-foreground", text: "text-foreground" },
 	destructive: { bg: "bg-destructive", text: "text-destructive" },
 	muted: { bg: "bg-muted-foreground", text: "text-muted-foreground" },
 	info: { bg: "bg-info", text: "text-info" },

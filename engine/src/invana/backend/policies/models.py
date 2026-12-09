@@ -39,10 +39,16 @@ def _enum(kind: type[StrEnum], name: str) -> Enum:
 class Level(StrEnum):
     """How much of one field a reader gets, lowest first."""
 
+    SEALED = "sealed"  # nothing, and the agent's reads never use it: no filter, sort, group or count on it
     HIDDEN = "hidden"  # nothing, not even the name
     METADATA_ONLY = "metadata_only"  # the name and kind, never a value
     MASKED = "masked"  # a stand-in per value
     READABLE = "readable"  # the value as stored
+
+    @property
+    def unnamed(self) -> bool:
+        """Whether the LLM may not even know the field is there: Sealed or Hidden."""
+        return self in (Level.SEALED, Level.HIDDEN)
 
 
 LEVELS = list(Level)  # in order: a lower index is stricter

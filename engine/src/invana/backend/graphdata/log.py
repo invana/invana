@@ -1,12 +1,10 @@
 """A load's log read back: the values it changed, the rows it refused, and the file it read.
 
-Every read is shaped by the Graph's guardrails, as the log keeps what Undo needs:
-a ``masked`` value reads as •••, a ``never_leaves`` one is left out, and a refused
-row's columns are masked through the load's mapping::
+Every value reads as it was logged, as the Graph's owner sees every value and Undo needs them::
 
-    page = await load_changes(session, graph, load, property="runways", limit=50)
-    refused = await load_refusals(session, graph, load)
-    async for line in refusals_csv(session, graph, load): ...     # the refused rows, with a reason column
+    page = await load_changes(session, load, property="runways", limit=50)
+    refused = await load_refusals(session, load)
+    async for line in refusals_csv(session, load): ...     # the refused rows, with a reason column
     name, chunks = await load_file(acting, load)                   # the uploaded file, through storage
 """
 
@@ -22,15 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.storage import storage
 from invana.backend.core.errors import NotFound
-from invana.backend.graphdata.check import Mapping
 from invana.backend.graphdata.loads import Load, LoadChange, LoadRecord, LoadRefusal, RecordKind
 from invana.backend.graphdata.records import LoadRef, load_refs
 from invana.backend.graphdata.run import Acting
-from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Model, ModelVersion
-from invana.backend.ontology.models.store import version_view
-from invana.backend.ontology.scope.guardrails import GuardrailRule, guarded
-from invana.backend.ontology.scope.scope import MASK
 
 CSV_PAGE = 1_000  # refusals read at a time for the CSV
 
@@ -56,41 +48,11 @@ class RefusalRow(BaseModel):
     property: str | None
     code: str
     message: str
-    values: dict[str, Any]  # the row as read, guarded
-
-
-async def _rules(session: AsyncSession, graph: Graph, load: Load) -> dict[str, GuardrailRule]:
-    """Property → its guardrail rule, for the type the load wrote."""
-    model = await session.get(Model, load.model_id)
-    version = await session.get(ModelVersion, load.version_id)
-    assert model is not None and version is not None
-    content = await version_view(session, version)
-    name = next((t.name for t in [*content.node_types, *content.edge_types] if t.key == load.type_key), None)
-    rails = await guarded(session, graph)
-    return dict(rails.properties.get(f"{model.name}.{name}", {}))
-
-
-def _shown(rule: GuardrailRule | None, value: Any) -> Any:
-    return MASK if rule is GuardrailRule.MASKED and value is not None else value
-
-
-def _row(load: Load, rules: dict[str, GuardrailRule], values: dict[str, Any]) -> dict[str, Any]:
-    """A source row, each column guarded by the property the load's mapping feeds from it."""
-    mapping = Mapping.model_validate(load.mapping)
-    fed = {c: p for c, p in mapping.columns.items() if p is not None}
-    for prop, pair in mapping.points.items():
-        fed.update(dict.fromkeys(pair, prop))
-    out = {}
-    for column, value in values.items():
-        rule = rules.get(fed.get(column, ""))
-        if rule is not GuardrailRule.NEVER_LEAVES:
-            out[column] = _shown(rule, value)
-    return out
+    values: dict[str, Any]  # the row as read
 
 
 async def load_changes(
     session: AsyncSession,
-    graph: Graph,
     load: Load,
     *,
     q: str | None = None,
@@ -100,7 +62,6 @@ async def load_changes(
     limit: int = 50,
 ) -> list[ChangeRow]:
     """The values ``load`` wrote, in write order, after the change ``after``; ``q`` matches the record key."""
-    rules = await _rules(session, graph, load)
     query = (
         select(LoadChange, LoadRecord.kind)
         .join(LoadRecord, (LoadRecord.load_id == LoadChange.load_id) & (LoadRecord.record_key == LoadChange.record_key))
@@ -114,11 +75,7 @@ async def load_changes(
         query = query.where(LoadChange.property == property)
     if after is not None:
         query = query.where(LoadChange.id > after)
-    rows = [
-        (c, k)
-        for c, k in await session.execute(query.order_by(LoadChange.id).limit(limit))
-        if rules.get(c.property) is not GuardrailRule.NEVER_LEAVES
-    ]
+    rows = list(await session.execute(query.order_by(LoadChange.id).limit(limit)))
     since = await _since(session, load, [c for c, _ in rows])
     refs = await load_refs(session, set(since.values()))
     return [
@@ -127,8 +84,8 @@ async def load_changes(
             record_key=c.record_key,
             kind=k,
             property=c.property,
-            before=_shown(rules.get(c.property), c.before),
-            after=_shown(rules.get(c.property), c.after),
+            before=c.before,
+            after=c.after,
             since=refs.get(since[c.id]) if c.id in since else None,
         )
         for c, k in rows
@@ -162,10 +119,9 @@ async def _since(session: AsyncSession, load: Load, changes: list[LoadChange]) -
 
 
 async def load_refusals(
-    session: AsyncSession, graph: Graph, load: Load, *, after: int | None = None, limit: int = 50
+    session: AsyncSession, load: Load, *, after: int | None = None, limit: int = 50
 ) -> list[RefusalRow]:
     """The reasons ``load`` kept rows out, in row order, after the refusal ``after``."""
-    rules = await _rules(session, graph, load)
     query = select(LoadRefusal).where(LoadRefusal.load_id == load.id)
     if after is not None:
         query = query.where(LoadRefusal.id > after)
@@ -178,15 +134,14 @@ async def load_refusals(
             property=r.property,
             code=r.code,
             message=r.message,
-            values=_row(load, rules, r.values),
+            values=r.values,
         )
         for r in found
     ]
 
 
-async def refusals_csv(session: AsyncSession, graph: Graph, load: Load) -> AsyncIterator[str]:
+async def refusals_csv(session: AsyncSession, load: Load) -> AsyncIterator[str]:
     """The refused rows as CSV, the source's columns then ``reason`` (every reason of a row, joined)."""
-    rules = await _rules(session, graph, load)
     columns = [c for c in load.columns if c != "reason"]
 
     def line(values: list[Any]) -> str:
@@ -210,7 +165,7 @@ async def refusals_csv(session: AsyncSession, graph: Graph, load: Load) -> Async
                 yield line([*(current[1].get(c, "") for c in columns), "; ".join(current[2])])
                 current = None
             if current is None:
-                current = (r.row, _row(load, rules, r.values), [])
+                current = (r.row, r.values, [])
             current[2].append(r.message)
         last = page[-1].id
     if current is not None:

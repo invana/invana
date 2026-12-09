@@ -1,11 +1,11 @@
-"""Check a QueryPlan against the active versions, its World and the guardrails, and resolve it.
+"""Check a QueryPlan against the active versions and its World, and resolve it.
 
 A valid plan comes back as a ``Resolved``: the ``Match`` a compiler turns into a
 query (labels, types and keys only) and the World's Scope, which adds the
-World's filters to every node and edge on the path and names and guards the
-result. An invalid one comes back as its issues, every one at once. A
-``Touched`` passed in is filled with what the plan resolved to, refused or not,
-so the query log can count a model's usage::
+World's filters to every node and edge on the path and names the result. An
+invalid one comes back as its issues, every one at once. A ``Touched`` passed in
+is filled with what the plan resolved to, refused or not, so the query log can
+count a model's usage::
 
     touched = Touched()
     resolved, issues = await validate(session, graph, plan, principal, touched)
@@ -32,22 +32,9 @@ from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import EdgeTypeShape, NodeTypeShape, Property, Range
 from invana.backend.ontology.models.hierarchy import labels, lineage
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.queryplan.ir import Aggregate, Filter, Measure, PlanIssue, QueryPlan, Step
-from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule
+from invana.backend.ontology.queryplan.ir import Aggregate, Filter, Measure, PlanIssue, QueryPlan, Step, filter_problem
 from invana.backend.ontology.scope.scope import WorldScope, world_scope
 from invana.backend.ontology.stitches import StitchKind, StitchMatch, StitchOut, StitchState, list_stitches
-
-ORDERED = {Range.INT, Range.FLOAT, Range.MONEY, Range.DATE, Range.DATETIME, Range.STRING}
-OPS_BY_RANGE = {  # which ops a property's range takes; point takes none
-    "eq": set(Range) - {Range.POINT},
-    "ne": set(Range) - {Range.POINT},
-    "in": set(Range) - {Range.POINT},
-    "lt": ORDERED,
-    "lte": ORDERED,
-    "gt": ORDERED,
-    "gte": ORDERED,
-    "contains": {Range.STRING},
-}
 
 
 @dataclass
@@ -127,9 +114,8 @@ async def _scope(
 
 
 class _Check:
-    def __init__(self, scope: _Scope, guards: Guarded, touched: Touched) -> None:
+    def __init__(self, scope: _Scope, touched: Touched) -> None:
         self.scope = scope
-        self.guards = guards
         self.touched = touched
         self.issues: list[PlanIssue] = []
 
@@ -144,9 +130,6 @@ class _Check:
 
     def node_type(self, name: str, where: str) -> NodeTypeShape | None:
         if name in self.scope.seen_types:
-            if name in self.guards.types:
-                self.issue("plan.guarded", where, f"{name} never leaves this Graph.")
-                return None
             shape = self.scope.seen_types[name]
             self.touch(name.partition(".")[0], shape.key)
             return shape
@@ -163,19 +146,18 @@ class _Check:
             self.issue("plan.bad_step", where, f"{type_name} is abstract and has no subtypes to read.")
         return found
 
-    def filters(self, type_name: str, shape: NodeTypeShape, where: list[Filter], at: str) -> list[MatchFilter]:
+    def filters(
+        self, type_name: str, shape: NodeTypeShape | EdgeTypeShape, where: list[Filter], at: str
+    ) -> list[MatchFilter]:
+        """``where`` on ``type_name`` in database keys; each filter that does not fit is an issue at ``at``."""
         found = []
         for i, f in enumerate(where):
-            here = f"{at}.where[{i}]"
+            here = f"{at}[{i}]"
             prop = next((p for p in shape.properties if p.name == f.property), None)
             if prop is None:
                 self.issue("plan.unknown_property", here, f"{type_name} has no property {f.property}.")
-            elif self.guards.rule(type_name, prop.name) is GuardrailRule.NEVER_LEAVES:
-                self.issue("plan.guarded", here, f"{type_name}.{prop.name} never leaves this Graph.")
-            elif prop.range not in OPS_BY_RANGE[f.op]:
-                self.issue("plan.bad_filter", here, f"{f.op} does not fit {type_name}.{prop.name}, a {prop.range}.")
-            elif f.op == "in" and not isinstance(f.value, list):
-                self.issue("plan.bad_filter", here, f"in takes a list of values for {type_name}.{prop.name}.")
+            elif problem := filter_problem(type_name, prop, f):
+                self.issue("plan.bad_filter", here, problem)
             else:
                 self.touched.filtered.add(f"{shape.key}:{prop.name}")
                 found.append(MatchFilter(key=prop.db_key, op=f.op, value=f.value))
@@ -227,13 +209,16 @@ def _edge_hop(check: _Check, resolved: Resolved, step: Step, before: str, at: st
     if not _joins(scope, (source, end), before, step.to, step.direction):
         check.issue("plan.bad_step", at, f"{step.via} does not join {before} {step.direction} to {step.to}.")
         return None
-    return MatchHop(type=edge.db_type, direction=step.direction, node=MatchNode(labels=[]))
+    edge_where = check.filters(step.via, edge, step.edge_where, f"{at}.edge_where")
+    return MatchHop(type=edge.db_type, direction=step.direction, node=MatchNode(labels=[]), edge_where=edge_where)
 
 
 def _stitch_hop(
     check: _Check, resolved: Resolved, step: Step, before: str, target: NodeTypeShape | None, at: str
 ) -> MatchHop | None:
     """The hop across a stitch, or ``None`` with an issue recorded."""
+    if step.edge_where:
+        check.issue("plan.bad_step", f"{at}.edge_where", f"{step.via} is a stitch, with no properties to filter on.")
     stitch = check.stitch(step.via, before, step.to, at)
     if stitch is None:
         return None
@@ -261,7 +246,7 @@ async def validate(
 ) -> tuple[Resolved | None, list[PlanIssue]]:
     """Resolve ``plan``, or return every issue that stops it; ``touched`` is filled with what it resolved to."""
     ws, scope = await _scope(session, graph, plan, principal)
-    check = _Check(scope, ws.guarded, touched if touched is not None else Touched())
+    check = _Check(scope, touched if touched is not None else Touched())
     resolved = Resolved(match=Match(start=MatchNode(labels=[]), limit=plan.limit), scope=ws)
     if ws.broken:
         check.issue("plan.out_of_world", "world", f"This World filters on {', '.join(ws.broken)}, which is gone.")
@@ -269,7 +254,7 @@ async def validate(
     start = check.node_type(plan.start.type, "start")
     if start is not None:
         resolved.node_types[plan.start.type] = start
-        where = check.filters(plan.start.type, start, plan.start.where, "start")
+        where = check.filters(plan.start.type, start, plan.start.where, "start.where")
         resolved.match.start = MatchNode(labels=check.labels(plan.start.type, "start"), where=where)
     before = plan.start.type
     for i, step in enumerate(plan.steps):
@@ -281,7 +266,7 @@ async def validate(
             hop = _stitch_hop(check, resolved, step, before, target, at)
         if target is not None:
             resolved.node_types[step.to] = target
-            where = check.filters(step.to, target, step.where, at)
+            where = check.filters(step.to, target, step.where, f"{at}.where")
             if hop is not None:
                 hop.node = MatchNode(labels=check.labels(step.to, f"{at}.to"), where=where)
                 resolved.match.hops.append(hop)
@@ -313,7 +298,7 @@ class _AggregateCheck:
         self.issues.append(PlanIssue(code=code, where=where, message=message))
 
     def prop(self, at: int, name: str, where: str, code: str) -> tuple[str, Property] | None:
-        """The property ``name`` of the node at ``at``, unless it is not there or guarded."""
+        """The property ``name`` of the node at ``at``, unless it is not there."""
         if not 0 <= at < len(self.types):
             self.issue(code, f"{where}.at", f"The path has {len(self.types)} nodes; {at} is not one of them.")
             return None
@@ -322,13 +307,6 @@ class _AggregateCheck:
         found = next((p for p in shape.properties if p.name == name), None)
         if found is None:
             self.issue("plan.unknown_property", f"{where}.property", f"{type_name} has no property {name}.")
-        elif self.resolved.scope.guarded.rule(type_name, found.name) in (
-            GuardrailRule.NEVER_LEAVES,
-            GuardrailRule.MASKED,
-        ):
-            self.issue(
-                "plan.guarded", f"{where}.property", f"{type_name}.{found.name} is guarded; it is not aggregated."
-            )
         else:
             self.used.append(f"{shape.key}:{found.name}")
             return type_name, found

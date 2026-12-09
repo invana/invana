@@ -40,6 +40,7 @@ import {
 import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
+import { useMarked } from "./marked";
 import {
 	JOBS,
 	type LlmInfo,
@@ -51,16 +52,17 @@ import { RowSwitch } from "./RowSwitch";
 
 const count = new Intl.NumberFormat();
 
-export function LlmsTab({ id }: { id: string }) {
+export function LlmsTab({ id, mark }: { id: string; mark?: string }) {
 	return (
 		<div className="flex flex-col gap-4">
-			<Llms id={id} />
+			<Llms id={id} mark={mark} />
 		</div>
 	);
 }
 
-function Llms({ id }: { id: string }) {
+function Llms({ id, mark }: { id: string; mark?: string }) {
 	const llms = useLlms(id);
+	const marked = useMarked(llms.data);
 	const set = useSetLlms(id);
 	const [trying, setTrying] = useState<LlmInfo | null>(null);
 
@@ -95,7 +97,11 @@ function Llms({ id }: { id: string }) {
 						</TableHeader>
 						<TableBody>
 							{(llms.data ?? []).map((llm) => (
-								<TableRow key={llm.id}>
+								<TableRow
+									key={llm.id}
+									ref={mark === llm.id ? marked : undefined}
+									className={mark === llm.id ? "bg-accent" : ""}
+								>
 									<TableCell>
 										<div className="flex items-center gap-2">
 											<span className="font-medium">{llm.title}</span>

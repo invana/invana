@@ -1,5 +1,5 @@
 /**
- * How a Graph's history reads. The engine answers governance events (an action
+ * How a Graph's history reads. The engine answers the Graph's changes (an action
  * and the detail it was written with) and a type's or draft's edits; this
  * words them, picks a glyph and a link, and names who acted.
  *
@@ -20,7 +20,6 @@ import {
 	Link2,
 	type LucideIcon,
 	Pencil,
-	ShieldCheck,
 	Trash2,
 	Undo2,
 	Upload,
@@ -63,7 +62,6 @@ export const CATEGORIES: {
 		actions: ["load_settled", "load_undone"],
 	},
 	{ id: "worlds", label: "Worlds", actions: ["world_changed"] },
-	{ id: "guardrails", label: "Guardrails", actions: ["guardrail_changed"] },
 	{
 		id: "assistant",
 		label: "Assistant",
@@ -85,7 +83,7 @@ export interface EventView {
 	link?: { label: string; to: string };
 }
 
-/** Which of a Graph's own things a World or guardrail event names, as it was or became. */
+/** Which of a Graph's own things a World event names, as it was or became. */
 function named(d: Detail): { name: string; made: boolean; gone: boolean } {
 	return {
 		name: text(d.name),
@@ -238,20 +236,6 @@ export function describeEvent(e: HistoryEvent, graph: string): EventView {
 					: {
 							label: "Open the World",
 							to: modelPaths.world(graph, w.name),
-						},
-			};
-		}
-		case "guardrail_changed": {
-			const r = named(d);
-			return {
-				icon: ShieldCheck,
-				what: `${r.made ? "Created" : r.gone ? "Deleted" : "Changed"} the guardrail ${r.name}`,
-				detail: "",
-				link: r.gone
-					? undefined
-					: {
-							label: "Open the guardrails",
-							to: modelPaths.guardrails(graph),
 						},
 			};
 		}

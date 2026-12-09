@@ -41,7 +41,6 @@ from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, N
 from invana.backend.ontology.models.diff import diff
 from invana.backend.ontology.models.hierarchy import Inherited, effective, geo_of
 from invana.backend.ontology.models.store import active_version, draft_version, get_model, list_models, version_content
-from invana.backend.ontology.scope.scope import MASK
 from invana.backend.ontology.stitches import StitchState, list_stitches
 from invana.backend.policies.errors import FieldRefused
 from invana.backend.policies.gateway import STAND_IN
@@ -303,6 +302,7 @@ async def read_type(run: ToolRun, args: ModelType) -> ToolResult:
                 )
             )
         acting = Acting(session, run.pool, run.principal, run.settings, run.record)
+        within = await run.within("read_type", model.name, found.name)
         try:
             records: int | str = (
                 await list_records(
@@ -311,7 +311,7 @@ async def read_type(run: ToolRun, args: ModelType) -> ToolResult:
                     model=model.name,
                     type=found.name,
                     limit=1,
-                    within=run.within(model.name, found.name),
+                    within=within,
                 )
             ).total
         except InvanaError as error:
@@ -341,16 +341,14 @@ def _filter_values(run: ToolRun, where: dict[str, str] | None) -> dict[str, str]
     return {k: held.swap_in(v, lambda _: True) for k, v in where.items()}
 
 
-def _cell(run: ToolRun, target: str, level: Level, value: Any, key: Any) -> Any:
+def _cell(run: ToolRun, target: str, level: Level, value: Any) -> Any:
     """One value as the LLM gets it at ``level``: the value, its stand-in, or ``None`` when it gets none."""
     if value is None or level not in (Level.READABLE, Level.MASKED):
         return None
-    if level is Level.READABLE and value != MASK:
+    if level is Level.READABLE:
         return value[:CELL_CHARS] + "…" if isinstance(value, str) and len(value) > CELL_CHARS else value
-    if run.gate is None:
-        return MASK
-    if value == MASK:  # people see •••: no real value to hold, so one stand-in per record
-        return run.gate.stand_ins.token(target, MASK, record=str(key))
+    if run.gate is None:  # no session to hold a stand-in: the LLM gets nothing
+        return None
     return run.gate.stand_ins.token(target, str(value))
 
 
@@ -393,6 +391,7 @@ async def find_records(run: ToolRun, args: FindRecords) -> ToolResult:
                 json.dumps({"model": model.name, "type": found.name, "where": where, "q": q}, ensure_ascii=False),
             )
         real = _filter_values(run, where)
+        within = await run.within("find_records", model.name, found.name)
         step = await _query_step(run, model.name, found.name, list(where or {}))
         acting = Acting(session, run.pool, run.principal, run.settings, run.record)
         started = time.perf_counter()
@@ -405,7 +404,7 @@ async def find_records(run: ToolRun, args: FindRecords) -> ToolResult:
                 where=real,
                 q=q,
                 limit=ROWS,
-                within=run.within(model.name, found.name),
+                within=within,
             )
         except BaseException:
             if step is not None and run.gate is not None:
@@ -422,11 +421,11 @@ async def find_records(run: ToolRun, args: FindRecords) -> ToolResult:
             row: dict[str, Any] = {}
             for c in columns:
                 target = f"{model.name}.{found.name}.{c}"
-                cell = _cell(run, target, levels[c], record.values.get(c), record.key)
+                cell = _cell(run, target, levels[c], record.values.get(c))
                 if cell is None:
                     continue
                 row[c] = cell
-                values[target] = levels[c] if record.values.get(c) != MASK else Level.MASKED
+                values[target] = levels[c]
                 if values[target] is Level.MASKED:
                     stand_ins[target] = stand_ins.get(target, 0) + 1
             rows.append(row)

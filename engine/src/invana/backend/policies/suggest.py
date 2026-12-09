@@ -36,7 +36,6 @@ from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.gateway import Gateway, as_text
@@ -161,7 +160,7 @@ async def _ask_llm(
 ) -> Suggestion | None:
     """The LLM's draft, or None when there is no LLM for drafting, it has no cap, or its answer cannot be read.
 
-    Only the names its cap lets through are sent: no field the cap or the Graph's guardrails hide, and no tool the
+    Only the names its cap lets through are sent: no field the cap hides, and no tool the
     cap leaves off. A tool not sent is matched by the names the instructions spell out, as without an LLM.
     """
     graphs, fields, tools = catalogue_of
@@ -180,13 +179,10 @@ async def _ask_llm(
             cap=cap,
             job_view=(v := graph_view(cap, g.id, models)),
             cap_view=v,
-            people=await guarded(session, g),
         )
         for g, models in graphs
     }
-    shown = [
-        f for f in fields if reach[f.graph.id].field(f"{f.model.name}.{f.type_name}", f.prop).level is not Level.HIDDEN
-    ]
+    shown = [f for f in fields if not reach[f.graph.id].field(f"{f.model.name}.{f.type_name}", f.prop).level.unnamed]
     offered = [t for t in tools if cap.tool(t.server.id, t.name) is not Mode.DENY]
     catalogue = "\n".join(
         [f"- {f.target} ({f.range})" for f in shown]

@@ -1,5 +1,5 @@
 /**
- * Govern › History on the shared airways Graph: the year grid and at least one
+ * Model › History on the shared airways Graph: the year grid and at least one
  * event row, grouped by day; an Action filter in the tree narrows the list; and
  * a type's History tab opens (its rows are the draft edits made to it).
  */
@@ -9,7 +9,7 @@ import { signIn } from "./users";
 
 const API = "http://localhost:8200";
 
-/** Make and delete a model as `e2e`, so the Graph has governance events written now, whatever else ran before. */
+/** Make and delete a model as `e2e`, so the Graph has changes written now, whatever else ran before. */
 async function makeEvents() {
 	const json = { "content-type": "application/json" };
 	const login = await fetch(`${API}/api/auth/login`, {
@@ -25,7 +25,7 @@ async function makeEvents() {
 	await fetch(`${at}/${name}`, { method: "DELETE", headers });
 }
 
-test("History shows the year grid and the Graph's events, and a type has a History tab", async ({
+test("History shows the year grid and the Graph's changes, and a type has a History tab", async ({
 	page,
 }) => {
 	await makeEvents();
@@ -33,7 +33,7 @@ test("History shows the year grid and the Graph's events, and a type has a Histo
 
 	await page.goto(`/g/${E2E_GRAPH}/model/history`);
 	await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
-	await expect(page.getByText("Governance events per day")).toBeVisible();
+	await expect(page.getByText("Changes per day")).toBeVisible();
 	await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
 	await expect(page.getByRole("row").nth(1)).toBeVisible();
 	await expect(

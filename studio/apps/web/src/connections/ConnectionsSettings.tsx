@@ -30,7 +30,7 @@ export function ConnectionsSettings({
 	const forNewGraph = useReturnToNewGraph();
 	const [graphDatabasesOnly, setGraphDatabasesOnly] = useState(true);
 	const list = () => go("connections");
-	const [first, second] = path;
+	const [first, second, ...rest] = path;
 
 	if (first === "new" && second) {
 		return (
@@ -56,7 +56,15 @@ export function ConnectionsSettings({
 		);
 	}
 	if (first) {
-		return <ConnectionPage id={first} tab={second} go={go} />;
+		// A switch's name may hold `/` (`qwen/qwen3`): what follows the tab is the one to mark.
+		return (
+			<ConnectionPage
+				id={first}
+				tab={second}
+				mark={rest.join("/") || undefined}
+				go={go}
+			/>
+		);
 	}
 	return <ConnectionsSection go={go} />;
 }

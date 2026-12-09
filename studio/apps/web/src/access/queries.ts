@@ -47,6 +47,7 @@ export type Suggestion =
 	components["schemas"]["invana__backend__policies__suggest__Suggestion"];
 export type UsedAs = components["schemas"]["AttachedAs"];
 export type Filter = components["schemas"]["Filter"];
+export type SealedFilter = components["schemas"]["SealedFilter"];
 export type Matched = components["schemas"]["Matched"];
 export type Preview = components["schemas"]["Preview"];
 export type StoreView = components["schemas"]["StoreView"];
@@ -216,6 +217,26 @@ export function useRecordsCount(graph: string, type: string, where: Filter[]) {
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.POST("/api/policies/records/count", {
 				body: { graph, type, where },
+				signal,
+			});
+			return data ?? fail(error);
+		},
+	});
+}
+
+/**
+ * Each Which records filter on a field the tabs seal, with the row that seals it: what Save would refuse as
+ * `policy.invalid`. The engine resolves every target (a field, a type, `*`, a tag); nothing is saved.
+ */
+export function useSealedFilters(tabs: PolicyIn) {
+	const { models, fields, records } = tabs;
+	return useQuery<SealedFilter[]>({
+		queryKey: ["policies", "sealed", models, fields, records],
+		placeholderData: keepPreviousData,
+		queryFn: async ({ signal }) => {
+			if (records.length === 0) return [];
+			const { data, error } = await api.POST("/api/policies/sealed", {
+				body: { ...tabs, name: "Draft" },
 				signal,
 			});
 			return data ?? fail(error);

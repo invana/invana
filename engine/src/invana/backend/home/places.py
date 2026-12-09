@@ -69,7 +69,6 @@ class Section(StrEnum):
     DATABASE = "database"
     USAGE = "usage"  # Health › Usage
     PERFORMANCE = "performance"  # Health › Performance
-    GUARDRAILS = "guardrails"
     MODEL = "model"
     TYPE = "type"
     RECORDS = "records"
@@ -299,7 +298,6 @@ async def place_ref(session: AsyncSession, row: UserPlace | UserRecent) -> Place
         Section.DATABASE: ["Database"],
         Section.USAGE: ["Usage"],
         Section.PERFORMANCE: ["Performance"],
-        Section.GUARDRAILS: ["Guardrails"],
         Section.MODEL: [model.name if model else ""],
         Section.TYPE: [model.name if model else "", type_.name if type_ else ""],
         Section.RECORDS: ["Records"],

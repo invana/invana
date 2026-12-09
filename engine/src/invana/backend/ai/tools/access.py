@@ -28,10 +28,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.ai.agents import Agent
 from invana.backend.ai.proposals import Planned, ProposalStep, Proposing, Stale, Written, step_refused
 from invana.backend.ai.tools.registry import Text, ToolResult, ToolRun, as_json, kind, skill, tool
-from invana.backend.connectors.connections import list_connections
+from invana.backend.connectors.connections import Connection, list_connections
 from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.policies import activity, check, overview, store
+from invana.backend.policies.compiled import attached
 from invana.backend.policies.errors import PolicyInvalid, SelfTarget
 from invana.backend.policies.models import AccessPolicy, AttachedAs, PolicyAttachment, StepKind, StepState
 
@@ -106,7 +107,6 @@ async def read_policy(run: ToolRun, args: PolicyName) -> ToolResult:
         ],
         "paths": [{"store": names.get(x.connection_id), "path": x.path, "access": x.access.value} for x in p.paths],
         "tools": [{"server": names.get(t.connection_id), "tool": t.tool, "mode": t.mode.value} for t in p.tools],
-        "people_hold_lower": [f.model_dump(mode="json") for f in p.people],
     }
     return ToolResult(as_json(answer))
 
@@ -369,6 +369,61 @@ async def accept_policy(
     apply = store.attach if step.kind == "policy.attach" else store.detach
     await apply(session, principal, context, row.id, agent_id=agent.id)
     return {"policy": str(row.id), "agent": str(agent.id)}
+
+
+async def check_cap(p: Proposing, written: list[Written]) -> None:
+    """Check ``cap.attach`` steps: the policy and the person's connection by name; a connection that has a cap already
+    is an issue on its step."""
+    for w in written:
+        policy = await _named_policy(p, w, None)
+        if not w.step.connection:
+            raise ValidationFailed(f"Step {w.i} ({w.step.kind}) needs the connection it caps.")
+        connection = await p.session.scalar(
+            select(Connection).where(Connection.owner_id == p.principal.user_id, Connection.name == w.step.connection)
+        )
+        if connection is None:
+            raise ValidationFailed(f"Step {w.i}: you have no connection named {w.step.connection!r}.")
+        target = {
+            "policy": policy.name,
+            "policy_id": str(policy.id),
+            "connection": connection.name,
+            "connection_id": str(connection.id),
+        }
+        plan = Planned(w.step.kind, target, {}, base={"version": policy.version})
+        if await attached(p.session, connection_id=connection.id) is not None:
+            plan.issues.append(f"{connection.name} has a cap already.")
+        p.planned.append(plan)
+
+
+async def accept_cap(
+    session: AsyncSession, ctx: Context, step: ProposalStep, _steps: list[ProposalStep]
+) -> dict[str, Any]:
+    """Attach the policy as the connection's cap, as the person, through ``attach`` (a fresh sign-in when the LLM is
+    Cloud); ``Stale`` when the policy changed, or the connection has a cap now."""
+    assert ctx.record is not None  # a step is decided through its route
+    row = await session.get(AccessPolicy, uuid.UUID(step.target["policy_id"]))
+    if row is None:
+        raise Stale(f"The policy {step.target['policy']} is gone.")
+    if row.version != step.base["version"]:
+        raise Stale(f"{row.name} changed since this was proposed.")
+    connection = await session.get(Connection, uuid.UUID(step.target["connection_id"]))
+    if connection is None:
+        raise Stale(f"The connection {step.target['connection']} is gone.")
+    if await attached(session, connection_id=connection.id) is not None:
+        raise Stale(f"{connection.name} has a cap now.")
+    await store.attach(session, ctx.principal, ctx.record.context, row.id, connection_id=connection.id)
+    return {"policy": str(row.id), "connection": str(connection.id)}
+
+
+kind(
+    "cap.attach",
+    None,
+    None,
+    "none: names the policy and the connection it becomes the cap of",
+    check_cap,
+    accept_cap,
+    graph=False,
+)
 
 
 TABS = "{name, note?, models?: [{graph, model, default_level}], fields?: [{graph, target, level}], records?}"

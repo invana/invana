@@ -12,6 +12,10 @@ on a line of its own, so ``world_lines`` can name them::
     WHERE n1.`opened` >= $p2                 ← the World's
     RETURN n0, r1, n1 LIMIT $limit
 
+A step's ``edge_where`` filters the relationship it crosses, on the step's own
+line. A World with a neighbourhood keeps every node among its members
+(``elementId(n1) IN $members``, the World's), compared by ``node_id``.
+
 A type with subtypes reads each of its labels with that label's Scope filters.
 At the start of a plan that is one ``MATCH`` per label under ``UNION``, so each
 uses its label's index (Memgraph scans every node for a label disjunction); a
@@ -34,18 +38,18 @@ from invana.backend.connectors.sources.graph.base import (
     CompiledQuery,
     Match,
     MatchAggregate,
-    MatchFilter,
+    MatchCondition,
     MatchHop,
     MatchMeasure,
     MatchNode,
     Scope,
 )
-from invana.backend.connectors.sources.graph.cypher_text import filters, quote
+from invana.backend.connectors.sources.graph.cypher_text import filters, members, quote
 
 ARROWS = {"out": ("-", "->"), "in": ("<-", "-"), "both": ("-", "-")}
 
 
-def _scoped(scope: Scope | None, name: str, *, edge: bool) -> list[MatchFilter] | None:
+def _scoped(scope: Scope | None, name: str, *, edge: bool) -> list[MatchCondition] | None:
     """The Scope's filters for a label or type; None when the Scope leaves it out entirely."""
     if scope is None:
         return []
@@ -56,15 +60,19 @@ def _scoped(scope: Scope | None, name: str, *, edge: bool) -> list[MatchFilter] 
 class _Writer:
     """The lines of one query, each marked when the World's Scope added it, and its params."""
 
-    def __init__(self, scope: Scope | None) -> None:
+    def __init__(self, scope: Scope | None, node_id: str) -> None:
         self.scope = scope
+        self.node_id = node_id
         self.params: dict[str, Any] = {}
         self.world: list[str] = []
         self.lines: list[tuple[str, bool]] = []
 
-    def scoped(self, var: str, where: list[MatchFilter]) -> list[str]:
+    def scoped(self, var: str, where: list[MatchCondition], *, node: bool = True) -> list[str]:
+        """The World's conditions on ``var``: its rule's, and for a node the neighbourhood's members."""
         before = set(self.params)
         found = filters(var, where, self.params)
+        if node and self.scope is not None:
+            found += members(var, self.scope, self.params, self.node_id)
         self.world.extend(k for k in self.params if k not in before)
         return found
 
@@ -116,9 +124,10 @@ class _Writer:
         left, right = ARROWS[hop.direction]
         assert hop.type is not None
         rule = _scoped(self.scope, hop.type, edge=True)
-        edge = [("false", True)] if rule is None else [(c, True) for c in self.scoped(f"r{i}", rule)]
+        own = [(c, False) for c in filters(f"r{i}", hop.edge_where, self.params)]
+        edge = [("false", True)] if rule is None else [(c, True) for c in self.scoped(f"r{i}", rule, node=False)]
         head = f"MATCH (n{i - 1}){left}[r{i}:{quote(hop.type)}]{right}{node}"
-        self.clause(head, [*edge, *self.on_node(f"n{i}", hop.node)])
+        self.clause(head, [*own, *edge, *self.on_node(f"n{i}", hop.node)])
         return [f"r{i}", f"n{i}"]
 
 
@@ -126,9 +135,9 @@ def _pattern(var: str, node: MatchNode) -> str:
     return f"({var}:{quote(node.labels[0])})" if len(node.labels) == 1 else f"({var})"
 
 
-def _matched(match: Match) -> tuple[_Writer, list[str]]:
+def _matched(match: Match, node_id: str) -> tuple[_Writer, list[str]]:
     """The writer holding the ``MATCH`` lines of ``match``, and the variables they bind."""
-    w = _Writer(match.scope)
+    w = _Writer(match.scope, node_id)
     w.start(match.start)
     returned = ["n0"]
     for i, hop in enumerate(match.hops, 1):
@@ -148,9 +157,10 @@ def _compiled(w: _Writer, match: Match, aggregate: MatchAggregate | None = None)
     )
 
 
-def compile_match(match: Match) -> CompiledQuery:
-    """Cypher for ``match``, with its values in ``params`` and the World's lines and params named."""
-    w, returned = _matched(match)
+def compile_match(match: Match, node_id: str) -> CompiledQuery:
+    """Cypher for ``match``, with its values in ``params`` and the World's lines and params named; ``node_id`` is
+    the database's function for a node's own id."""
+    w, returned = _matched(match, node_id)
     w.params["limit"] = match.limit
     w.lines.append((f"RETURN {', '.join(returned)} LIMIT $limit", False))
     return _compiled(w, match)
@@ -168,13 +178,13 @@ def _measure(i: int, m: MatchMeasure) -> list[str]:
     return [f"{m.fn}({value}) AS {column}"]
 
 
-def compile_aggregate(match: Match, aggregate: MatchAggregate) -> CompiledQuery:
+def compile_aggregate(match: Match, aggregate: MatchAggregate, node_id: str) -> CompiledQuery:
     """Cypher for an aggregate over ``match``: a row per group, ``g`` and ``m0``, ``m1``, … per measure.
 
     A path with no group value is left out. A date grouped into buckets is grouped by its day, which
     the engine rolls up. Every group is returned; the engine orders them and cuts the limit.
     """
-    w, bound = _matched(match)
+    w, bound = _matched(match, node_id)
     group = aggregate.group
     if group is not None:
         key = f"n{group.at}.{quote(group.key)}"

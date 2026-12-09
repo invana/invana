@@ -139,6 +139,9 @@ export const assistantKeys = {
 	hidden: (agent: string, graph: string) =>
 		["assistant", "hidden", agent, graph] as const,
 	ready: (agent: string) => ["assistant", "ready", agent] as const,
+	/** Every agent's readiness, as a prefix to read all of them again. */
+	readiness: ["assistant", "ready"] as const,
+	fixes: (session: string) => ["assistant", "fixes", session] as const,
 };
 
 /**
@@ -340,6 +343,58 @@ export async function* decideRequest(
 }
 
 // ── proposals ───────────────────────────────────────────────────────────────
+
+/** The session's Fixes with an open step: Invana's proposals, each adding one hidden model to the policy hiding it. */
+export function useFixes(session: string | null) {
+	return useQuery({
+		queryKey: assistantKeys.fixes(session ?? ""),
+		enabled: session !== null,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/assistant/sessions/{session_id}/fixes", {
+					params: { path: { session_id: session ?? "" } },
+				}),
+			),
+	});
+}
+
+/** Write the Fix of an LLM with no cap: Invana's step attaching Metadata only; nothing is attached until accepted. */
+export function useCapFix() {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			session,
+			connection,
+		}: {
+			session: string;
+			connection: string;
+		}) =>
+			unwrap(
+				api.POST("/api/assistant/sessions/{session_id}/cap/fix", {
+					params: { path: { session_id: session } },
+					body: { connection_id: connection },
+				}),
+			),
+		onSettled: (_data, _error, { session }) =>
+			queries.invalidateQueries({ queryKey: assistantKeys.fixes(session) }),
+	});
+}
+
+/** Write the Fix of a hidden model: Invana's step, no LLM asked; nothing changes until it is accepted. */
+export function useFix() {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: ({ session, model }: { session: string; model: string }) =>
+			unwrap(
+				api.POST("/api/assistant/sessions/{session_id}/hidden/fix", {
+					params: { path: { session_id: session } },
+					body: { model },
+				}),
+			),
+		onSettled: (_data, _error, { session }) =>
+			queries.invalidateQueries({ queryKey: assistantKeys.fixes(session) }),
+	});
+}
 
 /** Each proposal as it stands now; a proposal block in a turn is a snapshot of when it was made. */
 export function useProposals(ids: string[]) {

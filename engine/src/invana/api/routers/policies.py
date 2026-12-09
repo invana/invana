@@ -40,6 +40,7 @@ from invana.backend.policies.store import (
     ModeSet,
     PolicyIn,
     PolicyOut,
+    SealedFilter,
     ToolMode,
     attach,
     delete_policy,
@@ -48,6 +49,7 @@ from invana.backend.policies.store import (
     list_policies,
     policy_history,
     save_policy,
+    sealed_filters,
     set_tool_mode,
 )
 from invana.backend.policies.suggest import AgentFit, Drafting, Fit, Suggestion, fit, fits_of_policy, suggest
@@ -159,6 +161,14 @@ async def records_count(body: CountIn, request: Request, principal: CurrentPrinc
     """How many of a type's records its Which records filters keep, of all it holds; nothing is saved."""
     async with database.session() as session:
         return await count_matching(_acting(request, session, principal), body)
+
+
+@router.post("/sealed")
+async def sealed(body: PolicyIn, principal: CurrentPrincipal, database: DatabaseDep) -> list[SealedFilter]:
+    """Each Which records filter on a field the tabs seal, and the row that seals it: what Save would refuse as
+    ``policy.invalid``; nothing is saved."""
+    async with database.session() as session:
+        return await sealed_filters(session, principal, body)
 
 
 @router.post("/preview")

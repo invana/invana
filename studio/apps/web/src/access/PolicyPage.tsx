@@ -11,8 +11,7 @@
  * | Attached to | its agents and destinations, and what limits it (`AttachedTab`) |
  *
  * While the draft differs from the saved policy, the engine's impact names who would get more, and of
- * what. A save that shows more asks for a fresh sign-in. Opened with `?add-graph=&add-model=` (a hidden model's
- * **Fix**), the draft starts with that model added at Metadata only, marked and unsaved. The starter (**Metadata only**) is read-only, and
+ * what. A save that shows more asks for a fresh sign-in. The starter (**Metadata only**) is read-only, and
  * a policy that is attached lists what uses it when **Delete** opens, each a way to let go, and stays undeleted.
  */
 
@@ -38,7 +37,7 @@ import {
 	ModelChoices,
 	ModelsEditor,
 	RecordPreviews,
-	withModel,
+	SealedNote,
 } from "./ModelsEditor";
 import { ChoicePopover, RemovableChip } from "./parts";
 import { accessPaths, type PolicyTab } from "./paths";
@@ -51,6 +50,7 @@ import {
 	useDeletePolicy,
 	useImpact,
 	useSavePolicy,
+	useSealedFilters,
 } from "./queries";
 import { ToolsEditor } from "./ToolsEditor";
 
@@ -96,18 +96,11 @@ function Loaded({ policy }: { policy: Policy }) {
 		"models") as PolicyTab;
 	useCrumbName(`${policy.id}:tab`, TABS.find((t) => t.key === open)?.label);
 	const saved = policyIn(policy);
-	// A hidden model's Fix: opened with the model added at Metadata only, unsaved; saving stays the person's.
-	const [added] = useState(() => {
-		const graph = params.get("add-graph");
-		const model = params.get("add-model");
-		return graph && model && !policy.builtin ? { graph, model } : undefined;
-	});
-	const [draft, setDraft] = useState<PolicyIn>(() =>
-		added ? withModel(saved, added.graph, added.model) : saved,
-	);
+	const [draft, setDraft] = useState<PolicyIn>(saved);
 	const [deleting, setDeleting] = useState(false);
 	const [history, setHistory] = useState(false);
 	const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+	const sealed = (useSealedFilters(draft).data ?? []).length > 0; // the engine refuses it: policy.invalid
 	const edit = policy.builtin ? undefined : setDraft;
 	const impact = useImpact(policy.id, draft, dirty);
 	const gains = (impact.data ?? []).filter((g) => !g.nothing); // a row that gains nothing lets nothing through
@@ -205,7 +198,7 @@ function Loaded({ policy }: { policy: Policy }) {
 								)}
 								<Button
 									size="sm"
-									disabled={!dirty || save.isPending}
+									disabled={!dirty || sealed || save.isPending}
 									onClick={() =>
 										// The mutation holds and shows its own error.
 										fresh
@@ -273,13 +266,6 @@ function Loaded({ policy }: { policy: Policy }) {
 														hint={m.graph}
 														onRemove={() => dropModel(m.graph, m.model)}
 													/>
-													{dirty &&
-													added?.graph === m.graph &&
-													added.model === m.model ? (
-														<Badge variant="soft" size="sm" tone="warning">
-															added, not saved
-														</Badge>
-													) : null}
 												</span>
 											))}
 											<ChoicePopover
@@ -300,13 +286,10 @@ function Loaded({ policy }: { policy: Policy }) {
 											<AccessLevelBadge level="hidden" />
 										</div>
 									)}
-									<ModelsEditor
-										value={draft}
-										onChange={edit}
-										people={policy.people}
-									/>
+									<ModelsEditor value={draft} onChange={edit} />
 								</div>
 								<div className="flex flex-col gap-4">
+									<SealedNote value={draft} onChange={edit} />
 									<RecordPreviews
 										value={draft}
 										agent={

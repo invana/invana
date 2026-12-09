@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from invana.backend.access.identity.models import Principal
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import Advice, CompiledQuery, ExplainPlan, ExplainStep
-from invana.backend.connectors.sources.graph.tools import RUN_QUERY_PLAN
+from invana.backend.connectors.sources.graph.tools import READ_RECORDS, RUN_QUERY_PLAN
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.config import get_settings
 from invana.backend.core.errors import InvanaError
@@ -37,8 +37,9 @@ from invana.backend.ontology.queryplan.validator import Resolved, Touched, valid
 from invana.backend.ontology.scope.scope import PlanEdge, PlanNode
 from invana.backend.ontology.scope.world import DEFAULT_WORLD, World
 
-RUN_QUERY = Feature("run_query", "Run a query", (RUN_QUERY_PLAN,))
-EXPLAIN_QUERY = Feature("explain_query", "Explain a query", (RUN_QUERY_PLAN,))
+# A World with a neighbourhood reads its members' ids (Read records) before the plan runs.
+RUN_QUERY = Feature("run_query", "Run a query", (RUN_QUERY_PLAN, READ_RECORDS))
+EXPLAIN_QUERY = Feature("explain_query", "Explain a query", (RUN_QUERY_PLAN, READ_RECORDS))
 
 
 class Param(BaseModel):
@@ -147,15 +148,16 @@ async def _compiled(
     if resolved is None:
         await refuse(session, graph, connector, plan, issues, caller, touched)
     assert resolved is not None
-    resolved.match.scope = resolved.scope.scope()
-    return resolved, compile_match(connector.manifest.protocol, resolved.match)
+    world = resolved.scope.world
+    resolved.match.scope = await resolved.scope.scope(connector.within(world.id if world else None))
+    return resolved, compile_match(connector, resolved.match)
 
 
 @feature(RUN_QUERY)
 async def run_plan(
     session: AsyncSession, graph: Graph, connector: Guarded, plan: QueryPlan, principal: Principal, *, caller: Caller
 ) -> PlanResult:
-    """Run ``plan`` in its World with the guardrails applied, and record the run."""
+    """Run ``plan`` in its World, and record the run."""
     touched = Touched()
     resolved, compiled = await _compiled(session, graph, connector, plan, principal, caller, touched)
     world = resolved.scope.world

@@ -75,7 +75,7 @@ def test_a_boards_sources_read_in_its_world_each_recorded_and_a_hidden_types_sou
         assert all(recorded[p["run_id"]] == "ok" for p in read["panels"])
 
 
-def test_a_map_places_hubs_by_their_geo_refuses_ports_without_one_and_is_refused_once_the_geo_is_masked(
+def test_a_map_places_hubs_by_their_geo_and_refuses_ports_without_one(
     client: TestClient, admin: dict[str, str]
 ) -> None:
     def map_of(source: dict[str, Any]) -> dict[str, Any]:
@@ -85,10 +85,6 @@ def test_a_map_places_hubs_by_their_geo_refuses_ports_without_one_and_is_refused
         hubs = client.post(f"{graph}/boards", json={"title": "Hubs", "spec": map_of(HUBS)}, headers=admin)
         ports = client.post(f"{graph}/boards", json={"title": "Ports", "spec": map_of(PORTS)}, headers=admin)
         read = client.post(f"{graph}/boards/{hubs.json()['id']}/read", headers=admin).json()
-        client.post(
-            f"{graph}/guardrails", json={"name": "lon", "rule": "masked", "target": "Hubs.Hub.lon"}, headers=admin
-        )
-        masked = client.post(f"{graph}/boards/{hubs.json()['id']}/read", headers=admin).json()
 
         assert hubs.status_code == 201, hubs.text
         placed = read["panels"][0]
@@ -98,7 +94,6 @@ def test_a_map_places_hubs_by_their_geo_refuses_ports_without_one_and_is_refused
         assert ports.status_code == 422, ports.text
         assert [i["code"] for i in ports.json()["issues"]] == ["board.bad_source"]
         assert "Ports.Port" in ports.json()["issues"][0]["message"]
-        assert (masked["panels"][0]["status"], masked["panels"][0]["issue"]["code"]) == ("refused", "plan.guarded")
 
 
 def test_a_refused_spec_lists_every_issue_at_once_and_saves_nothing(client: TestClient, admin: dict[str, str]) -> None:

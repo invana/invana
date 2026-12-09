@@ -162,3 +162,34 @@ def test_propose_on_a_hidden_model_is_not_found_and_recorded_and_on_a_covered_on
     assert (refusal, proposed) == ("not_found", "1 step")
     assert [h["model"] for h in hidden.hidden] == ["Landscape"] and covered.hidden == []
     assert [(name, code) for name, code, _ in refused] == [("propose", "access.hidden")]
+
+
+def test_fix_writes_invanas_step_adding_the_hidden_model_and_accepting_it_shows_the_model(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin, session_id = _landscape_capped_out(client, add_user)
+
+    fix = client.post(f"{SESSIONS}/{session_id}/hidden/fix", json={"model": "Landscape"}, headers=admin).json()
+    again = client.post(f"{SESSIONS}/{session_id}/hidden/fix", json={"model": "Landscape"}, headers=admin).json()
+    listed = client.get(f"{SESSIONS}/{session_id}/fixes", headers=admin).json()
+    turns = client.get(f"{SESSIONS}/{session_id}", headers=admin).json()["turns"]
+    accepted = client.post(f"/api/assistant/proposals/{fix['id']}/steps/1/accept", headers=admin)
+    hidden = client.get(f"{SESSIONS}/{session_id}", headers=admin).json()["hidden"]["items"]
+
+    assert (fix["author"], fix["turn_id"], turns) == ("invana", None, [])  # no LLM was asked: no turn
+    [step] = fix["steps"]
+    assert (step["kind"], step["target"]["policy"], step["state"]) == ("policy.change", "Airways only", "open")
+    assert {"graph": "airways", "model": "Landscape", "default_level": "metadata_only"} in step["args"]["models"]
+    assert again["id"] == fix["id"] and [f["id"] for f in listed] == [fix["id"]]  # one open Fix per model
+    assert accepted.status_code == 200 and hidden == []
+
+
+def test_fix_on_a_model_the_session_does_not_hide_is_not_found(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    admin, session_id = _landscape_capped_out(client, add_user)
+
+    answer = client.post(f"{SESSIONS}/{session_id}/hidden/fix", json={"model": "Air"}, headers=admin)
+
+    assert answer.status_code == 404
+    assert client.get(f"{SESSIONS}/{session_id}/fixes", headers=admin).json() == []

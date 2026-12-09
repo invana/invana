@@ -18,13 +18,11 @@ GRAPH = "/api/graphs/air"
 
 
 @pytest.mark.usefixtures("bucket", "air")
-def test_a_run_names_the_versions_and_guardrails_it_read_after_a_later_publish(
+def test_a_run_names_the_versions_it_read_after_a_later_publish(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     owner = _bearer(client, add_user("grace"))
     _model(client, owner)  # Air v1, published with the note "test"
-    rail = {"name": "Runway counts", "rule": "masked", "target": "Air.Airport.runways"}
-    assert client.post(f"{GRAPH}/guardrails", json=rail, headers=owner).status_code == 201
     ran = client.post(f"{GRAPH}/query", json={"start": {"type": "Air.Airport"}}, headers=owner)
     assert ran.status_code == 200, ran.text
     client.post(f"{GRAPH}/models/Air/draft", headers=owner)
@@ -39,7 +37,6 @@ def test_a_run_names_the_versions_and_guardrails_it_read_after_a_later_publish(
         ("Air", 1, "grace", "test")
     ]
     assert (detail["scope"]["world"], detail["scope"]["models"]) == ("default", {"Air": 1})
-    assert detail["scope"]["guardrails"] == [rail]
     assert detail["run"]["world_hash"] is not None and detail["shape"]["start"]["type"] == "Air.Airport"
 
 

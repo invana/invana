@@ -40,7 +40,6 @@ const KIND: Record<string, [string, string]> = {
 	version: ["Version", "Versions"],
 	stitch: ["Stitch", "Stitches"],
 	world: ["World", "Worlds"],
-	guardrail: ["Guardrail", "Guardrails"],
 	board: ["Board", "Boards"],
 	load: ["Load", "Loads"],
 	assistant_session: ["Assistant session", "Assistant sessions"],

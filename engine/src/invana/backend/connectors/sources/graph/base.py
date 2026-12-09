@@ -141,18 +141,40 @@ class MatchFilter(BaseModel):
         return [self.value, *self.any_of]
 
 
+class MatchAll(BaseModel):
+    """A group that holds when every one of its conditions holds."""
+
+    all: list[MatchCondition]
+
+
+class MatchAny(BaseModel):
+    """A group that holds when at least one of its conditions holds."""
+
+    any: list[MatchCondition]
+
+
+MatchCondition = MatchFilter | MatchAll | MatchAny  # a leaf, or a group of conditions
+MatchAll.model_rebuild()
+MatchAny.model_rebuild()
+
+
 class ScopeRule(BaseModel):
-    """A label or relationship type inside a Scope, and the filters its elements must pass."""
+    """A label or relationship type inside a Scope, and the conditions its elements must pass, joined by AND."""
 
     name: str
-    where: list[MatchFilter] = []
+    where: list[MatchCondition] = []
 
 
 class Scope(BaseModel):
-    """A World compiled to database names: an element is inside when a rule names it and its filters hold."""
+    """A World compiled to database names: an element is inside when a rule names it and its conditions hold.
+
+    ``members`` holds a neighbourhood's nodes by the database's own ids, as its queries return them: a node is inside
+    only when it is one of them. ``None`` is a World with no neighbourhood.
+    """
 
     nodes: list[ScopeRule]
     edges: list[ScopeRule]
+    members: list[Any] | None = None
 
     def node_rule(self, label: str) -> ScopeRule | None:
         """The rule for ``label``, if the Scope has one."""
@@ -161,6 +183,15 @@ class Scope(BaseModel):
     def edge_rule(self, type_: str) -> ScopeRule | None:
         """The rule for relationship type ``type_``, if the Scope has one."""
         return next((r for r in self.edges if r.name == type_), None)
+
+
+class Neighbourhood(BaseModel):
+    """A World's neighbourhood in database names: the seed nodes, and the steps that reach its other members."""
+
+    seed: ScopeRule  # the seed label and the condition a seed holds
+    via: list[str]  # the relationship types a step may take
+    direction: Literal["out", "in", "both"]
+    hops: int  # 0 reads the seeds alone
 
 
 class MatchNode(BaseModel):
@@ -176,6 +207,7 @@ class MatchHop(BaseModel):
     type: str | None = None  # the relationship type; None for an anchor
     direction: Literal["out", "in", "both"] = "out"
     node: MatchNode
+    edge_where: list[MatchFilter] = []  # filters on the relationship crossed; none for an anchor
     anchor: tuple[str, str] | None = None  # (key on the previous node, key on this one)
     fold: bool = False  # an anchor compared case-insensitively
 
@@ -511,6 +543,15 @@ class GraphConnector(Connector):
         """Per relationship type and direction, how many edges the node has, by the label at the other end.
 
         Counted inside ``scope`` when given, both ends; ``None`` when the node is not there.
+        """
+
+    @tool(READ_RECORDS)
+    @abstractmethod
+    async def neighbourhood_ids(self, neighbourhood: Neighbourhood, scope: Scope, cap: int) -> list[Any]:
+        """The database ids of the seeds and every node they reach in at most ``hops`` steps, at most ``cap`` + 1.
+
+        Every node and relationship on the way is inside ``scope``, so a step through what it leaves out is not
+        taken; one id past ``cap`` says there are more.
         """
 
     @tool(PROFILE_DATA)

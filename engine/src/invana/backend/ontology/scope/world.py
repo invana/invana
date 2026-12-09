@@ -4,9 +4,11 @@ A World sees the models it lists and no other, and hides single node or edge
 types of those models by lineage key, so a hidden type stays hidden across a
 rename. Hiding a node type also hides its edge types and the stitches that
 touch it. Per type it picks the time and geo fields its window, box and regions
-filter on (``fields.py``). The Graph's default World is not stored: it sees
-every model and filters nothing. Its **Lens** is what it leaves of the global
-model, computed here; ``scope.py`` compiles it for the database::
+filter on (``fields.py``) and may set a condition (``conditions.py``); it may be
+the neighbourhood of a seed (``neighbourhood.py``). The Graph's default World is
+not stored: it sees every model and filters nothing. Its **Lens** is what it
+leaves of the global model, computed here; ``scope.py`` compiles it for the
+database::
 
     world = await create_world(session, graph, WorldIn(name="ports", models=["Ports", "Hubs"]))
     view = await lens(session, graph, world)   # the seen active versions, the stitches, the counts
@@ -15,11 +17,11 @@ model, computed here; ``scope.py`` compiles it for the database::
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Float, ForeignKey, Text, UniqueConstraint, delete, select, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -32,8 +34,9 @@ from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.hierarchy import ancestors
 from invana.backend.ontology.models.store import actives, list_models
+from invana.backend.ontology.scope.conditions import CONDITION, Condition, WorldCondition, check_condition
 from invana.backend.ontology.scope.fields import FieldIn, FieldOut, WorldField, check_fields
-from invana.backend.ontology.scope.guardrails import guarded
+from invana.backend.ontology.scope.neighbourhood import NeighbourhoodIn, check_neighbourhood, neighbourhood_out
 from invana.backend.ontology.stitches import StitchOut, StitchState, list_stitches
 
 DEFAULT_WORLD = "default"
@@ -53,6 +56,7 @@ class World(HasId, HasTimestamps, Base):
     bbox: Mapped[list[float] | None] = mapped_column(ARRAY(Float))  # south, west, north, east; node types' geo inside
     regions: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default=text("'{}'"))
     include_missing: Mapped[bool] = mapped_column(default=False, server_default=text("false"))  # absent values pass
+    neighbourhood: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))  # by lineage keys
 
 
 class WorldModel(Base):
@@ -110,6 +114,8 @@ class WorldIn(BaseModel):
     bbox: Bbox | None = Field(default=None, min_length=4, max_length=4)
     regions: list[str] = []
     include_missing: bool = False
+    conditions: dict[str, Condition] = {}  # Model.type or Model.edge → the condition its elements must pass
+    neighbourhood: NeighbourhoodIn | None = None
 
     utc_window = field_validator("window_from", "window_to")(_utc)
 
@@ -117,7 +123,8 @@ class WorldIn(BaseModel):
 class WorldPatch(BaseModel):
     """What to change on a World; a field left out stays, a list given replaces the old one.
 
-    The window and box are replaced whole: send both window ends (or none) and the whole box (or none).
+    The window, box and neighbourhood are replaced whole: send both window ends (or none), the whole box (or none)
+    and the whole neighbourhood (or none).
     """
 
     name: str | None = None
@@ -130,8 +137,11 @@ class WorldPatch(BaseModel):
     bbox: Bbox | None = Field(default=None, min_length=4, max_length=4)
     regions: list[str] | None = None
     include_missing: bool | None = None
+    conditions: dict[str, Condition] | None = None
+    neighbourhood: NeighbourhoodIn | None = None
     set_window: bool = False  # replace the window with window_from and window_to, either of which may be none
     set_bbox: bool = False  # replace the box with bbox, which may be none
+    set_neighbourhood: bool = False  # replace the neighbourhood with neighbourhood, which may be none
 
     utc_window = field_validator("window_from", "window_to")(_utc)
 
@@ -150,6 +160,8 @@ class WorldSummary(BaseModel):
     bbox: Bbox | None
     regions: list[str]
     include_missing: bool
+    conditions: dict[str, Condition]  # a type a later publish dropped is left out
+    neighbourhood: NeighbourhoodIn | None  # none once its seed type is gone
     updated_at: datetime
 
 
@@ -194,14 +206,21 @@ async def _flush(session: AsyncSession, graph: Graph, name: str) -> None:
         raise Conflict(taken) from error
 
 
-async def _set_scope(
-    session: AsyncSession,
-    graph: Graph,
-    world: World,
-    models: list[str],
-    hidden: list[HiddenType],
-    fields: list[FieldIn],
-) -> None:
+@dataclass(frozen=True)
+class Shape:
+    """What a World sees and filters, as a save sets it whole."""
+
+    models: list[str]
+    hidden: list[HiddenType]
+    fields: list[FieldIn]
+    conditions: dict[str, Condition]
+    neighbourhood: NeighbourhoodIn | None
+
+
+async def _set_scope(session: AsyncSession, graph: Graph, world: World, shape: Shape) -> None:
+    """Replace what ``world`` sees and filters with ``shape``, after checking each part against the active
+    versions; a condition and the neighbourhood are checked against the World's new Lens."""
+    models, hidden, fields = shape.models, shape.hidden, shape.fields
     by_name = {m.name: m for m in await list_models(session, graph)}
     content = {m.name: c for m, c in await actives(session, graph)}
     for name in models:
@@ -217,19 +236,42 @@ async def _set_scope(
             raise WorldInvalid(f"{h.model}'s active version has no node or edge type named {h.type!r}.")
         keys.add((by_name[h.model].id, found.key))
     seen = {name: (by_name[name], content[name]) for name in models if name in content}
-    rows = check_fields(fields, seen, keys, await guarded(session, graph))
-    for table in (WorldModel, WorldHiddenType, WorldField):
+    rows = check_fields(fields, seen, keys)
+    for table in (WorldModel, WorldHiddenType, WorldField, WorldCondition):
         await session.execute(delete(table).where(table.world_id == world.id))
     session.add_all(WorldModel(world_id=world.id, model_id=by_name[name].id) for name in dict.fromkeys(models))
     session.add_all(WorldHiddenType(world_id=world.id, model_id=m, type_key=k) for m, k in keys)
     for row in rows:
         row.world_id = world.id
     session.add_all(rows)
+    await session.flush()
+    shown = (await lens(session, graph, world)).models
+    for name, condition in shape.conditions.items():
+        model, _, type_name = name.partition(".")
+        types = [(m, t) for m, c in shown if m.name == model for t in [*c.node_types, *c.edge_types]]
+        found = next(((m, t) for m, t in types if t.name == type_name), None)
+        if found is None:
+            raise WorldInvalid(f"The World sets a condition on {name}, which it does not show.")
+        check_condition(name, found[1], condition)
+        session.add(
+            WorldCondition(
+                world_id=world.id,
+                model_id=found[0].id,
+                type_key=found[1].key,
+                condition=condition.model_dump(mode="json"),
+            )
+        )
+    world.neighbourhood = check_neighbourhood(shape.neighbourhood, shown) if shape.neighbourhood is not None else None
 
 
 async def world_fields(session: AsyncSession, world: World) -> list[WorldField]:
     """The fields ``world`` set, as stored."""
     return list(await session.scalars(select(WorldField).where(WorldField.world_id == world.id)))
+
+
+async def world_conditions(session: AsyncSession, world: World) -> list[WorldCondition]:
+    """The conditions ``world`` set, as stored."""
+    return list(await session.scalars(select(WorldCondition).where(WorldCondition.world_id == world.id)))
 
 
 async def _scope(session: AsyncSession, world: World) -> tuple[set[uuid.UUID], set[tuple[uuid.UUID, uuid.UUID]]]:
@@ -273,6 +315,14 @@ async def world_summary(session: AsyncSession, graph: Graph, world: World) -> Wo
                     ok=ok,
                 )
             )
+    conditions: dict[str, Condition] = {}
+    for row in await world_conditions(session, world):
+        if row.model_id not in content:
+            continue
+        model, active = content[row.model_id]
+        shape = next((t for t in [*active.node_types, *active.edge_types] if t.key == row.type_key), None)
+        if shape is not None:
+            conditions[f"{model.name}.{shape.name}"] = CONDITION.validate_python(row.condition)
     return WorldSummary(
         id=world.id,
         name=world.name,
@@ -285,6 +335,8 @@ async def world_summary(session: AsyncSession, graph: Graph, world: World) -> Wo
         bbox=list(world.bbox) if world.bbox else None,
         regions=list(world.regions or []),
         include_missing=world.include_missing,
+        conditions=dict(sorted(conditions.items())),
+        neighbourhood=neighbourhood_out(world.neighbourhood, list(content.values())) if world.neighbourhood else None,
         updated_at=world.updated_at,
     )
 
@@ -312,7 +364,7 @@ async def get_world(session: AsyncSession, graph: Graph, name: str) -> World:
 
 
 async def create_world(session: AsyncSession, graph: Graph, data: WorldIn) -> World:
-    """Create a World after checking its models and hidden types."""
+    """Create a World after checking what it sees and filters."""
     world = World(
         graph_id=graph.id,
         name=_check_name(data.name),
@@ -326,13 +378,15 @@ async def create_world(session: AsyncSession, graph: Graph, data: WorldIn) -> Wo
     _check_bounds(world)
     session.add(world)
     await _flush(session, graph, world.name)
-    await _set_scope(session, graph, world, data.models, data.hidden, data.fields)
+    await _set_scope(
+        session, graph, world, Shape(data.models, data.hidden, data.fields, data.conditions, data.neighbourhood)
+    )
     await session.flush()
     return world
 
 
 async def update_world(session: AsyncSession, graph: Graph, name: str, patch: WorldPatch) -> World:
-    """Rename a World, change its description, or replace what it sees or hides."""
+    """Rename a World, change its description, or replace what it sees, hides or filters."""
     world = await get_world(session, graph, name)
     if patch.name is not None:
         world.name = _check_name(patch.name)
@@ -347,7 +401,8 @@ async def update_world(session: AsyncSession, graph: Graph, name: str, patch: Wo
     if patch.include_missing is not None:
         world.include_missing = patch.include_missing
     _check_bounds(world)
-    if patch.models is not None or patch.hidden is not None or patch.fields is not None:
+    reshaped = (patch.models, patch.hidden, patch.fields, patch.conditions)
+    if any(part is not None for part in reshaped) or patch.set_neighbourhood:
         current = await world_summary(session, graph, world)
         models = patch.models if patch.models is not None else current.models
         hidden = (
@@ -365,7 +420,17 @@ async def update_world(session: AsyncSession, graph: Graph, name: str, patch: Wo
                 if f.ok and f.model in models and (f.model, f.type) not in hidden_names
             ]
         )
-        await _set_scope(session, graph, world, models, hidden, fields)
+        conditions = (
+            patch.conditions
+            if patch.conditions is not None
+            else {  # kept while their type is still seen and shown
+                name: c
+                for name, c in current.conditions.items()
+                if name.partition(".")[0] in models and tuple(name.split(".", 1)) not in hidden_names
+            }
+        )
+        neighbourhood = patch.neighbourhood if patch.set_neighbourhood else current.neighbourhood
+        await _set_scope(session, graph, world, Shape(models, hidden, fields, conditions, neighbourhood))
     await _flush(session, graph, world.name)
     return world
 

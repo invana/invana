@@ -1,16 +1,19 @@
-"""A compiled policy: each field, path and tool resolves to what the job, the cap and people allow."""
+"""A compiled policy: each field, path and tool resolves to what the job and the cap allow."""
 
 import asyncio
 import ipaddress
 import time
 import uuid
 
+from invana.backend.ai.tools.boards import _known
+from invana.backend.ai.tools.registry import ToolRun
+from invana.backend.boards.spec import AggregateSource
 from invana.backend.connectors.connections import Connection
 from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, Property
-from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule
 from invana.backend.policies.compiled import Policy, Reach, graph_view
 from invana.backend.policies.destinations import is_private
-from invana.backend.policies.models import FileAccess, Level, Mode, PolicyField, PolicyModel
+from invana.backend.policies.errors import FieldRefused
+from invana.backend.policies.models import FileAccess, Level, Mode, PolicyField, PolicyModel, PolicyRecords
 
 GRAPH = uuid.uuid4()
 CARE = Model(id=uuid.uuid4(), name="Care", graph_id=GRAPH)
@@ -38,6 +41,7 @@ def _policy(
     fields: dict[str, Level] | None = None,
     paths: tuple[tuple[str, FileAccess], ...] = (),
     tools: dict[uuid.UUID | None, dict[str, Mode]] | None = None,
+    records: dict[str, list[dict]] | None = None,
     builtin: bool = False,
 ) -> Policy:
     pid = uuid.uuid4()
@@ -53,28 +57,31 @@ def _policy(
         fields=tuple(
             PolicyField(policy_id=pid, graph_id=GRAPH, target=t, level=lv) for t, lv in (fields or {}).items()
         ),
-        records=(),
+        records=tuple(
+            PolicyRecords(policy_id=pid, graph_id=GRAPH, type=t, filter=f) for t, f in (records or {}).items()
+        ),
         paths={STORE: paths},
         tools=tools or {},
     )
 
 
-def _reach(job: Policy | None, cap: Policy | None, people: Guarded | None = None) -> Reach:
+def _reach(job: Policy | None, cap: Policy | None) -> Reach:
     models = _models()
     return Reach(
         job=job,
         cap=cap,
         job_view=graph_view(job, GRAPH, models) if job else None,
         cap_view=graph_view(cap, GRAPH, models) if cap else None,
-        people=people or Guarded(),
     )
 
 
-def test_the_strictest_of_job_cap_and_people_wins_and_names_its_side() -> None:
+def test_the_stricter_of_job_and_cap_wins_and_names_its_side() -> None:
     job = _policy(models={CARE: Level.READABLE}, fields={"tag:pii": Level.MASKED, "Care.Patient.email": Level.READABLE})
-    cap = _policy(models={CARE: Level.READABLE}, fields={"Care.Patient.age": Level.METADATA_ONLY})
-    people = Guarded(properties={"Care.Patient": {"email": GuardrailRule.NEVER_LEAVES}})
-    reach = _reach(job, cap, people)
+    cap = _policy(
+        models={CARE: Level.READABLE},
+        fields={"Care.Patient.age": Level.METADATA_ONLY, "Care.Patient.email": Level.SEALED},
+    )
+    reach = _reach(job, cap)
 
     assert reach.field("Care.Patient", "id").level is Level.READABLE
     assert reach.field("Care.Patient", "id").limited_by is None
@@ -82,8 +89,51 @@ def test_the_strictest_of_job_cap_and_people_wins_and_names_its_side() -> None:
     assert (name.level, name.limited_by) == (Level.MASKED, "job")
     age = reach.field("Care.Patient", "age")
     assert (age.level, age.limited_by) == (Level.METADATA_ONLY, "cap")
-    email = reach.field("Care.Patient", "email")  # the exact row beats the tag, but people never see it
-    assert (email.job, email.level, email.limited_by) == (Level.READABLE, Level.HIDDEN, "people")
+    email = reach.field("Care.Patient", "email")  # the exact row beats the tag, but the cap seals it
+    assert (email.job, email.level, email.limited_by) == (Level.READABLE, Level.SEALED, "cap")
+    assert email.level.unnamed and Level.HIDDEN.unnamed and not Level.METADATA_ONLY.unnamed
+
+
+def test_a_read_through_which_records_on_a_sealed_field_is_refused_and_one_on_a_hidden_field_is_not() -> None:
+    which = {"Care.Patient": [{"property": "age", "op": "gte", "value": "18"}]}
+    job = _policy(models={CARE: Level.READABLE}, records=which)
+
+    def within(cap_level: Level) -> object:
+        cap = _policy(models={CARE: Level.READABLE}, fields={"Care.Patient.age": cap_level})
+        run = ToolRun(database=None, pool=None, principal=None, settings=None, record=None, reach=_reach(job, cap))  # type: ignore[arg-type]
+        return asyncio.run(run.within("find_records", "Care", "Patient"))
+
+    assert [f.property for f in within(Level.HIDDEN)] == ["age"]  # type: ignore[attr-defined]
+    try:
+        within(Level.SEALED)
+    except FieldRefused as refused:
+        assert (refused.code, refused.extra["side"], refused.extra["target"]) == (
+            "access.field",
+            "cap",
+            "Care.Patient.age",
+        )
+    else:
+        raise AssertionError("a Which records on a Sealed field was not refused")
+
+
+def test_a_board_an_agent_lays_out_may_not_group_by_a_sealed_field() -> None:
+    job = _policy(models={CARE: Level.READABLE}, fields={"Care.Patient.age": Level.SEALED})
+    run = ToolRun(database=None, pool=None, principal=None, settings=None, record=None, reach=_reach(job, job))  # type: ignore[arg-type]
+
+    def lay_out(prop: str) -> None:
+        plan = {"start": {"type": "Care.Patient"}}
+        source = AggregateSource(
+            kind="aggregate", plan=plan, group_by={"property": prop}, measures=[{"name": "n", "fn": "count"}]
+        )  # type: ignore[arg-type]
+        asyncio.run(_known(run, "create_board", [source]))
+
+    lay_out("name")  # Readable: it may
+    try:
+        lay_out("age")
+    except FieldRefused as refused:
+        assert (refused.code, refused.extra["target"]) == ("access.field", "Care.Patient.age")
+    else:
+        raise AssertionError("a board grouped by a Sealed field was not refused")
 
 
 def test_a_model_not_covered_no_job_or_no_cap_sees_nothing() -> None:

@@ -51,10 +51,13 @@ import { Tools } from "./Tools";
 export function ConnectionPage({
 	id,
 	tab,
+	mark,
 	go,
 }: {
 	id: string;
 	tab?: string;
+	/** The switch a refusal sent the person to, on the Tools or LLMs tab: marked. */
+	mark?: string;
 	go: (path: string) => void;
 }) {
 	const connections = useConnections();
@@ -151,8 +154,8 @@ export function ConnectionPage({
 			{open === "datasets" && (
 				<DatasetsTab id={id} label={datasetsLabel(connector)} />
 			)}
-			{open === "llms" && <LlmsTab id={id} />}
-			{open === "tools" && <Tools id={id} />}
+			{open === "llms" && <LlmsTab id={id} mark={mark} />}
+			{open === "tools" && <Tools id={id} mark={mark} />}
 			{open === "usage" && (
 				<>
 					<div className="flex justify-end">

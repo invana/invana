@@ -161,17 +161,17 @@ async def run_aggregate(
     *,
     caller: Caller,
 ) -> AggregateResult:
-    """Run ``aggregate`` in its plan's World with the guardrails applied, and record the run."""
+    """Run ``aggregate`` in its plan's World, and record the run."""
     touched = Touched()
     found, issues = await validate_aggregate(session, graph, aggregate, principal, touched)
     if found is None:
         await refuse(session, graph, connector, aggregate, issues, caller, touched)
     assert found is not None
     resolved = found.resolved
-    resolved.match.scope = resolved.scope.scope()
-    compiled = compile_aggregate(connector.manifest.protocol, resolved.match, found.aggregate)
     world = resolved.scope.world
     world_id, snapshot = (world.id if world else None), resolved.scope.snapshot
+    resolved.match.scope = await resolved.scope.scope(connector.within(world_id))
+    compiled = compile_aggregate(connector, resolved.match, found.aggregate)
     record: dict[str, Any] = {
         "world_id": world_id,
         "snapshot": snapshot,

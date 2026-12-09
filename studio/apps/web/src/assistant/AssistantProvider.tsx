@@ -127,6 +127,8 @@ export interface AssistantState {
 	markApplied: (key: string, on: boolean) => void;
 	/** Ask; a new conversation runs as `using`, the agent the composer shows. */
 	ask: (question: string, using: string) => Promise<void>;
+	/** The open session's id, starting it as `using` first when there is none, as a first question would. */
+	begin: (using: string) => Promise<string>;
 	/** The request being decided. */
 	deciding: string | undefined;
 	/** Approve (once, or for this conversation) or deny a request of the open session; its turn streams on. */
@@ -525,6 +527,17 @@ export function AssistantProvider({
 		[queryClient],
 	);
 
+	const begin = useCallback(
+		async (using: string) => {
+			if (current.current) return current.current;
+			const id = (await start.mutateAsync({ agent: using, graph })).id;
+			setSessionId(id);
+			if (bound.current === null) offBoard.current = id;
+			return id;
+		},
+		[start.mutateAsync, graph],
+	);
+
 	const ask = useCallback(
 		async (question: string, using: string) => {
 			if (!builtin || running) return;
@@ -675,6 +688,7 @@ export function AssistantProvider({
 			applied,
 			markApplied,
 			ask,
+			begin,
 			deciding,
 			decide,
 			stop,
@@ -705,6 +719,7 @@ export function AssistantProvider({
 			applied,
 			markApplied,
 			ask,
+			begin,
 			deciding,
 			decide,
 			stop,

@@ -3,8 +3,7 @@
  * mapped onto `@invana/boards`' `BoardSpec`, and each canvas panel's graph.
  *
  * Studio formats what the engine answered and derives nothing: read times,
- * `took_ms` and the stale line are the engine's; a value is shown as read,
- * masked ones already masked (`•••`).
+ * `took_ms` and the stale line are the engine's; a value is shown as read.
  *
  * | Engine panel | Kit panel |
  * |---|---|
@@ -93,7 +92,6 @@ export function remedyOf(
 	if (code === "plan.timeout") return "Narrow it, or refresh to read it again.";
 	if (code === "plan.out_of_world")
 		return "Change the World on the left, or open its policy in Access.";
-	if (code === "plan.guarded") return "Open the guardrail in Model.";
 	if (code === "source_unavailable")
 		return "The Graph's database is down; Retry above.";
 	if (status === "refused") return "Ask the assistant to change this panel.";

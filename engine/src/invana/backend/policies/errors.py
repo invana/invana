@@ -8,7 +8,7 @@ from invana.backend.core.errors import Conflict, InvanaError, NotFound, Permissi
 
 class Refused(PermissionDenied):
     """A step the gateway refused; ``extra`` names the policy, the side (job · cap · people · settings) and the
-    field, path or tool."""
+    field, path or tool, and the connection when a switch or a cap of one is what refused."""
 
     code: ClassVar[str] = "access.refused"
     title: ClassVar[str] = "Refused by an access policy"
@@ -21,6 +21,8 @@ class Refused(PermissionDenied):
         policy_id: uuid.UUID | None = None,
         policy: str | None = None,
         target: str | None = None,
+        connection_id: uuid.UUID | None = None,
+        tab: str | None = None,
     ) -> None:
         super().__init__(detail)
         self.extra = {
@@ -30,6 +32,8 @@ class Refused(PermissionDenied):
                 "policy_id": str(policy_id) if policy_id else None,
                 "policy": policy,
                 "target": target,
+                "connection_id": str(connection_id) if connection_id else None,
+                "tab": tab,
             }.items()
             if v is not None
         }
@@ -50,7 +54,7 @@ class NoCap(Refused):
 
 
 class FieldRefused(Refused):
-    """A field the step needs is Hidden to it."""
+    """A field the step needs is Hidden or Sealed to it."""
 
     code = "access.field"
     title = "A field is hidden"

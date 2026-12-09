@@ -64,7 +64,7 @@ class ConnectorPool:
         connector = await self.get(connection)
         return Guarded(
             connector,
-            Access(connection.name, connection.tool_access, connection.llm_access),
+            Access(connection.name, connection.tool_access, connection.llm_access, connection.id),
             connection_id=connection.id,
             principal=principal,
             record=record,

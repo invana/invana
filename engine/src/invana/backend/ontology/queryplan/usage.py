@@ -385,16 +385,16 @@ def _plan_of(shape: dict[str, Any]) -> tuple[QueryPlan, bool]:
 
 
 def summary(plan: QueryPlan) -> str:
-    """The plan in model names, its values left out: ``airport (name contains ?) → route → airport``."""
+    """The plan in model names, its values left out: ``airport (name contains ?) → route (dist gt ?) → airport``."""
 
-    def node(type_name: str, where: list) -> str:
+    def named(type_name: str, where: list) -> str:
         name = type_name.partition(".")[2] or type_name
         filters = ", ".join(f"{f.property} {f.op} ?" for f in where)
         return f"{name} ({filters})" if filters else name
 
-    parts = [node(plan.start.type, plan.start.where)]
+    parts = [named(plan.start.type, plan.start.where)]
     for s in plan.steps:
-        parts += [s.via.partition(".")[2] or s.via, node(s.to, s.where)]
+        parts += [named(s.via, s.edge_where), named(s.to, s.where)]
     return " → ".join(parts)
 
 
@@ -463,7 +463,7 @@ async def model_performance(session: AsyncSession, graph: Graph, model: Model, *
                 shape_hash=shape_hash,
                 summary=summary(plan),
                 aggregate=aggregate,
-                filters=len(plan.start.where) + sum(len(st.where) for st in plan.steps),
+                filters=len(plan.start.where) + sum(len(st.where) + len(st.edge_where) for st in plan.steps),
                 runs=n,
                 failed=failed,
                 avg_rows=round(float(avg_rows or 0.0), 2),

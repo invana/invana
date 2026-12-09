@@ -7,7 +7,7 @@
  * above it; Studio maps sections to its routes and back, nothing more.
  *
  *     navigate(placePath("airways", place));            // null: Explore
- *     placeFromPath("/g/airways/model/guardrails", "");  // {graph: "airways", place: {area: "model", section: "guardrails"}}
+ *     placeFromPath("/g/airways/model/loads", "");  // {graph: "airways", place: {area: "model", section: "loads"}}
  *
  * Both tables are keyed by every section, so a section the engine adds fails
  * the type check here until it has a route.
@@ -31,7 +31,6 @@ const PATTERNS = {
 	database: "/g/:graph/model/database",
 	usage: "/g/:graph/model/usage",
 	performance: "/g/:graph/model/performance",
-	guardrails: "/g/:graph/model/guardrails",
 	model: "/g/:graph/model/models/:model",
 	type: "/g/:graph/model/models/:model/types/:type",
 	records: "/g/:graph/model/records",
@@ -74,8 +73,6 @@ export function placePath(
 				return modelPaths.usage(graph, model ?? undefined);
 			case "performance":
 				return modelPaths.performance(graph, model ?? undefined);
-			case "guardrails":
-				return modelPaths.guardrails(graph);
 			case "model":
 				return model
 					? modelPaths.model(graph, model)

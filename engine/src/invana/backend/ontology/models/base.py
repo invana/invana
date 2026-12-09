@@ -9,8 +9,8 @@ hidden type follows it through renames.
 A type's properties are a JSON list of ``Property``; ``Content`` is a version's
 types as plain shapes, which validation, diffs, LinkML and the API all read. A
 type and a property each carry a ``Status`` (``approved`` by default; a
-``deprecated`` one is warned of, never refused) and ``Tags``, which a ``tag:``
-guardrail targets; a type's tags reach its properties and its subtypes'::
+``deprecated`` one is warned of, never refused) and ``Tags``, which a policy's ``tag:``
+target reaches; a type's tags reach its properties and its subtypes'::
 
     content = Content(node_types=[NodeTypeShape(name="airport", properties=[Property(name="code", key=True)])])
 """

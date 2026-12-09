@@ -1,5 +1,5 @@
-"""Status and tags: a ``tag:`` guardrail reaches a tagged property whatever its name, and a deprecated type is warned
-of on a read and a load, never refused.
+"""Status and tags: a policy's ``tag:`` target reaches a tagged property whatever its name, and a deprecated type is
+warned of on a read and a load, never refused.
 
 Runs against ``neo4j``, ``s3`` and ``postgres``, on the ``Air`` model of the Graph Data tests.
 """
@@ -24,7 +24,7 @@ def _airport(client: TestClient, owner: dict[str, str]) -> dict[str, Any]:
 
 
 @pytest.mark.usefixtures("bucket", "air")
-def test_a_tag_guardrail_masks_a_tagged_property_whatever_its_name_and_a_deprecated_type_is_warned_of(
+def test_a_tag_target_seals_a_tagged_property_whatever_its_name_and_a_deprecated_type_is_warned_of(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     owner = _bearer(client, add_user("grace"))
@@ -35,20 +35,25 @@ def test_a_tag_guardrail_masks_a_tagged_property_whatever_its_name_and_a_depreca
     edited = client.patch(f"{GRAPH}/models/Air/draft/node-types/{airport['key']}", json=patch, headers=owner)
     assert edited.status_code == 200, edited.text
     assert client.post(f"{GRAPH}/models/Air/publish", json={"note": "pii"}, headers=owner).status_code == 200
-    rail = {"name": "Personal data", "rule": "masked", "target": "tag:pii"}
-    assert client.post(f"{GRAPH}/guardrails", json=rail, headers=owner).status_code == 201
     load = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner).json()
     client.post(f"{GRAPH}/loads/{load['id']}/run", headers=owner)
     _settled(client, load["id"], owner)
 
-    matches = client.get(f"{GRAPH}/guardrails/matches", params={"target": "tag:pii"}, headers=owner).json()
+    tabs = {
+        "name": "Personal data",
+        "models": [{"graph": "air", "model": "Air", "default_level": "readable"}],
+        "fields": [{"graph": "air", "target": "tag:pii", "level": "sealed"}],
+    }
+    preview = client.post(
+        "/api/policies/preview", json={"tabs": tabs, "graph": "air", "type": "Air.Airport"}, headers=owner
+    )
     ran = client.post(f"{GRAPH}/query", json={"start": {"type": "Air.Airport"}}, headers=owner).json()
     detail = client.get(f"{GRAPH}/runs/{ran['run_id']}", headers=owner).json()
 
-    assert matches["matches"] == [{"property": "Air.Airport.name", "reason": "tagged pii · deprecated"}]
+    assert {f["field"]: f["level"] for f in preview.json()["fields"]}["name"] == "sealed", preview.text
     assert client.get(f"{GRAPH}/tags", headers=owner).json() == [{"tag": "pii", "properties": 1}]
     assert load["warnings"] == ["Airport is deprecated."]
-    assert {n["properties"]["name"] for n in ran["nodes"]} == {"•••"}
+    assert "•••" not in {n["properties"]["name"] for n in ran["nodes"]}  # the owner sees every value
     assert ran["deprecated"] == detail["deprecated"] == ["Air.Airport"]
 
 
@@ -60,12 +65,11 @@ def test_a_tag_nothing_carries_and_a_tag_that_is_not_one_are_refused(
     _model(client, owner)
     airport = _airport(client, owner)
 
-    rail = client.post(
-        f"{GRAPH}/guardrails", json={"name": "Money", "rule": "masked", "target": "tag:financial"}, headers=owner
-    )
+    money = {"graph": "air", "target": "tag:financial", "level": "sealed"}
+    rail = client.post("/api/policies", json={"name": "Money", "fields": [money]}, headers=owner)
     bad = client.patch(
         f"{GRAPH}/models/Air/draft/node-types/{airport['key']}", json={"tags": ["Personal Data"]}, headers=owner
     )
 
-    assert rail.status_code == 422 and rail.json()["code"] == "guardrail.invalid"
+    assert rail.status_code == 422 and rail.json()["code"] == "policy.invalid"
     assert bad.status_code == 422

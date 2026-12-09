@@ -37,16 +37,16 @@ export const FEATURES: Feature[] = [
 	{
 		short: "Govern",
 		title: "Governed access",
-		where: "Govern › Worlds and Guardrails",
-		what: "Decide what a person or the assistant may see, and what may never leave.",
+		where: "Model › Data › Worlds, and Access › Policies",
+		what: "Decide what a read sees, and what each agent and LLM gets of a field.",
 		pointers: [
 			{
 				name: "Create a World",
 				text: "the models, types, time window and map area a person sees.",
 			},
 			{
-				name: "Add a Guardrail",
-				text: "to mask a field as •••, or keep it from ever leaving.",
+				name: "Set a policy",
+				text: "what each agent and LLM gets of a field, from Readable down to Sealed.",
 			},
 			{
 				name: "One set of rules",
@@ -131,7 +131,7 @@ export const FEATURES: Feature[] = [
 			},
 			{
 				name: "Check what came back",
-				text: "and what was masked on the way. Guardrails show •••, so you can prove what never left.",
+				text: "and what came back: a Masked field goes as a stand-in, so you can prove what never left.",
 			},
 		],
 		Example: TraceExample,

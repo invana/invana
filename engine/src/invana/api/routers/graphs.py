@@ -21,7 +21,6 @@ from invana.backend.graphs.deleting import graph_impact
 from invana.backend.graphs.graphs import Graph, create_graph, delete_graph, get_graph, list_graphs, update_graph
 from invana.backend.ontology.models.base import Model, ModelVersion, VersionState
 from invana.backend.ontology.models.store import actives, list_models
-from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World
 from invana.backend.ontology.stitches import Stitch, StitchState
 
@@ -59,7 +58,6 @@ class GraphOut(BaseModel):
     drafts: int  # models with a draft open
     loads: int
     worlds: int  # the stored Worlds
-    guardrails: int
     drift: int | None  # findings at the last drift check; null before the first
     drift_checked_at: datetime | None
     breaking: int | None  # nodes breaking a rule at the last conformance check; null before the first
@@ -96,10 +94,6 @@ async def graph_out(session: AsyncSession, graph: Graph) -> GraphOut:
         drafts=await session.scalar(drafts) or 0,
         loads=await session.scalar(select(func.count()).select_from(Load).where(Load.graph_id == graph.id)) or 0,
         worlds=await session.scalar(worlds) or 0,
-        guardrails=await session.scalar(
-            select(func.count()).select_from(Guardrail).where(Guardrail.graph_id == graph.id)
-        )
-        or 0,
         drift=graph.drift,
         drift_checked_at=graph.drift_checked_at,
         breaking=graph.breaking,

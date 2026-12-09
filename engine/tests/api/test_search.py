@@ -29,7 +29,7 @@ def test_search_opens_on_recent_work_and_finds_a_type_ignoring_case(client: Test
         for place in (
             {"area": "explore", "section": "board", "board": board["id"]},
             {"area": "model", "section": "type", "model": "Ports", "type": "Port"},
-            {"area": "model", "section": "guardrails"},
+            {"area": "model", "section": "performance"},
             {"area": "explore", "section": "board", "board": board["id"]},  # opened again: back on top
         ):
             assert client.put(f"{graph}/place", json=place, headers=owner).status_code == 204
@@ -39,7 +39,7 @@ def test_search_opens_on_recent_work_and_finds_a_type_ignoring_case(client: Test
 
         assert [(i["kind"], i["name"], i["detail"]) for i in empty["recent"]] == [
             ("board", "Ports and hubs", f"{name} › Explore"),
-            ("view", "Guardrails", f"{name} › Model"),
+            ("view", "Performance", f"{name} › Model"),
             ("type", "Port", f"{name} › Model › Ports"),
         ]
         assert empty["recent"][0]["place"]["board"] == board["id"]
@@ -102,7 +102,6 @@ def test_a_preview_reads_a_types_draft_boards_and_views_facts(client: TestClient
         assert typed["Properties"].startswith(f"{len(port['properties'])} · ")
         assert draft["lines"] == ["+ node type Dock"]
         assert facts(kind="board", board=board["id"])["World"] == "default"
-        assert facts(kind="view", section="guardrails") == {"Guardrails": "0"}
         assert facts(kind="model", model="Ports")["Draft"] == "1 change"
 
 

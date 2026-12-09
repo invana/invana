@@ -32,7 +32,6 @@ import { useLoadsTreeView, useRecordsTreeView } from "@/graphdata/tree";
 import { ConformancePage } from "@/model/ConformancePage";
 import { DatabasePage } from "@/model/DatabasePage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
-import { GuardrailsPage } from "@/model/GuardrailsPage";
 import { HealthOverviewPage } from "@/model/HealthOverviewPage";
 import { HistoryPage } from "@/model/HistoryPage";
 import { ModelPage } from "@/model/ModelPage";
@@ -221,11 +220,6 @@ const shellPages: RouteObject[] = [
 				path: "history",
 				handle: crumb("History"),
 				element: <HistoryPage />,
-			},
-			{
-				path: "guardrails",
-				handle: crumb("Guardrails"),
-				element: <GuardrailsPage />,
 			},
 			{
 				path: "models/:model",

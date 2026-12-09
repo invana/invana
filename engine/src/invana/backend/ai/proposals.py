@@ -12,7 +12,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import Enum, ForeignKey, UniqueConstraint, select
@@ -52,7 +52,9 @@ class Proposal(HasId, HasCreatedAt, Base):
     __tablename__ = "assistant_proposals"
 
     session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assistant_sessions.id", ondelete="CASCADE"), index=True)
-    turn_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assistant_turns.id", ondelete="CASCADE"))
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assistant_turns.id", ondelete="CASCADE")
+    )  # the answer that proposed it; null: written by Invana from a refusal (a hidden model's Fix)
     graph_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("graphs.id", ondelete="CASCADE")
     )  # the Graph its model steps change; null for policy and agent steps
@@ -94,6 +96,7 @@ class StepIn(BaseModel):
     property: str | None = None  # property.change and .remove
     policy: str | None = None  # policy.change, .attach and .detach
     agent: str | None = None  # policy.attach and .detach, agent.change
+    connection: str | None = None  # cap.attach
     args: dict[str, Any] = {}
 
 
@@ -182,7 +185,8 @@ class ProposalOut(BaseModel):
 
     id: uuid.UUID
     session_id: uuid.UUID
-    turn_id: uuid.UUID
+    turn_id: uuid.UUID | None  # null for one written by Invana
+    author: Literal["agent", "invana"]  # invana: made by the engine from a refusal, never by an LLM
     summary: str
     created_at: datetime
     steps: list[StepOut]
@@ -215,6 +219,7 @@ async def proposal_out(session: AsyncSession, proposal: Proposal) -> ProposalOut
         id=proposal.id,
         session_id=proposal.session_id,
         turn_id=proposal.turn_id,
+        author="agent" if proposal.turn_id else "invana",
         summary=proposal.summary,
         created_at=proposal.created_at,
         steps=[_step_out(s) for s in await steps_of(session, proposal)],

@@ -1,13 +1,13 @@
 """A model's records: a node type's nodes by key, one record with who wrote each value, and its history.
 
-Records are read inside a World, so a record the World leaves out is not found,
-and the Graph's guardrails shape every value: ``masked`` reads as •••,
-``never_leaves`` is left out and cannot be filtered on. ``_inv_*`` provenance
-is never a value; a record answers it as ``provenance``::
+Records are read inside a World, so a record the World leaves out is not found;
+every value reads as stored, as the Graph's owner sees them all. ``_inv_*``
+provenance is never a value; a record answers it as ``provenance``::
 
     page = await list_records(acting, graph, model="Air", type="Airport", where={"runways": "2"}, q="BE")
     record = await get_record(acting, graph, model="Air", type="Airport", key="BER")
     events = await record_history(acting, graph, model="Air", type="Airport", key="BER")
+    shown = await preview_world(acting, graph, WorldIn(name="ops", models=["Air"], conditions={...}))  # saves nothing
 
 Keys and filter values arrive as text and are read as their property's range.
 ``q`` is text the key or the type's first string property contains, as written.
@@ -38,10 +38,12 @@ from invana.backend.graphdata.features import RECORDS
 from invana.backend.graphdata.loads import How, Load, LoadChange, LoadRecord, RecordKind
 from invana.backend.graphdata.run import Acting, guarded_graph
 from invana.backend.graphs.graphs import Graph
+from invana.backend.ontology.errors import WorldTooLarge
 from invana.backend.ontology.models.base import Property, Range, is_provenance
 from invana.backend.ontology.queryplan.ir import Filter
-from invana.backend.ontology.scope.guardrails import GuardrailRule
-from invana.backend.ontology.scope.scope import MASK, ScopedType, WorldScope, world_scope
+from invana.backend.ontology.scope.neighbourhood import CAP
+from invana.backend.ontology.scope.scope import ScopedType, WorldScope, world_scope
+from invana.backend.ontology.scope.world import WorldIn, create_world
 
 
 class LoadRef(BaseModel):
@@ -78,6 +80,15 @@ class TypeCount(BaseModel):
     model: str
     type: str
     count: int
+
+
+class WorldPreview(BaseModel):
+    """What a World as drafted would hold, counted in the database; nothing is saved."""
+
+    types: list[TypeCount]  # records per node type it leaves; none when too large
+    seeds: int | None  # a neighbourhood's seeds; null without one
+    members: int | None  # a neighbourhood's members; null without one, or when too large
+    too_large: bool  # the neighbourhood reaches more than CAP nodes
 
 
 class EdgeTypeCount(BaseModel):
@@ -175,23 +186,9 @@ def _read(prop: Property, raw: Any) -> Any:
     return value
 
 
-def _guarded(ws: WorldScope, t: _Type, name: str, value: Any) -> tuple[bool, Any]:
-    """Whether ``name``'s value may be shown, and as what."""
-    rule = ws.guarded.rule(t.scoped.name, name)
-    if rule is GuardrailRule.NEVER_LEAVES:
-        return False, None
-    return True, MASK if rule is GuardrailRule.MASKED and value is not None else value
-
-
-def _values(ws: WorldScope, t: _Type, raw: dict[str, Any]) -> dict[str, Any]:
-    """A node's stored values by property name, guarded; undeclared keys and ``_inv_*`` left out."""
-    out: dict[str, Any] = {}
-    for p in t.scoped.properties:
-        if p.db_key in raw:
-            shown, value = _guarded(ws, t, p.name, raw[p.db_key])
-            if shown:
-                out[p.name] = value
-    return out
+def _values(t: _Type, raw: dict[str, Any]) -> dict[str, Any]:
+    """A node's stored values by property name; undeclared keys and ``_inv_*`` left out."""
+    return {p.name: raw[p.db_key] for p in t.scoped.properties if p.db_key in raw}
 
 
 async def load_refs(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, LoadRef]:
@@ -214,15 +211,11 @@ def _uuid(value: Any) -> uuid.UUID | None:
         return None
 
 
-def _search(ws: WorldScope, t: _Type, q: str | None) -> Search | None:
-    """The key and the first string property, when they are text a person may see."""
+def _search(t: _Type, q: str | None) -> Search | None:
+    """The key and the first string property, when they are text."""
     if not q:
         return None
-    keys = [
-        p.db_key
-        for p in t.scoped.properties
-        if p.range is Range.STRING and not p.multivalued and ws.guarded.rule(t.scoped.name, p.name) is None
-    ]
+    keys = [p.db_key for p in t.scoped.properties if p.range is Range.STRING and not p.multivalued]
     picked = [k for k in keys if k == t.key.db_key][:1] + [k for k in keys if k != t.key.db_key][:1]
     return Search(keys=picked, text=q)
 
@@ -243,15 +236,13 @@ def _narrowed(scope: Scope, t: _Type, within: list[Filter] | None) -> Scope:
     return Scope(nodes=nodes, edges=scope.edges)
 
 
-def _where(ws: WorldScope, t: _Type, where: dict[str, str] | None) -> dict[str, Any] | None:
-    """Filters by property name, read as their ranges and keyed by database key; a guarded one is refused."""
+def _where(t: _Type, where: dict[str, str] | None) -> dict[str, Any] | None:
+    """Filters by property name, read as their ranges and keyed by database key."""
     found: dict[str, Any] = {}
     for name, raw in (where or {}).items():
         prop = next((p for p in t.scoped.properties if p.name == name), None)
         if prop is None:
             raise ValidationFailed(f"{t.scoped.name} has no property {name}.")
-        if ws.guarded.rule(t.scoped.name, name) is not None:
-            raise ValidationFailed(f"{name} is under a guardrail and cannot be filtered on.")
         found[prop.db_key] = _read(prop, raw)
     return found or None
 
@@ -276,7 +267,7 @@ async def _list(
     ws.require_whole()
     t = _node_type(ws, model, type_)
     g = connector.within(ws.world.id if ws.world else None)
-    filters, search, scope = _where(ws, t, where), _search(ws, t, q), _narrowed(ws.scope(), t, within)
+    filters, search, scope = _where(t, where), _search(t, q), _narrowed(await ws.scope(g), t, within)
     found = await g.list_records(
         t.scoped.db,
         t.key.db_key,
@@ -297,7 +288,7 @@ async def _list(
     rows = [
         RecordRow(
             key=n.properties.get(t.key.db_key),
-            values=_values(ws, t, n.properties),
+            values=_values(t, n.properties),
             source=sources.get(u) if (u := _uuid(n.properties.get("_inv_load_id"))) else None,
         )
         for n in page
@@ -371,11 +362,11 @@ async def _get(
     t = _node_type(ws, model, type_)
     value = _read(t.key, key)
     g = connector.within(ws.world.id if ws.world else None)
-    found = await g.list_records(t.scoped.db, t.key.db_key, {t.key.db_key: value}, limit=1, scope=ws.scope())
+    found = await g.list_records(t.scoped.db, t.key.db_key, {t.key.db_key: value}, limit=1, scope=await ws.scope(g))
     if not found:
         raise RecordNotFound(f"{t.scoped.name} has no record {key}.")
     raw = found[0].properties
-    shown = _values(ws, t, raw)
+    shown = _values(t, raw)
     written = await _written_by(acting.session, graph, t, str(value))
     values = [
         RecordValue(property=p.name, range=p.range, value=shown[p.name], written_by=written.get(p.name))
@@ -459,11 +450,7 @@ async def _history(
         .where(LoadChange.load_id.in_([r.load_id for r in records]), LoadChange.record_key == record_key)
         .order_by(LoadChange.id)
     ):
-        shown, before = _guarded(ws, t, c.property, c.before)
-        if shown:
-            changes[c.load_id].append(
-                RecordChange(property=c.property, before=before, after=_guarded(ws, t, c.property, c.after)[1])
-            )
+        changes[c.load_id].append(RecordChange(property=c.property, before=c.before, after=c.after))
     loads = await load_refs(session, {r.load_id for r in records})
     return [
         RecordEvent(id=r.id, load=loads[r.load_id], kind=r.kind, changes=changes[r.load_id])
@@ -483,7 +470,11 @@ async def _counts(acting: Acting, graph: Graph, connector: Guarded, *, world: st
     ws = await world_scope(acting.session, graph, world, acting.principal)
     ws.require_whole()
     g = connector.within(ws.world.id if ws.world else None)
-    scope = ws.scope()
+    return await _type_counts(ws, g, await ws.scope(g))
+
+
+async def _type_counts(ws: WorldScope, g: Guarded, scope: Scope) -> list[TypeCount]:
+    """Per node type ``ws`` sees that has a key, its records inside ``scope``."""
     found = []
     for model, content in ws.lens.models:
         for shape in content.node_types:
@@ -494,6 +485,33 @@ async def _counts(acting: Acting, graph: Graph, connector: Guarded, *, world: st
             count = await g.count_records(scoped.db, key.db_key, scope=scope)
             found.append(TypeCount(model=model.name, type=shape.name, count=count))
     return found
+
+
+async def preview_world(acting: Acting, graph: Graph, draft: WorldIn) -> WorldPreview:
+    """What ``draft`` would hold: its records per type and its neighbourhood's seeds and members, as the World
+    dialog counts them while it is edited. The draft is checked as a save checks it, then rolled back."""
+    connector = await guarded_graph(acting, graph.id)
+    return await _preview(acting, graph, connector, draft=draft)
+
+
+@feature(RECORDS)
+async def _preview(acting: Acting, graph: Graph, connector: Guarded, *, draft: WorldIn) -> WorldPreview:
+    unsaved = await acting.session.begin_nested()
+    try:
+        name = f"preview-{uuid.uuid4().hex[:12]}"  # any name the draft has may be taken, or not yet valid
+        await create_world(acting.session, graph, draft.model_copy(update={"name": name}))
+        ws = await world_scope(acting.session, graph, name, acting.principal)
+        g = connector.within(None)  # the World is never saved, so its reads are the Graph's
+        n = ws.neighbourhood
+        seeds = None if n is None else len(await g.neighbourhood_ids(n.model_copy(update={"hops": 0}), ws.base(), CAP))
+        try:
+            scope = await ws.scope(g)
+        except WorldTooLarge:
+            return WorldPreview(types=[], seeds=seeds, members=None, too_large=True)
+        members = None if ws.members is None else len(ws.members)
+        return WorldPreview(types=await _type_counts(ws, g, scope), seeds=seeds, members=members, too_large=False)
+    finally:
+        await unsaved.rollback()
 
 
 async def edge_type_counts(acting: Acting, graph: Graph, *, world: str | None = None) -> list[EdgeTypeCount]:
@@ -507,7 +525,7 @@ async def _edge_counts(acting: Acting, graph: Graph, connector: Guarded, *, worl
     ws = await world_scope(acting.session, graph, world, acting.principal)
     ws.require_whole()
     g = connector.within(ws.world.id if ws.world else None)
-    scope = ws.scope()
+    scope = await ws.scope(g)
     found = []
     for model, content in ws.lens.models:
         names = {n.key: n.name for n in content.node_types}

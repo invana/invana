@@ -45,6 +45,7 @@ from invana.backend.ai.sessions import (
     readiness_before,
     start_session,
 )
+from invana.backend.ai.tools.propose import fix_cap, fix_hidden, open_fixes
 from invana.backend.ai.tools.requests import RequestOut, Scope, State, decidable, list_requests
 from invana.backend.core.db import Database
 from invana.backend.core.errors import NotFound
@@ -147,6 +148,36 @@ async def hidden(agent: uuid.UUID, graph: str, principal: CurrentPrincipal, data
     panel warns before the first question; a session reads it as its ``hidden``."""
     async with database.session() as session:
         return await hidden_before(session, principal, agent, await get_graph(session, graph, principal.user_id))
+
+
+class FixIn(BaseModel):
+    model: str  # one of the session's hidden models
+
+
+@router.post("/sessions/{session_id}/hidden/fix")
+async def fix(session_id: uuid.UUID, body: FixIn, principal: CurrentPrincipal, database: DatabaseDep) -> ProposalOut:
+    """Write the Fix of a model the session hides from its LLM: Invana's proposal of one step adding it at Metadata
+    only to the policy that hides it; no LLM is asked, and nothing changes until the step is accepted."""
+    return await fix_hidden(database, principal, session_id, body.model)
+
+
+class CapFixIn(BaseModel):
+    connection_id: uuid.UUID  # the LLM connection with no cap
+
+
+@router.post("/sessions/{session_id}/cap/fix")
+async def fix_no_cap(
+    session_id: uuid.UUID, body: CapFixIn, principal: CurrentPrincipal, database: DatabaseDep
+) -> ProposalOut:
+    """Write the Fix of an LLM connection with no cap: Invana's proposal of one step attaching Metadata only as its
+    cap; no LLM is asked, and nothing is attached until the step is accepted."""
+    return await fix_cap(database, principal, session_id, body.connection_id)
+
+
+@router.get("/sessions/{session_id}/fixes")
+async def fixes(session_id: uuid.UUID, principal: CurrentPrincipal, database: DatabaseDep) -> list[ProposalOut]:
+    """The session's Fixes with an open step, oldest first, so its banner shows them after a reload."""
+    return await open_fixes(database, principal, session_id)
 
 
 @router.get("/ready")

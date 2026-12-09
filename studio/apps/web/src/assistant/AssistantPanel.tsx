@@ -32,7 +32,7 @@ import {
 	ConversationList,
 } from "@invana/assistant";
 import { Badge, Button, EmptyState } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { problemMessage, problemOf } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	ArrowUp,
@@ -67,6 +67,7 @@ import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
 import { useAssistant } from "./AssistantProvider";
 import type { BuiltinKey } from "./builtins";
+import { capFixFor, capStep } from "./cap";
 import {
 	type EngineStep,
 	FORK_HERE,
@@ -82,15 +83,26 @@ import {
 	stepWhat,
 	toSpec,
 } from "./conversation";
-import { banner, fixOf, HIDDEN_LLM, HIDDEN_POLICY } from "./hidden";
 import {
+	banner,
+	fixDecisionOf,
+	fixOf,
+	HIDDEN_LLM,
+	HIDDEN_POLICY,
+	RETRY_TURN,
+} from "./hidden";
+import {
+	assistantKeys,
 	type Decision,
 	type EngineBlock,
 	type Hidden,
 	type Reply,
 	useAssistantSession,
 	useAssistantSessions,
+	useCapFix,
 	useDecide,
+	useFix,
+	useFixes,
 	useHiddenBefore,
 	useProposals,
 	useReadiness,
@@ -100,6 +112,10 @@ import {
 const NOTHING_HIDDEN: Hidden = { items: [], every: false, llms: [] };
 const PLACEHOLDER = "Ask, or say what to change; I propose, you accept";
 const WAITING = "Waiting for your approval";
+const FIX_FAILED = {
+	code: "unknown",
+	detail: "The Fix could not be written. Try again.",
+};
 
 const ICONS: Partial<ChatSessionIcons> = {
 	send: <ArrowUp />,
@@ -414,6 +430,10 @@ function AssistantChat() {
 	const agent = agents.data?.find((a) => a.id === agentId);
 	const navigate = useNavigate();
 	const decide = useDecide(assistant.graph);
+	// Invana's Fixes of hidden models: an open one takes its problem's place in the banner.
+	const fixes = useFixes(assistant.sessionId);
+	const fix = useFix();
+	const capFix = useCapFix();
 	const [errors, setErrors] = useState<Map<string, string>>(new Map());
 	const proposalIds = useMemo(
 		() =>
@@ -466,6 +486,7 @@ function AssistantChat() {
 			requests: byTurn,
 			deciding: assistant.deciding,
 			llms: session.data?.hidden.llms,
+			hidden: session.data?.hidden.items.map((h) => h.model),
 		};
 	}, [
 		byTurn,
@@ -478,6 +499,7 @@ function AssistantChat() {
 		errors,
 		assistant.applied,
 		session.data?.hidden.llms,
+		session.data?.hidden.items,
 	]);
 
 	/** Decide through the engine, signing in again first when it asks; a policy or agent step changes those pages. */
@@ -490,6 +512,15 @@ function AssistantChat() {
 		fresh
 			.run(() => decide.mutateAsync(d))
 			.then((done) => {
+				if (assistant.sessionId) {
+					// A decided Fix leaves the banner; an accepted one may show what was hidden.
+					for (const key of [
+						assistantKeys.fixes(assistant.sessionId),
+						assistantKeys.session(assistant.sessionId),
+						assistantKeys.readiness,
+					])
+						void queryClient.invalidateQueries({ queryKey: key });
+				}
 				if (!done || d.action === "reject") return;
 				void queryClient.invalidateQueries({ queryKey: agentKeys.all });
 				void queryClient.invalidateQueries({ queryKey: policyKeys.all });
@@ -510,9 +541,7 @@ function AssistantChat() {
 	const fixed = (id: Fix): boolean => {
 		const go: Partial<Record<Fix, () => void>> = {
 			"pick-llm": () => settings.go("connections"),
-			"switch-on": () => settings.go("connections"),
 			"open-connection": () => settings.go("connections"),
-			"attach-cap": () => settings.go("connections"),
 			"change-llm": () => agentId && navigate(agentPaths.agent(agentId, "llm")),
 			"attach-job": () =>
 				agentId && navigate(agentPaths.agent(agentId, "access")),
@@ -543,14 +572,35 @@ function AssistantChat() {
 						: undefined;
 			return navigate(accessPaths.policy(failed.policy_id, tab));
 		}
-		const fix = fixOf(action);
-		if (fix && assistant.graph)
-			return navigate(
-				accessPaths.policy(fix.policy, undefined, {
-					graph: assistant.graph,
-					model: fix.model,
-				}),
-			);
+		if (action.startsWith("switch-on:")) {
+			// The connection's tab that holds the switch, the switch marked.
+			return settings.go(`connections/${action.slice("switch-on:".length)}`);
+		}
+		if (action.startsWith("attach-cap:") && agentId) {
+			// Invana writes the step, no LLM asked; before the first question, the conversation starts first.
+			const connection = action.slice("attach-cap:".length);
+			void assistant
+				.begin(agentId)
+				.then((session) => capFix.mutateAsync({ session, connection }))
+				.catch(() => undefined); // the banner shows the problem
+			return;
+		}
+		const model = fixOf(action);
+		if (model && agentId) {
+			// Invana writes the step, no LLM asked; before the first question, the conversation starts first.
+			void assistant
+				.begin(agentId)
+				.then((session) => fix.mutateAsync({ session, model }))
+				.catch(() => undefined); // the banner shows the problem
+			return;
+		}
+		const decided = fixDecisionOf(action);
+		if (decided) return run({ ...decided, n: 1 });
+		if (action === RETRY_TURN) {
+			const asked = turnOf(turnId);
+			if (asked && agentId) void assistant.ask(asked.question, agentId);
+			return;
+		}
 		if (action.startsWith(`${HIDDEN_POLICY}:`))
 			return navigate(accessPaths.policy(action.split(":")[1]));
 		if (action === HIDDEN_LLM && agentId)
@@ -661,11 +711,26 @@ function AssistantChat() {
 				: choices.data?.find((c) => c.default);
 		return {
 			alerts: [
-				...(problems ?? []).map(problemAlert),
-				...banner(hidden, {
-					llm: on?.llm ?? "The LLM",
-					agent: agent?.name ?? "The agent",
-					graph: assistant.graph ?? "",
+				...(problems ?? []).map((p) => {
+					const capped = capFixFor(p, fixes.data ?? []);
+					return capped ? capStep(capped) : problemAlert(p);
+				}),
+				...banner(
+					hidden,
+					{
+						llm: on?.llm ?? "The LLM",
+						agent: agent?.name ?? "The agent",
+						graph: assistant.graph ?? "",
+					},
+					fixes.data,
+				),
+				// A Fix that could not be written or decided says why, where it was asked.
+				...(fix.error || capFix.error
+					? [problemAlert(problemOf(fix.error ?? capFix.error) ?? FIX_FAILED)]
+					: []),
+				...(fixes.data ?? []).flatMap((f) => {
+					const why = errors.get(f.id);
+					return why ? [{ tone: "error" as const, title: why }] : [];
 				}),
 			],
 			controls: agents.data ? [agentControl(agents.data, agentId)] : [],
@@ -688,6 +753,10 @@ function AssistantChat() {
 		busyElsewhere,
 		hidden,
 		problems,
+		fixes.data,
+		fix.error,
+		capFix.error,
+		errors,
 		assistant.graph,
 	]);
 	const spec = useMemo(

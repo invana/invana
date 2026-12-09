@@ -33,10 +33,9 @@ from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model, NodeTypeShape
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.queryplan.ir import Filter
-from invana.backend.ontology.queryplan.validator import OPS_BY_RANGE
-from invana.backend.ontology.scope.guardrails import guarded, resolve_target
-from invana.backend.policies.compiled import people_level
+from invana.backend.ontology.models.targets import resolve_target
+from invana.backend.ontology.queryplan.ir import Filter, filter_problem
+from invana.backend.policies.compiled import specificity, view_of
 from invana.backend.policies.destinations import DestinationKind, destination_kind, is_private, private_networks
 from invana.backend.policies.errors import PolicyInUse, PolicyInvalid, PolicyNotFound
 from invana.backend.policies.models import (
@@ -122,14 +121,6 @@ class AttachmentOut(BaseModel):
     private: bool | None = None  # a cap's destination: Private or Cloud
 
 
-class PeopleField(BaseModel):
-    """A field the Graph's people rules lower below Readable, and the most they let through."""
-
-    graph: str
-    target: str  # Model.Type.field
-    level: Level
-
-
 class HistoryRow(BaseModel):
     """One change of a policy, from its ``policy_changed`` event."""
 
@@ -149,7 +140,6 @@ class PolicyOut(PolicyIn):
     version: int
     attached: list[AttachmentOut]
     graphs: list[str]
-    people: list[PeopleField]  # in the policy's own models
     changed_by: str | None  # the person in its latest change
     updated_at: datetime
 
@@ -208,20 +198,6 @@ async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -
     pf = [f for f in pf if f.graph_id in graphs]
     pr = [r for r in pr if r.graph_id in graphs]
     used = {r.graph_id for r in [*pm, *pf, *pr]}
-    people = []
-    for graph_id in sorted({m.graph_id for m in pm}, key=str):
-        rules = await guarded(session, owned[graph_id])
-        reached = {m.model_id for m in pm if m.graph_id == graph_id}
-        for model, content in await actives(session, owned[graph_id]):
-            if model.id not in reached:
-                continue
-            for t in [*content.node_types, *content.edge_types]:
-                for p in t.properties:
-                    level = people_level(rules, f"{model.name}.{t.name}", p.name)
-                    if level is not Level.READABLE:
-                        people.append(
-                            PeopleField(graph=graphs[graph_id], target=f"{model.name}.{t.name}.{p.name}", level=level)
-                        )
     return PolicyOut(
         id=row.id,
         name=row.name,
@@ -245,7 +221,6 @@ async def _out(session: AsyncSession, principal: Principal, row: AccessPolicy) -
         ],
         attached=attached,
         graphs=sorted(graphs[g] for g in used) if not row.builtin else sorted(graphs.values()),
-        people=people,
         changed_by=await session.scalar(
             _events(row.id).with_only_columns(AccessEvent.username).order_by(AccessEvent.id.desc()).limit(1)
         ),
@@ -355,15 +330,52 @@ def where_problem(type_name: str, shape: NodeTypeShape, where: list[Filter]) -> 
         prop = next((p for p in shape.properties if p.name == f.property), None)
         if prop is None:
             return f"{type_name} has no property {f.property}."
-        if prop.range not in OPS_BY_RANGE[f.op]:
-            return f"{f.op} does not fit {type_name}.{prop.name}, a {prop.range}."
-        if f.op == "in" and not isinstance(f.value, list):
-            return f"in takes a list of values for {type_name}.{prop.name}."
+        if problem := filter_problem(type_name, prop, f):
+            return problem
     return None
 
 
+class SealedFilter(BaseModel):
+    """A Which records filter on a field the same policy seals: the policy cannot be saved while one is left."""
+
+    graph: str
+    type: str  # Model.Type
+    property: str
+    target: str | None  # the field row that seals it; None when it is the model's level
+
+
+def _sealed(name: str, models: list[tuple[Model, Content]], data: PolicyIn) -> list[SealedFilter]:
+    """Each Which records filter in Graph ``name`` on a field ``data`` seals, with the row that seals it."""
+    rows = [(f.target, f.level) for f in data.fields if f.graph == name]
+    view = view_of({m.model: m.default_level for m in data.models if m.graph == name}, rows, {}, models)
+    found = []
+    for r in (r for r in data.records if r.graph == name):
+        for prop in dict.fromkeys(f.property for f in r.where):
+            if view.level(r.type, prop) is not Level.SEALED:
+                continue
+            target = next(
+                (
+                    t
+                    for t, lv in sorted(rows, key=lambda row: -specificity(row[0]))
+                    if lv is Level.SEALED and any(n == r.type and p == prop for n, p, _ in resolve_target(t, models))
+                ),
+                None,
+            )
+            found.append(SealedFilter(graph=name, type=r.type, property=prop, target=target))
+    return found
+
+
+async def sealed_filters(session: AsyncSession, principal: Principal, data: PolicyIn) -> list[SealedFilter]:
+    """Each Which records filter on a field ``data`` seals, across its Graphs, before it is saved; nothing is saved."""
+    found = []
+    for name in dict.fromkeys(r.graph for r in data.records):
+        found += _sealed(name, await actives(session, await _graph(session, principal, name)), data)
+    return found
+
+
 def _check_graph(name: str, models: list[tuple[Model, Content]], data: PolicyIn) -> None:
-    """Refuse a model, field target or Which records in Graph ``name`` that its published ``models`` don't have."""
+    """Refuse a model, field target or Which records in Graph ``name`` that its published ``models`` don't have, and
+    a Which records filter on a field the policy seals."""
     known = {m.name for m, _ in models}
     for m in (m for m in data.models if m.graph == name):
         if m.model not in known:
@@ -377,6 +389,11 @@ def _check_graph(name: str, models: list[tuple[Model, Content]], data: PolicyIn)
             raise PolicyInvalid(f"{r.type} is not a node type of {name}'s published models.")
         if (problem := where_problem(r.type, shape, r.where)) is not None:
             raise PolicyInvalid(problem)
+    if sealed := _sealed(name, models, data):
+        raise PolicyInvalid(
+            f"Which records filters {sealed[0].type} on {sealed[0].property}, which this policy seals; make it Hidden "
+            "to keep the filter, or remove the filter."
+        )
 
 
 async def check_tabs(session: AsyncSession, principal: Principal, data: PolicyIn) -> dict[str, Graph]:

@@ -1,8 +1,8 @@
 """``/api/graphs/{graph}/…``: a Graph's models, their versions, the draft, publishing, the global model,
-Worlds, guardrails and QueryPlans.
+Worlds and QueryPlans.
 
 Anyone signed in reads; modellers and admins build models (drafts, stitches) and
-publish and repair them; admins delete models and change Worlds and guardrails.
+publish and repair them; admins delete models and change Worlds.
 Only a draft changes, and publishing is the one step that writes to the graph
 database (its indexes and constraints).
 Every function here calls the ontology backend, which an assistant calls too.
@@ -77,6 +77,7 @@ from invana.backend.ontology.models.store import (
     update_node_type,
     version_content,
 )
+from invana.backend.ontology.models.targets import TagUse, tags_in_use
 from invana.backend.ontology.models.validate import suggest_geo
 from invana.backend.ontology.queryplan.ir import PlanIssue, QueryPlan
 from invana.backend.ontology.queryplan.log import QueryLog, RunDetail, query_log, read_run
@@ -94,19 +95,6 @@ from invana.backend.ontology.queryplan.usage import (
 from invana.backend.ontology.queryplan.validator import validate
 from invana.backend.ontology.recount import recount_after_publish, recount_drift
 from invana.backend.ontology.scope.fields import Candidates, field_candidates
-from invana.backend.ontology.scope.guardrails import (
-    GuardrailIn,
-    GuardrailOut,
-    GuardrailPatch,
-    TagUse,
-    TargetMatches,
-    create_guardrail,
-    delete_guardrail,
-    list_guardrails,
-    tags_in_use,
-    target_matches,
-    update_guardrail,
-)
 from invana.backend.ontology.scope.reads import ExpandRow, ScopedRead, expand_counts, scoped_neighbours, scoped_nodes
 from invana.backend.ontology.scope.scope import TypeFields, world_scope
 from invana.backend.ontology.scope.world import (
@@ -950,7 +938,7 @@ async def database_drift(graph: str, request: Request, principal: CurrentPrincip
 
 
 class HistoryEventOut(BaseModel):
-    """One governance event of a Graph: what happened, who did it, and what it names in its detail."""
+    """One change to a Graph: what happened, who did it, and what it names in its detail."""
 
     id: uuid.UUID
     occurred_at: datetime
@@ -999,7 +987,7 @@ async def history(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> HistoryOut:
-    """The Graph's governance events, newest first, a page at a time; ``model`` names one model's."""
+    """The Graph's changes, newest first, a page at a time; ``model`` names one model's."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         page = await graph_history(
@@ -1016,7 +1004,7 @@ async def history_export(
     action: Annotated[list[AccessAction] | None, Query()] = None,
     model: str | None = None,
 ) -> Response:
-    """Every governance event that matches the filters of ``…/history``, as a CSV file."""
+    """Every change that matches the filters of ``…/history``, as a CSV file."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         text = await history_csv(session, g, actions=action or (), model=model)
@@ -1426,27 +1414,7 @@ async def remove_world(
         )
 
 
-# ── guardrails ──────────────────────────────────────────────────────────────
-
-
-async def _guardrail(session: AsyncSession, graph: Graph, rail_id: uuid.UUID) -> GuardrailOut | None:
-    return next((r for r in await list_guardrails(session, graph) if r.id == rail_id), None)
-
-
-@router.get("/guardrails")
-async def guardrails(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -> list[GuardrailOut]:
-    """Every guardrail of the Graph, with how many properties each matches."""
-    async with database.session() as session:
-        return await list_guardrails(session, await get_graph(session, graph, principal.user_id))
-
-
-@router.get("/guardrails/matches")
-async def guardrail_matches(
-    graph: str, target: str, principal: CurrentPrincipal, database: DatabaseDep
-) -> TargetMatches:
-    """What a target would match in the active versions, and why it cannot be saved, before it is."""
-    async with database.session() as session:
-        return await target_matches(session, await get_graph(session, graph, principal.user_id), target.strip())
+# ── tags ────────────────────────────────────────────────────────────────────
 
 
 @router.get("/tags")
@@ -1454,83 +1422,6 @@ async def tags(graph: str, principal: CurrentPrincipal, database: DatabaseDep) -
     """Each tag in the active versions, with the number of properties it reaches."""
     async with database.session() as session:
         return await tags_in_use(session, await get_graph(session, graph, principal.user_id))
-
-
-@router.post("/guardrails", status_code=status.HTTP_201_CREATED)
-async def create_a_guardrail(
-    graph: str,
-    body: GuardrailIn,
-    principal: CurrentPrincipal,
-    database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
-) -> GuardrailOut:
-    """Add a guardrail; it is in force at once, in every World."""
-    async with database.session() as session:
-        g = await get_graph(session, graph, principal.user_id)
-        out = await create_guardrail(session, g, body)
-        await _record_change(
-            session,
-            recorder,
-            context,
-            principal,
-            g,
-            AccessAction.GUARDRAIL_CHANGED,
-            {"name": out.name, "before": None, "after": _dump(out)},
-        )
-    return out
-
-
-@router.patch("/guardrails/{rail_id}")
-async def change_guardrail(
-    graph: str,
-    rail_id: uuid.UUID,
-    body: GuardrailPatch,
-    principal: CurrentPrincipal,
-    database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
-) -> GuardrailOut:
-    """Rename a guardrail, or change its rule or target."""
-    async with database.session() as session:
-        g = await get_graph(session, graph, principal.user_id)
-        before = await _guardrail(session, g, rail_id)
-        out = await update_guardrail(session, g, rail_id, body)
-        await _record_change(
-            session,
-            recorder,
-            context,
-            principal,
-            g,
-            AccessAction.GUARDRAIL_CHANGED,
-            {"name": out.name, "before": _dump(before), "after": _dump(out)},
-        )
-    return out
-
-
-@router.delete("/guardrails/{rail_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_guardrail(
-    graph: str,
-    rail_id: uuid.UUID,
-    principal: CurrentPrincipal,
-    database: DatabaseDep,
-    recorder: RecorderDep,
-    context: AccessContextDep,
-) -> None:
-    """Delete a guardrail."""
-    async with database.session() as session:
-        g = await get_graph(session, graph, principal.user_id)
-        before = await _guardrail(session, g, rail_id)
-        await delete_guardrail(session, g, rail_id)
-        await _record_change(
-            session,
-            recorder,
-            context,
-            principal,
-            g,
-            AccessAction.GUARDRAIL_CHANGED,
-            {"name": before.name if before else None, "before": _dump(before), "after": None},
-        )
 
 
 # ── reads inside a World ────────────────────────────────────────────────────
@@ -1607,7 +1498,7 @@ async def world_neighbours(
 async def query(
     graph: str, body: QueryPlan, request: Request, principal: CurrentPrincipal, database: DatabaseDep
 ) -> PlanResult:
-    """Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out."""
+    """Run a QueryPlan in its World; the run is recorded, values left out."""
     caller = caller_of(principal)
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)

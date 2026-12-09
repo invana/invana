@@ -241,7 +241,7 @@ def test_an_agents_story_starts_at_its_switch_and_names_its_last_refusal(
     )  # the Check access banner tells the map's story
 
 
-def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gives(
+def test_the_graph_filter_keeps_its_policies_a_model_counts_its_fields_and_a_sealed_filter_is_refused(
     client: TestClient, settings: Settings, add_user: Callable[..., Account]
 ) -> None:
     admin = _bearer(client, add_user("grace"))
@@ -250,8 +250,23 @@ def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gi
     model = {"graph": "airways", "model": "AirRoutes", "default_level": "readable"}
     whole = client.post("/api/policies", json={"name": "Routes", "models": [model]}, headers=admin).json()["id"]
     hidden = {"graph": "airways", "target": "AirRoutes.airport.city", "level": "hidden"}
-    rail = {"name": "No codes", "rule": "never_leaves", "target": "AirRoutes.airport.code"}
-    assert client.post("/api/graphs/airways/guardrails", json=rail, headers=admin).status_code == 201
+    sealed = {"graph": "airways", "target": "AirRoutes.airport.code", "level": "sealed"}
+    which = {"graph": "airways", "type": "AirRoutes.airport", "where": [{"property": "code", "op": "ne", "value": "X"}]}
+    refused = client.post(
+        "/api/policies",
+        json={"name": "Sealed", "models": [model], "fields": [sealed], "records": [which]},
+        headers=admin,
+    )
+    clash = client.post(
+        "/api/policies/sealed",
+        json={"name": "Sealed", "models": [model], "fields": [sealed], "records": [which]},
+        headers=admin,
+    ).json()
+    kept = client.post(
+        "/api/policies/sealed",
+        json={"name": "Hid", "models": [model], "fields": [hidden], "records": [which]},
+        headers=admin,
+    ).json()
     less = {"name": "Routes less", "models": [model], "fields": [hidden]}
     client.post("/api/policies", json=less, headers=admin)
     tools = {"name": "Pager job", "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "allow"}]}
@@ -264,8 +279,9 @@ def test_the_graph_filter_keeps_its_policies_and_a_model_counts_the_fields_it_gi
 
     counts = {p["name"]: p["models"][0]["field_count"] for p in airways["policies"] if p["models"]}
     assert counts["Routes less"] == counts["Routes"] - 1 > 0
-    people = client.get(f"/api/policies/{whole}", headers=admin).json()["people"]
-    assert people == [{"graph": "airways", "target": "AirRoutes.airport.code", "level": "hidden"}]
+    assert (refused.status_code, refused.json()["code"]) == (422, "policy.invalid")  # Which records on a Sealed field
+    assert clash == [{"graph": "airways", "type": "AirRoutes.airport", "property": "code", "target": sealed["target"]}]
+    assert kept == []  # Hidden keeps the filter
     routes = next(p for p in airways["policies"] if p["id"] == whole)["models"][0]
     assert len(routes["fields"]) == min(20, routes["field_count"])
     assert {p["name"] for p in airways["policies"]} == {"Metadata only", "Routes", "Routes less"}

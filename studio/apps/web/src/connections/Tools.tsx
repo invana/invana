@@ -42,6 +42,7 @@ import { problemMessage } from "@invana-studio/api-client";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
+import { useMarked } from "./marked";
 import { type ToolInfo, useCallTool, useToolAccess, useTools } from "./queries";
 import { RowSwitch } from "./RowSwitch";
 import { ago } from "./status";
@@ -249,8 +250,9 @@ function Opened({ tool }: { tool: ToolInfo }) {
 	);
 }
 
-export function Tools({ id }: { id: string }) {
+export function Tools({ id, mark }: { id: string; mark?: string }) {
 	const tools = useTools(id);
+	const marked = useMarked(tools.data);
 	const access = useToolAccess(id);
 	const [open, setOpen] = useState<string | null>(null);
 	const [trying, setTrying] = useState<ToolInfo | null>(null);
@@ -311,7 +313,10 @@ export function Tools({ id }: { id: string }) {
 								const opened = open === tool.name;
 								return (
 									<Fragment key={tool.name}>
-										<TableRow>
+										<TableRow
+											ref={mark === tool.name ? marked : undefined}
+											className={mark === tool.name ? "bg-accent" : ""}
+										>
 											<TableCell>
 												<div className="flex items-start gap-2">
 													{opens(tool) ? (

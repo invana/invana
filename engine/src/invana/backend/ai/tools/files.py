@@ -262,7 +262,13 @@ def _text(data: bytes, path: str) -> str:
 
 def _switch(store: Guarded, switch: Switch) -> None:
     if not store.access.allows(switch):
-        raise ToolDenied(f"{switch.title} is off on {store.access.connection_name} in Settings.", side="settings")
+        raise ToolDenied(
+            f"{switch.title} is off on {store.access.connection_name} in Settings.",
+            side="settings",
+            target=switch.name,
+            connection_id=store.access.connection_id,
+            tab="tools",
+        )
 
 
 async def _checked(

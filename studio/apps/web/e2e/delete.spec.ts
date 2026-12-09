@@ -74,10 +74,10 @@ test("a model blocked by a World is let go and then deleted, and the World stays
 	await page.getByRole("button", { name: "Edit World" }).click();
 	const add = page.getByRole("dialog");
 	await add.getByLabel(MODEL, { exact: true }).check();
-	await add.getByRole("button", { name: "Save" }).click();
+	await add.getByRole("button", { name: "Save World" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await expect(
-		page.getByRole("region", { name: `World ${WORLD}` }),
+		page.getByRole("region", { name: "What it shows and hides" }),
 	).toContainText(MODEL);
 
 	// The World blocks the delete.
@@ -100,7 +100,7 @@ test("a model blocked by a World is let go and then deleted, and the World stays
 	await page.getByRole("button", { name: "Edit World" }).click();
 	const drop = page.getByRole("dialog");
 	await drop.getByLabel(MODEL, { exact: true }).uncheck();
-	await drop.getByRole("button", { name: "Save" }).click();
+	await drop.getByRole("button", { name: "Save World" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 
 	// Nothing blocks it now; the name confirms it.
@@ -181,5 +181,7 @@ test("a World is blocked by a board that reads it, then deleted", async ({
 	const remove = confirm.getByRole("button", { name: "Delete", exact: true });
 	await expect(remove).toBeEnabled();
 	await remove.click();
-	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model$`));
+	await expect(page).toHaveURL(
+		new RegExp(`/g/${E2E_GRAPH}/model/worlds/default$`),
+	);
 });

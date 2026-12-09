@@ -1,6 +1,6 @@
-"""A Graph's history: its governance events, newest first, paged like the access record, and as CSV.
+"""A Graph's history: its changes, newest first, paged like the access record, and as CSV.
 
-The events are the governance events of the access record (``GOVERNANCE_ACTIONS``), written with each change and kept
+The changes are the access record's events of ``GOVERNANCE_ACTIONS``, each written with its change and kept
 for ever; this module only reads them back, by Graph::
 
     page = await graph_history(session, graph, actions=[AccessAction.MODEL_PUBLISHED], model="AirRoutes", limit=50)
@@ -51,7 +51,7 @@ async def graph_history(
     offset: int = 0,
     limit: int = 50,
 ) -> EventPage:
-    """One page of ``graph``'s governance events, newest first, and how many match in all.
+    """One page of ``graph``'s changes, newest first, and how many match in all.
 
     ``until`` pins paging to the events that existed when the first page was read; left out, it is the newest now.
     """
@@ -69,7 +69,7 @@ async def graph_history(
 async def history_csv(
     session: AsyncSession, graph: Graph, *, actions: Sequence[AccessAction] = (), model: str | None = None
 ) -> str:
-    """Every governance event that matches, newest first, as CSV: ``when``, ``action``, ``who``, ``via``, ``detail``."""
+    """Every change that matches, newest first, as CSV: ``when``, ``action``, ``who``, ``via``, ``detail``."""
     until = await _newest(session, graph)
     out = io.StringIO()
     writer = csv.writer(out)

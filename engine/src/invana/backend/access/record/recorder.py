@@ -79,7 +79,6 @@ class AccessAction(StrEnum):
     MODEL_REPAIRED = "model_repaired"
     INDEX_DROPPED = "index_dropped"
     WORLD_CHANGED = "world_changed"
-    GUARDRAIL_CHANGED = "guardrail_changed"
     LLM_DEFAULTS_CHANGED = "llm_defaults_changed"
     BOARD_READ = "board_read"
     STORAGE_CHANGED = "storage_changed"
@@ -123,7 +122,6 @@ GOVERNANCE_ACTIONS = frozenset(
         AccessAction.LOAD_SETTLED,
         AccessAction.LOAD_UNDONE,
         AccessAction.WORLD_CHANGED,
-        AccessAction.GUARDRAIL_CHANGED,
         AccessAction.PROPOSAL_ACCEPTED,
         AccessAction.PROPOSAL_REJECTED,
         AccessAction.GRAPH_DELETED,

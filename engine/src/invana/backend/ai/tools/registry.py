@@ -63,7 +63,7 @@ from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.queryplan.ir import Filter
 from invana.backend.policies.compiled import Reach
-from invana.backend.policies.errors import AccessHidden, NoCap, Refused, ToolAsk, ToolDenied
+from invana.backend.policies.errors import AccessHidden, FieldRefused, NoCap, Refused, ToolAsk, ToolDenied
 from invana.backend.policies.gateway import Gateway
 from invana.backend.policies.models import Level, Mode, StepKind, StepState
 
@@ -157,7 +157,7 @@ class ToolRun:
     async def hide(self, tool: str, model: str, type_name: str | None = None, prop: str | None = None) -> None:
         """Record that ``tool`` hit ``model`` (or its type ``type_name``, by its property ``prop``) and the job or the
         cap keeps it from the LLM: once in ``hidden``, and as a refused step, ``access.hidden``, for the person. The
-        LLM still reads it as not found; nothing is recorded when people's rules hide it, or outside a turn."""
+        LLM still reads it as not found; nothing is recorded outside a turn."""
         connection = self.destination.name if self.destination else None
         item = self.reach.hidden(model, type_name, prop, connection=connection) if self.reach else None
         if item is None or any(h["model"] == model and h.get("type") == type_name for h in self.hidden):
@@ -183,10 +183,12 @@ class ToolRun:
 
     def knows(self, model: str, type_name: str, prop: str) -> bool:
         """Whether the LLM may know ``prop`` of ``model.type_name``, without counting it as carried."""
-        return self.reach is None or self.reach.field(f"{model}.{type_name}", prop).level is not Level.HIDDEN
+        return self.reach is None or not self.reach.field(f"{model}.{type_name}", prop).level.unnamed
 
-    def within(self, model: str, type_name: str) -> list[Filter] | None:
-        """The Which records filters of the job and the cap for ``model.type_name``, every one holding; None: all."""
+    async def within(self, tool: str, model: str, type_name: str) -> list[Filter] | None:
+        """The Which records filters of the job and the cap for ``model.type_name``, every one holding; None: all.
+        A filter on a field Sealed for this agent refuses ``tool``'s read ``access.field``: which records it keeps
+        would tell the field."""
         if self.reach is None:
             return None
         found = [
@@ -195,6 +197,18 @@ class ToolRun:
             if view is not None
             for f in view.records.get(f"{model}.{type_name}", [])
         ]
+        for f in found:
+            level = self.reach.field(f"{model}.{type_name}", f.property)
+            if level.level is Level.SEALED:
+                target = f"{model}.{type_name}.{f.property}"
+                refused = FieldRefused(
+                    f"Which records keeps {model}.{type_name} to its {f.property}, which is Sealed for this agent.",
+                    side="cap" if level.limited_by == "cap" else "job",
+                    target=target,
+                )
+                if self.gate is None:
+                    raise refused
+                await self.gate.refuse(StepKind.QUERY, None, tool, refused, target)
         return found or None
 
     def sees(self, model: str, type_name: str, prop: str) -> bool:
@@ -202,7 +216,7 @@ class ToolRun:
         if self.reach is None:
             return True
         level = self.reach.field(f"{model}.{type_name}", prop).level
-        if level is Level.HIDDEN:
+        if level.unnamed:
             return False
         self.carried[f"{model}.{type_name}.{prop}"] = level
         return True
@@ -314,7 +328,7 @@ class Kind:
     """
 
     name: str
-    skill: Skill
+    skill: Skill | None  # none: Invana's own, written from a refusal, never proposed by an agent
     args: type[BaseModel] | None
     hint: str
     check: Check
@@ -365,9 +379,9 @@ def skill(name: str, title: str) -> Skill:
 
 
 def kind(
-    name: str, of: Skill, args: type[BaseModel] | None, hint: str, check: Check, accept: Accept, *, graph: bool
+    name: str, of: Skill | None, args: type[BaseModel] | None, hint: str, check: Check, accept: Accept, *, graph: bool
 ) -> None:
-    """Register the proposal kind ``name`` of the skill ``of``."""
+    """Register the proposal kind ``name`` of the skill ``of``; with none, only Invana writes it."""
     _claim("proposal kinds", name, name in KINDS)
     KINDS[name] = Kind(name, of, args, hint, check, accept, graph)
 
@@ -451,7 +465,7 @@ def flat_schema(model: type[BaseModel]) -> dict[str, Any]:
 def tools_for(skills: Iterable[str]) -> list[Tool]:
     """The tools of ``skills``, in the order they registered."""
     held = set(skills)
-    proposes = any(k.skill.name in held for k in KINDS.values())
+    proposes = any(k.skill is not None and k.skill.name in held for k in KINDS.values())
     return [t for t in REGISTRY.values() if (t.skill.name in held if t.skill else proposes)]
 
 
@@ -494,11 +508,17 @@ async def checked(
             policy_id=job.id if job else None,
             policy=job.name if job else None,
             target=target,
+            connection_id=server.id if settings and server else None,
+            tab="tools",
         )
         await run.gate.refuse(StepKind.TOOL, server, name, error, sent)
     if resolved.limited_by == "cap" and server is not None:
         await run.gate.refuse(
-            StepKind.TOOL, server, name, NoCap(f"{server.name} has no cap, so nothing is sent there."), sent
+            StepKind.TOOL,
+            server,
+            name,
+            NoCap(f"{server.name} has no cap, so nothing is sent there.", connection_id=server.id),
+            sent,
         )
     if resolved.mode is not Mode.ASK:
         return

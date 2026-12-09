@@ -1,6 +1,6 @@
 """``invana records``: a model's records, one record with who wrote each value, its history; fix and add by hand.
 
-Read inside a World, as the signed-in user, with the Graph's guardrails applied::
+Read inside a World, as the signed-in user::
 
     invana records list air --model Air --type Airport --where runways=2 --q BE
     invana records show air --model Air --type Airport BER
@@ -27,7 +27,6 @@ from invana.backend.graphdata.records import Record, RecordEvent, RecordPage, ge
 from invana.backend.graphdata.run import Acting, LoadView, discard_load
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.models.store import active_version, get_model, version_view
-from invana.backend.ontology.scope.scope import MASK
 from invana.cli.commands.loads import YesOption, _ask, _run, _show, _view, _wait
 from invana.cli.signed_in import JsonOption, TokenOption, printed, signed_in, table
 
@@ -178,7 +177,7 @@ def fix(
                 shown = {v.property: v.value for v in found.values}
             except RecordNotFound:
                 shown = {}  # refused at the preview: no record has the key
-            seen = {name: shown[name] for name in values if name in shown and shown[name] != MASK}
+            seen = {name: shown[name] for name in values if name in shown}
             rows.append(HandRow(key=key, values=values, seen=seen))
         load = await fix_records(acting, g, model=model, type=type_, rows=rows, note=note)
         await acting.session.commit()

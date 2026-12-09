@@ -80,7 +80,7 @@ test("Continue names the last place and goes back to it; a bare Graph opens ther
 }) => {
 	await signIn(page, E2E_USER);
 	try {
-		await moveTo(page, `/g/${E2E_GRAPH}/model/guardrails`);
+		await moveTo(page, `/g/${E2E_GRAPH}/model/loads`);
 
 		await page.goto("/");
 		await expect(
@@ -88,19 +88,15 @@ test("Continue names the last place and goes back to it; a bare Graph opens ther
 		).toBeVisible();
 		const home = await homeOf(owner);
 		expect(home.continue?.graph).toBe(E2E_GRAPH);
-		expect(home.continue?.place.label).toMatch(/Guardrails/);
+		expect(home.continue?.place.label).toMatch(/Loads/);
 		await expect(
 			page.getByText(home.continue?.place.label ?? "", { exact: true }).first(),
 		).toBeVisible();
 		await page.getByRole("button", { name: /^Continue/ }).click();
-		await expect(page).toHaveURL(
-			new RegExp(`/g/${E2E_GRAPH}/model/guardrails`),
-		);
+		await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model/loads`));
 
 		await page.goto(`/g/${E2E_GRAPH}`);
-		await expect(page).toHaveURL(
-			new RegExp(`/g/${E2E_GRAPH}/model/guardrails`),
-		);
+		await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model/loads`));
 	} finally {
 		await moveTo(page, `/g/${E2E_GRAPH}/explore`);
 	}

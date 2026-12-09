@@ -1,8 +1,8 @@
 """The query log: every QueryPlan run, recorded without its values or results.
 
 A run keeps the plan's shape (every filter value replaced by ``?``), so runs of
-the same shape group and time together, and a guardrail can never be read back
-through the log. Runs older than ``query_log_retention_days`` are pruned when a
+the same shape group and time together, and no value can be read back through
+the log. Runs older than ``query_log_retention_days`` are pruned when a
 run is recorded::
 
     run = await record_run(session, graph, plan, status="ok", rows=12, took_ms=4.2, caller=caller, touched=touched)
@@ -93,7 +93,7 @@ class WorldSnapshot(HasCreatedAt, Base):
 
     world_hash: Mapped[str] = mapped_column(primary_key=True)
     graph_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("graphs.id", ondelete="CASCADE"), index=True)
-    scope: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the World, versions, hidden types, fields, guardrails
+    scope: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the World, versions, hidden types, fields, conditions
 
 
 _KEEP_SNAPSHOT = text(

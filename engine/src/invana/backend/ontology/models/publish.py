@@ -215,32 +215,53 @@ async def precheck(
     return found
 
 
-async def _world_fields_dropped(session: AsyncSession, model: Model, content: Content) -> list[Precheck]:
-    """World fields whose property ``content`` drops; after publish those Worlds refuse reads until re-picked."""
-    from invana.backend.ontology.scope.fields import WorldField  # noqa: PLC0415 — scope builds on models
+async def _world_reads_dropped(session: AsyncSession, model: Model, content: Content) -> list[Precheck]:
+    """Properties a World's fields, conditions or neighbourhood seed read that ``content`` drops; after publish those
+    Worlds refuse reads until they are changed."""
+    from invana.backend.ontology.scope.conditions import (  # noqa: PLC0415 — scope builds on models
+        CONDITION,
+        WorldCondition,
+        read_properties,
+    )
+    from invana.backend.ontology.scope.fields import WorldField  # noqa: PLC0415
     from invana.backend.ontology.scope.world import World  # noqa: PLC0415
 
-    rows = await session.execute(
+    reads: list[tuple[str, uuid.UUID, set[str], str]] = []  # World, type key, properties, what reads them
+    for field, world in await session.execute(
         select(WorldField, World.name)
         .join(World, World.id == WorldField.world_id)
         .where(WorldField.model_id == model.id)
-    )
+    ):
+        reads.append((world, field.type_key, {field.property}, f"its {field.field.value} field"))
+    for row, world in await session.execute(
+        select(WorldCondition, World.name)
+        .join(World, World.id == WorldCondition.world_id)
+        .where(WorldCondition.model_id == model.id)
+    ):
+        reads.append((world, row.type_key, read_properties(CONDITION.validate_python(row.condition)), "its condition"))
+    seeded = select(World).where(World.graph_id == model.graph_id, World.neighbourhood.is_not(None))
+    for world in await session.scalars(seeded):
+        seed = world.neighbourhood["seed"]  # type: ignore[index]
+        if seed["model"] == str(model.id) and seed["where"]:
+            where = read_properties(CONDITION.validate_python(seed["where"]))
+            reads.append((world.name, uuid.UUID(seed["type"]), where, "its neighbourhood's seed"))
     found = []
-    for field, world in rows:
-        shape = next((t for t in [*content.node_types, *content.edge_types] if t.key == field.type_key), None)
-        if shape is None or any(p.name == field.property for p in shape.properties):
+    for world, type_key, properties, reader in reads:
+        shape = next((t for t in [*content.node_types, *content.edge_types] if t.key == type_key), None)
+        if shape is None:
             continue
-        where = f"{model.name}.{shape.name}.{field.property}"
-        found.append(
-            Precheck(
-                where=where,
-                rule="world",
-                count=1,
-                refuses=False,
-                message=f"World {world} filters on {where}, which this draft removes; it will refuse reads until its "
-                f"{field.field.value} field is picked again.",
+        for name in sorted(properties - {p.name for p in shape.properties}):
+            where = f"{model.name}.{shape.name}.{name}"
+            found.append(
+                Precheck(
+                    where=where,
+                    rule="world",
+                    count=1,
+                    refuses=False,
+                    message=f"World {world} filters on {where}, which this draft removes; it will refuse reads until "
+                    f"{reader} is changed.",
+                )
             )
-        )
     return found
 
 
@@ -286,7 +307,7 @@ async def check_draft(
         )
         for s in await stitches_dropped_by(session, model, draft_content)
     ]
-    dropped += await _world_fields_dropped(session, model, flatten(draft_content))
+    dropped += await _world_reads_dropped(session, model, flatten(draft_content))
     dropped += shared_uniques(draft_content)
     return DraftCheck(
         number=draft.number,

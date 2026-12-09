@@ -63,7 +63,6 @@ export const ACTIONS: Record<Action, string> = {
 	model_repaired: "Model repaired",
 	index_dropped: "Index dropped",
 	world_changed: "World changed",
-	guardrail_changed: "Guardrail changed",
 	llm_defaults_changed: "Default LLMs changed",
 	storage_changed: "Storage changed",
 	proposal_accepted: "Proposal step accepted",

@@ -1,9 +1,8 @@
 /**
  * One record, read inside the default World: its values, each with its range
  * and the load that last wrote it; its edges, counted by the engine per type
- * and direction; and its history, load by load. Guardrails apply: a masked
- * value reads as •••, one that never leaves is not shown. Fix values opens
- * its form; once the fix settles, the values and history read again.
+ * and direction; and its history, load by load. Fix values opens its form;
+ * once the fix settles, the values and history read again.
  */
 import { dataVar } from "@invana/styling/color";
 import {

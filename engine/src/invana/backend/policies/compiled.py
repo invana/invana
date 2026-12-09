@@ -10,10 +10,10 @@ is made, the gateway's check reads dicts, never the database::
     reach.tool(server.id, "post_message", in_settings=True)  # Resolved(mode=Mode.DENY, limited_by="job")
     reach.tool(None, "read_model")            # Resolved(mode=Mode.ALLOW): Invana's own, not named by the job
 
-What a call carries is the lowest of the agent's **job**, the destination's **cap** and what **people** see (the
-Graph's guardrails). A field's level in one policy: a ``Model.Type.field`` row, else a ``Model.Type`` row, else a
-``*.field`` row, else the strictest ``tag:`` row that reaches it, else its model's default; a model the policy does
-not cover is Hidden. The built-in **Metadata only** covers every model at Metadata only.
+What a call carries is the lower of the agent's **job** and the destination's **cap**; the Graph's owner sees every
+value, so nothing limits people. A field's level in one policy: a ``Model.Type.field`` row, else a ``Model.Type``
+row, else a ``*.field`` row, else the strictest ``tag:`` row that reaches it, else its model's default; a model the
+policy does not cover is Hidden. The built-in **Metadata only** covers every model at Metadata only.
 
 A path: ``*`` matches within one folder and ``**`` across folders (``matches``); the most specific glob that matches
 wins, and a ``none`` that matches always wins; a store or path not listed is None. A cap limits reading only; writing
@@ -36,7 +36,7 @@ from invana.backend.connectors.connections import Connection
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.scope.guardrails import TAG_TARGET, Guarded, GuardrailRule, guarded, resolve_target
+from invana.backend.ontology.models.targets import TAG_TARGET, resolve_target
 from invana.backend.policies.models import (
     LEVELS,
     AccessPolicy,
@@ -52,7 +52,7 @@ from invana.backend.policies.models import (
     PolicyTool,
 )
 
-type Side = Literal["job", "cap", "people", "settings"]
+type Side = Literal["job", "cap", "settings"]
 
 
 @dataclass(frozen=True)
@@ -149,7 +149,7 @@ async def load_policy(session: AsyncSession, policy_id: uuid.UUID) -> Policy | N
     return policy
 
 
-def _specificity(target: str) -> int:
+def specificity(target: str) -> int:
     """How specific a target is: ``Model.Type.field`` 3, ``Model.Type`` 2, ``*.field`` 1, ``tag:`` 0."""
     if target.startswith(TAG_TARGET):
         return 0
@@ -157,6 +157,25 @@ def _specificity(target: str) -> int:
     if parts[0] == "*":
         return 1
     return 3 if len(parts) == 3 else 2
+
+
+def view_of(
+    covered: dict[str, Level],
+    rows: list[tuple[str, Level]],
+    records: dict[str, list[dict]],
+    models: list[tuple[Model, Content]],
+) -> GraphView:
+    """One Graph's policy rows resolved against its active ``models``: ``covered`` model name → its default level,
+    ``rows`` (target, level), ``records`` ``Model.Type`` → its Which records filters."""
+    chosen: dict[str, dict[str, tuple[int, Level]]] = {}
+    for target, level in sorted(rows, key=lambda r: specificity(r[0])):
+        rank = specificity(target)
+        for type_name, prop, _ in resolve_target(target, models):
+            held = chosen.setdefault(type_name, {}).get(prop)
+            if held is None or rank > held[0] or (rank == held[0] and LEVELS.index(level) < LEVELS.index(held[1])):
+                chosen[type_name][prop] = (rank, level)
+    fields = {t: {p: lv for p, (_, lv) in props.items()} for t, props in chosen.items()}
+    return GraphView(models=covered, fields=fields, records=records)
 
 
 def graph_view(policy: Policy, graph_id: uuid.UUID, models: list[tuple[Model, Content]]) -> GraphView:
@@ -168,18 +187,8 @@ def graph_view(policy: Policy, graph_id: uuid.UUID, models: list[tuple[Model, Co
         covered = {
             names[r.model_id]: r.default_level for r in policy.models if r.graph_id == graph_id and r.model_id in names
         }
-    chosen: dict[str, dict[str, tuple[int, Level]]] = {}
-    for row in sorted((f for f in policy.fields if f.graph_id == graph_id), key=lambda f: _specificity(f.target)):
-        rank = _specificity(row.target)
-        for type_name, prop, _ in resolve_target(row.target, models):
-            held = chosen.setdefault(type_name, {}).get(prop)
-            if held is None or rank > held[0] or (rank == held[0] and LEVELS.index(row.level) < LEVELS.index(held[1])):
-                chosen[type_name][prop] = (rank, row.level)
-    return GraphView(
-        models=covered,
-        fields={t: {p: lv for p, (_, lv) in props.items()} for t, props in chosen.items()},
-        records={r.type: r.filter for r in policy.records if r.graph_id == graph_id},
-    )
+    rows = [(f.target, f.level) for f in policy.fields if f.graph_id == graph_id]
+    return view_of(covered, rows, {r.type: r.filter for r in policy.records if r.graph_id == graph_id}, models)
 
 
 @dataclass(frozen=True)
@@ -194,14 +203,6 @@ class Resolved:
     limited_by: Side | None = None
 
 
-_PEOPLE = {None: Level.READABLE, GuardrailRule.MASKED: Level.MASKED, GuardrailRule.NEVER_LEAVES: Level.HIDDEN}
-
-
-def people_level(people: Guarded, type_name: str, prop: str) -> Level:
-    """The most the Graph's people rules let ``prop`` of ``type_name`` (``Model.Type``) through at."""
-    return Level.HIDDEN if type_name in people.types else _PEOPLE[people.rule(type_name, prop)]
-
-
 @dataclass
 class Reach:
     """What one agent may carry to one destination, in one Graph or none."""
@@ -210,7 +211,6 @@ class Reach:
     cap: Policy | None
     job_view: GraphView | None = None
     cap_view: GraphView | None = None
-    people: Guarded | None = None
     lower: Level = Level.READABLE  # a session's own lower limit
     models: tuple[str, ...] = ()  # the Graph's active models: the ones a policy can cover
 
@@ -219,7 +219,7 @@ class Reach:
     ) -> dict[str, Any] | None:
         """What keeps ``model`` (or ``prop`` of its ``type_name``) from the LLM, as the person is shown it:
         ``{model, type?, side, policy, policy_id?, connection?}``, the job's side first, then the cap's (``connection``
-        names the LLM the cap is on). None when both cover it, when people's rules hide it, when it is not an
+        names the LLM the cap is on). None when both cover it, when it is not an
         active model, which no policy can cover, or when there is no job or no cap at all: that is ``access.no_job``
         or ``access.no_cap``, refused on its own."""
         if model not in self.models or self.job is None or self.cap is None:
@@ -227,7 +227,7 @@ class Reach:
         side: Literal["job", "cap"] | None = None
         if prop is not None and type_name is not None:
             found = self.field(f"{model}.{type_name}", prop)
-            if found.level is Level.HIDDEN and found.limited_by in ("job", "cap"):
+            if found.level.unnamed and found.limited_by in ("job", "cap"):
                 side = "job" if found.limited_by == "job" else "cap"
         elif self.job_view is None or model not in self.job_view.models:
             side = "job"
@@ -243,13 +243,10 @@ class Reach:
         return item
 
     def field(self, type_name: str, prop: str) -> Resolved:
-        """The level ``prop`` of ``type_name`` is carried at: the lowest of job, cap, people and the session."""
+        """The level ``prop`` of ``type_name`` is carried at: the lowest of job, cap and the session."""
         job = self.job_view.level(type_name, prop) if self.job_view else Level.HIDDEN
         cap = self.cap_view.level(type_name, prop) if self.cap_view else Level.HIDDEN
-        people = Level.READABLE
-        if self.people is not None:
-            people = people_level(self.people, type_name, prop)
-        sides: list[tuple[Side | None, Level]] = [("job", job), ("cap", cap), ("people", people), (None, self.lower)]
+        sides: list[tuple[Side | None, Level]] = [("job", job), ("cap", cap), (None, self.lower)]
         side, level = min(sides, key=lambda s: LEVELS.index(s[1]))
         limited = side if LEVELS.index(level) < LEVELS.index(Level.READABLE) else None
         return Resolved(level=level, job=job, cap=cap, limited_by=limited)
@@ -296,8 +293,8 @@ async def attached(
 async def compile_reach(
     session: AsyncSession, *, agent_id: uuid.UUID | None, destination: Connection | None, graph: Graph | None
 ) -> Reach:
-    """What ``agent_id`` may carry to ``destination`` in ``graph``: its job, the destination's cap and the people
-    ceiling, each resolved against the Graph's active versions."""
+    """What ``agent_id`` may carry to ``destination`` in ``graph``: its job and the destination's cap, each resolved
+    against the Graph's active versions."""
     job_id = await attached(session, agent_id=agent_id) if agent_id else None
     cap_id = await attached(session, connection_id=destination.id) if destination else None
     reach = Reach(
@@ -309,5 +306,4 @@ async def compile_reach(
         reach.models = tuple(m.name for m, _ in models)
         reach.job_view = graph_view(reach.job, graph.id, models) if reach.job else None
         reach.cap_view = graph_view(reach.cap, graph.id, models) if reach.cap else None
-        reach.people = await guarded(session, graph)
     return reach

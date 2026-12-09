@@ -147,7 +147,13 @@ def test_the_assistant_becomes_explore_with_its_sessions_and_three_built_ins_are
         ("Access", "access", "", ["access.read", "access.propose", "graph.read"], "Metadata only"),
         ("Agents", "agents", "", ["agents.read", "agents.propose", "access.read", "graph.read"], "Metadata only"),
         ("Explore", "explore", "Be brief.", every, None),  # the Assistant had no job here, so it keeps none
-        ("Model", "model", "", ["graph.read", "model.propose", "files"], "Metadata only"),
+        (
+            "Model",
+            "model",
+            "",
+            ["graph.read", "model.propose", "files", "datasets.read", "loads.propose"],
+            "Metadata only",
+        ),
         ("Model 2", None, "", every, None),
     ]
     assert sessions == [("Explore", "conversation"), ("Explore", "run_it")]

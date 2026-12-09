@@ -33,6 +33,50 @@ describe("a problem as Studio shows it", () => {
 		expect(unnamed.actions).toEqual([]);
 	});
 
+	it("sends Switch it on and Attach a cap with what they act on, and offers neither without it", () => {
+		const off = problemAlert({
+			code: "access.tool_denied",
+			detail: "Profile the data is off on airways-db.",
+			side: "settings",
+			connection_id: "c1",
+			tab: "llms",
+			switch: "qwen/qwen3:8b",
+		});
+		expect(off.actions).toEqual([
+			{ id: "switch-on:c1/llms/qwen/qwen3:8b", label: "Switch it on" },
+		]);
+		expect(
+			problemAlert({
+				code: "access.tool_denied",
+				detail: "x",
+				side: "job",
+				policy_id: "p1",
+			}).actions,
+		).toEqual([{ id: "open-policy", label: "Open policy" }]);
+		const permission = problemAlert({
+			code: "permission_denied",
+			detail: "Profile the data is off on 'airways-db'.",
+			connection_id: "c1",
+			tab: "tools",
+			switch: "profile_data",
+		});
+		expect(permission.actions).toEqual([
+			{ id: "switch-on:c1/tools/profile_data", label: "Switch it on" },
+		]);
+		expect(
+			problemAlert({ code: "permission_denied", detail: "x" }).actions,
+		).toEqual([]);
+		const cap = problemAlert({
+			code: "access.no_cap",
+			detail: "Nothing is sent to ollama: it has no cap.",
+			connection_id: "c1",
+		});
+		expect(cap.actions?.map((a) => a.id)).toEqual([
+			"attach-cap:c1",
+			"open-connection",
+		]);
+	});
+
 	it("shows a code the spec does not name as the generic error, with its reference", () => {
 		expect(isKnown("internal_error")).toBe(false);
 		expect(

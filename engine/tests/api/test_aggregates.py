@@ -116,9 +116,6 @@ def test_an_aggregate_a_figure_panel_or_a_narrative_cannot_hold_is_refused_with_
     client: TestClient, owner: dict[str, str]
 ) -> None:
     for graph in _stitched(client, owner, "neo4j"):
-        guarded = client.post(
-            f"{graph}/guardrails", json={"name": "iata", "rule": "masked", "target": "Hubs.Hub.iata"}, headers=owner
-        )
         bad = {
             "rows": [
                 {
@@ -169,7 +166,6 @@ def test_an_aggregate_a_figure_panel_or_a_narrative_cannot_hold_is_refused_with_
         }
         refused = client.post(f"{graph}/boards", json={"title": "Bad", "spec": bad}, headers=owner)
 
-        assert guarded.status_code == 201, guarded.text
         assert refused.status_code == 422, refused.text
         issues = [
             (i["code"], i["where"].split(".")[-1] if "source" not in i["where"] else i["where"])
@@ -181,7 +177,7 @@ def test_an_aggregate_a_figure_panel_or_a_narrative_cannot_hold_is_refused_with_
         assert (
             codes.count("board.bad_source") == 3
         )  # a grouped metric, a ranked ascending, a timeseries without a bucket
-        assert {"plan.guarded", "plan.bad_measure", "plan.bad_group", "plan.bad_order"} <= set(codes)
+        assert {"plan.bad_measure", "plan.bad_group", "plan.bad_order"} <= set(codes)
         assert client.get(f"{graph}/boards", headers=owner).json() == []
 
 

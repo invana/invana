@@ -82,12 +82,15 @@ export interface Entry {
 
 /** An engine item as an entry: it opens its place, or the Graph's Explore when it has none. */
 export function fromItem(item: SearchItemInfo): Entry {
+	const path = placePath(item.graph, item.place);
 	return {
-		value: `${item.graph}/${item.item ?? `${item.kind}:${item.name}`}`,
+		// The ref is the place's, so a type and its properties share one, and an item not yet opened has none:
+		// kind and name, then the ref or the place, tell each apart.
+		value: `${item.graph}/${item.kind}:${item.name}@${item.item ?? path}`,
 		kind: item.kind,
 		name: item.name,
 		detail: item.detail,
-		path: placePath(item.graph, item.place),
+		path,
 		item,
 		section: item.place?.section,
 		preview: previewOf(item),
@@ -159,7 +162,6 @@ export function views(graph: string): Entry[] {
 		["Records", "records", modelPaths.records(graph)],
 		["Loads", "loads", modelPaths.loads(graph)],
 		["Worlds", "world", modelPaths.world(graph, "default")],
-		["Guardrails", "guardrails", modelPaths.guardrails(graph)],
 		["Database", "database", modelPaths.database(graph)],
 		["Usage", "usage", modelPaths.usage(graph)],
 		["Performance", "performance", modelPaths.performance(graph)],
@@ -209,8 +211,7 @@ export const GROUPS: { heading: string; kinds: Entry["kind"][] }[] = [
 	{ heading: "Model", kinds: ["model", "type", "property"] },
 	{ heading: "Explore", kinds: ["board"] },
 	{ heading: "Graphs", kinds: ["graph"] },
-	{ heading: "Govern", kinds: ["world"] },
-	{ heading: "Data", kinds: ["load", "record"] },
+	{ heading: "Data", kinds: ["load", "record", "world"] },
 	{ heading: "Views", kinds: ["view"] },
 	{ heading: "Settings", kinds: ["settings"] },
 ];

@@ -26,7 +26,6 @@ from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, N
 from invana.backend.ontology.models.changes import DraftChange
 from invana.backend.ontology.queryplan.log import QueryRun
 from invana.backend.ontology.scope.fields import WorldField
-from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World, WorldHiddenType, WorldModel
 from invana.backend.ontology.stitches import Stitch
 from invana.backend.policies.models import (
@@ -59,7 +58,6 @@ __all__ = [
     "DraftChange",
     "EdgeType",
     "Graph",
-    "Guardrail",
     "InstallKey",
     "LlmDefault",
     "Load",

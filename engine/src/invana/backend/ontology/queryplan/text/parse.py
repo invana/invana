@@ -26,7 +26,6 @@ from invana.backend.ontology.queryplan.text.base import Position, TextPlan
 from invana.backend.ontology.queryplan.text.cypher import read_cypher
 from invana.backend.ontology.queryplan.text.gremlin import read_gremlin
 from invana.backend.ontology.queryplan.validator import validate
-from invana.backend.ontology.scope.guardrails import GuardrailRule, guarded
 from invana.backend.ontology.scope.world import world_lens
 from invana.backend.ontology.stitches import StitchKind, StitchOut, StitchState, list_stitches
 
@@ -146,7 +145,6 @@ async def parse_text(
     _, found = await validate(session, graph, plan, principal)
     issues = read.issues + names.issues + [i for i in found if i.where not in names.unread]
 
-    guards = await guarded(session, graph)
     shapes = {f"{m.name}.{t.name}": t for m, c in view.models for t in c.node_types}
     for returned in read.returns:
         type_name = plan.start.type if returned.node == 0 else plan.steps[returned.node - 1].to
@@ -158,9 +156,6 @@ async def parse_text(
             message = f"{type_name} has no property {returned.property}."
             issues.append(PlanIssue(code="plan.unknown_property", where="return", message=message, line=line,
                                     column=column))  # fmt: skip
-        elif guards.rule(type_name, returned.property) is GuardrailRule.NEVER_LEAVES:
-            message = f"{type_name}.{returned.property} never leaves this Graph."
-            issues.append(PlanIssue(code="plan.guarded", where="return", message=message, line=line, column=column))
 
     placed = [_place(i, read.at) for i in issues]
     placed.sort(key=lambda i: (i.line or 0, i.column or 0))

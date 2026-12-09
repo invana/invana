@@ -1,12 +1,14 @@
 /**
- * What a policy lets through of the person's models, field by field, on the fields ladder (Hidden · Metadata
- * only · Masked · Readable). The policy's Models tab and the New policy wizard's first step both edit with it.
+ * What a policy lets through of the person's models, field by field, on the fields ladder (Sealed · Hidden ·
+ * Metadata only · Masked · Readable). The policy's Models tab and the New policy wizard's first step both edit with
+ * it. The owner sees every value; a policy limits agents, LLMs and tools.
  *
  * | Piece | Edits |
  * |---|---|
  * | `LadderLegend` | nothing: the ladder's rungs and what each lets through |
  * | `ModelChoices` | which models the policy covers, from every Graph; a model not picked is Hidden |
- * | `ModelsEditor` | per covered model, the level of fields not listed, and each listed field's level |
+ * | `ModelsEditor` | per covered model, the level of fields not listed, and each listed field's level (a field, or a tag of the Graph); a Sealed field its type's Which records filters on is flagged |
+ * | `SealedNote` | each Which records filter on a Sealed field, with Make it Hidden and Remove the filter; the policy cannot be saved while one is left |
  * | `ModelFieldsPanel` | the same for one model, as New policy's first step shows it: no Which records, no preview |
  *
  *     <ModelChoices value={draft} onChange={setDraft} />
@@ -21,6 +23,9 @@ import {
 	ACCESS_LADDERS,
 	type AccessLadder,
 	AccessLevelPicker,
+	Alert,
+	AlertDescription,
+	AlertTitle,
 	Button,
 	Eyebrow,
 	PanelBox,
@@ -31,10 +36,14 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
 import { Fragment } from "react";
 import { ErrorAlert, Loading } from "@/app/states";
-import { useModel } from "@/model/queries";
+import { useModel, useTags } from "@/model/queries";
+
+/** A field target naming a tag: `tag:commercial` reaches every field tagged `commercial`. */
+const TAG = "tag:";
+
 import {
 	AddMenu,
 	ChoiceList,
@@ -47,17 +56,19 @@ import {
 import {
 	type CatalogModel,
 	type Level,
-	type Policy,
 	type PolicyIn,
+	type SealedFilter,
 	useModelCatalog,
+	useSealedFilters,
 } from "./queries";
-import { RecordPreview, WhichRecords } from "./WhichRecords";
+import { RecordPreview, WhichRecords, withoutFilter } from "./WhichRecords";
 
 /** What each rung lets an LLM or a tool have. */
 const RUNG_SAYS: Record<string, string> = {
+	sealed: "not sent, and its reads never use it",
 	hidden: "not sent, not even its name",
 	metadata_only: "its name and kind, never a value",
-	masked: "people see •••, LLMs and tools get a stand-in",
+	masked: "LLMs and tools get a stand-in",
 	readable: "the real value",
 	none: "not listed or opened",
 	read: "list and open",
@@ -78,6 +89,11 @@ export function LadderLegend({ ladder }: { ladder: AccessLadder }) {
 					<span className="text-muted-foreground">{RUNG_SAYS[rung.level]}</span>
 				</span>
 			))}
+			{ladder === "fields" && (
+				<span className="text-muted-foreground">
+					· you see every value; a policy limits agents, LLMs and tools
+				</span>
+			)}
 		</div>
 	);
 }
@@ -88,8 +104,6 @@ interface EditorProps {
 	onChange?: (next: PolicyIn) => void;
 	/** A drafted row's target → the words it came from. */
 	why?: Record<string, string>;
-	/** The fields the Graph's people rules lower, at the most they let through (`PolicyOut.people`). */
-	people?: Policy["people"];
 }
 
 const covers = (value: PolicyIn, c: CatalogModel) =>
@@ -97,11 +111,7 @@ const covers = (value: PolicyIn, c: CatalogModel) =>
 
 /** Add or drop a model; a dropped model's fields go with it. A model added starts at Metadata only. */
 /** `value` covering `model` of `graph`, at Metadata only for every field; unchanged when it already does. */
-export function withModel(
-	value: PolicyIn,
-	graph: string,
-	model: string,
-): PolicyIn {
+function withModel(value: PolicyIn, graph: string, model: string): PolicyIn {
 	if (value.models.some((m) => m.graph === graph && m.model === model))
 		return value;
 	return {
@@ -158,7 +168,7 @@ export function ModelChoices({ value, onChange, why }: EditorProps) {
 }
 
 /** Per covered model, its fields and their levels; targets that name no covered model below them. */
-export function ModelsEditor({ value, onChange, why, people }: EditorProps) {
+export function ModelsEditor({ value, onChange, why }: EditorProps) {
 	const loose = value.fields.filter(
 		(f) =>
 			!value.models.some(
@@ -175,7 +185,6 @@ export function ModelsEditor({ value, onChange, why, people }: EditorProps) {
 					value={value}
 					onChange={onChange}
 					why={why}
-					people={people}
 				/>
 			))}
 			{loose.length > 0 && (
@@ -210,36 +219,6 @@ export function ModelsEditor({ value, onChange, why, people }: EditorProps) {
 	);
 }
 
-/** What the Graph's people rules hold back in one model, whatever the policy says: "people can't see …". */
-function PeopleNote({
-	graph,
-	prefix,
-	people = [],
-}: {
-	graph: string;
-	prefix: string;
-	people?: Policy["people"];
-}) {
-	const mine = people.filter(
-		(p) => p.graph === graph && p.target.startsWith(prefix),
-	);
-	const named = (level: Level) =>
-		mine
-			.filter((p) => p.level === level)
-			.map((p) => p.target.slice(prefix.length));
-	const hidden = named("hidden");
-	const masked = named("masked");
-	if (!hidden.length && !masked.length) return null;
-	return (
-		<p className="px-3 py-2 text-muted-foreground text-sm">
-			{hidden.length > 0 &&
-				`Hidden · people can't see it: ${hidden.join(", ")}`}
-			{hidden.length > 0 && masked.length > 0 && " · "}
-			{masked.length > 0 && `Masked · people see •••: ${masked.join(", ")}`}
-		</p>
-	);
-}
-
 /** `Fields not listed are [Metadata only ▾]  + Add a field`: the model's own level and a field to list. */
 function NotListed({
 	model,
@@ -269,6 +248,29 @@ function NotListed({
 			)}
 		</span>
 	);
+}
+
+/**
+ * What **Add a field** offers one model: its fields not yet listed, then the Graph's tags not yet listed (a tag
+ * reaches every field it is on, in every model of the Graph); `targetOf` turns a pick into its target.
+ */
+function useAddable(
+	graph: string,
+	prefix: string,
+	fields: string[],
+	value: PolicyIn,
+) {
+	const tags = useTags(graph).data ?? [];
+	const listed = new Set(
+		value.fields.filter((f) => f.graph === graph).map((f) => f.target),
+	);
+	return {
+		addable: [
+			...fields.filter((k) => !listed.has(prefix + k)),
+			...tags.map((t) => `${TAG}${t.tag}`).filter((t) => !listed.has(t)),
+		],
+		targetOf: (k: string) => (k.startsWith(TAG) ? k : prefix + k),
+	};
 }
 
 function setLevel(
@@ -310,6 +312,11 @@ function FieldRow({
 	const level =
 		value.fields.find((f) => f.graph === graph && f.target === target)?.level ??
 		null;
+	const sealedBy = useSealedFilters(value).data ?? [];
+	const filtered =
+		level === "sealed"
+			? sealedBy.find((s) => s.graph === graph && s.target === target)
+			: undefined;
 	return (
 		<TableRow>
 			<TableCell className="text-muted-foreground">{lead}</TableCell>
@@ -330,6 +337,11 @@ function FieldRow({
 						onChange?.(setLevel(value, graph, target, next as Level))
 					}
 				/>
+				{filtered && (
+					<div className="mt-1 text-warning text-xs">
+						Which records filters on {filtered.property}
+					</div>
+				)}
 			</TableCell>
 			<TableCell className="text-right">
 				<span className="flex items-center justify-end gap-1">
@@ -356,7 +368,6 @@ function ModelSection({
 	value,
 	onChange,
 	why,
-	people,
 }: EditorProps & { graph: string; model: string }) {
 	const info = useModel(graph, model);
 	const content = info.data?.active_version ?? null;
@@ -376,8 +387,13 @@ function ModelSection({
 		const type = f.target.slice(prefix.length).split(".")[0] ?? "";
 		byType.set(type, [...(byType.get(type) ?? []), f]);
 	}
-	const listed = new Set(rows.map((f) => f.target));
-	const addable = [...kinds.keys()].filter((k) => !listed.has(prefix + k));
+	// A tag picked here is listed under Across models.
+	const { addable, targetOf } = useAddable(
+		graph,
+		prefix,
+		[...kinds.keys()],
+		value,
+	);
 	const nodeTypes = content?.node_types ?? [];
 	const shown = [
 		...nodeTypes.map((t) => t.name),
@@ -405,12 +421,11 @@ function ModelSection({
 					}
 					onAdd={
 						onChange &&
-						((k) => onChange(setLevel(value, graph, prefix + k, fallback)))
+						((k) => onChange(setLevel(value, graph, targetOf(k), fallback)))
 					}
 				/>
 			}
 		>
-			<PeopleNote graph={graph} prefix={prefix} people={people} />
 			{info.isPending ? (
 				<Loading />
 			) : info.isError ? (
@@ -495,6 +510,57 @@ function ModelSection({
 	);
 }
 
+/** Each Which records filter on a field the policy seals, and the two ways out; nothing when there is none. */
+export function SealedNote({
+	value,
+	onChange,
+}: {
+	value: PolicyIn;
+	onChange?: (next: PolicyIn) => void;
+}) {
+	const clashes = useSealedFilters(value).data ?? [];
+	if (clashes.length === 0) return null;
+	const hide = (s: SealedFilter) =>
+		onChange?.(setLevel(value, s.graph, `${s.type}.${s.property}`, "hidden"));
+	return (
+		<>
+			{clashes.map((s) => {
+				const type = s.type.split(".").pop();
+				return (
+					<Alert key={`${s.graph}-${s.type}-${s.property}`} tone="warning">
+						<TriangleAlert aria-hidden />
+						<AlertTitle>Sealed, and Which records filters on it.</AlertTitle>
+						<AlertDescription className="flex flex-col gap-2">
+							<span>
+								{type} records are kept by a filter on{" "}
+								<code className="font-mono">{s.property}</code>, and Sealed
+								means no read of this policy may filter on it: every {type} read
+								would be refused <code className="font-mono">access.field</code>
+								. Make it Hidden to keep the filter, or remove the filter to
+								seal it.
+							</span>
+							{onChange && (
+								<span className="flex gap-2">
+									<Button size="sm" variant="outline" onClick={() => hide(s)}>
+										Make it Hidden
+									</Button>
+									<Button
+										size="sm"
+										variant="ghost"
+										onClick={() => onChange(withoutFilter(value, s))}
+									>
+										Remove the filter
+									</Button>
+								</span>
+							)}
+						</AlertDescription>
+					</Alert>
+				);
+			})}
+		</>
+	);
+}
+
 /** One record of each covered model, as a tool call would carry it: the policy page's right column. */
 export function RecordPreviews({
 	value,
@@ -567,11 +633,18 @@ export function ModelFieldsPanel({
 	);
 	const prefix = `${model}.`;
 	const own = value.models.find((m) => m.graph === graph && m.model === model);
+	// A tag row is listed here too: the wizard has no Across models.
 	const rows = value.fields.filter(
-		(f) => f.graph === graph && f.target.startsWith(prefix),
+		(f) =>
+			f.graph === graph &&
+			(f.target.startsWith(prefix) || f.target.startsWith(TAG)),
 	);
-	const listed = new Set(rows.map((f) => f.target));
-	const addable = [...kinds.keys()].filter((k) => !listed.has(prefix + k));
+	const { addable, targetOf } = useAddable(
+		graph,
+		prefix,
+		[...kinds.keys()],
+		value,
+	);
 	const fallback = own?.default_level ?? "metadata_only";
 	return (
 		<StepPanel
@@ -593,7 +666,7 @@ export function ModelFieldsPanel({
 					}
 					onAdd={
 						onChange &&
-						((k) => onChange(setLevel(value, graph, prefix + k, fallback)))
+						((k) => onChange(setLevel(value, graph, targetOf(k), fallback)))
 					}
 				/>
 			}
@@ -620,6 +693,20 @@ export function ModelFieldsPanel({
 						</TableHeader>
 						<TableBody>
 							{rows.map((f) => {
+								if (f.target.startsWith(TAG))
+									return (
+										<FieldRow
+											key={f.target}
+											graph={graph}
+											target={f.target}
+											lead=""
+											label={<span className="font-mono">{f.target}</span>}
+											kind="tag"
+											value={value}
+											onChange={onChange}
+											why={why}
+										/>
+									);
 								const [type = "", field = ""] = f.target
 									.slice(prefix.length)
 									.split(".");

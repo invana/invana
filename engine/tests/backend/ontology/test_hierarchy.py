@@ -11,8 +11,8 @@ from invana.backend.ontology.models.base import Content, Model, NodeTypeShape, P
 from invana.backend.ontology.models.diff import diff
 from invana.backend.ontology.models.hierarchy import effective, flatten
 from invana.backend.ontology.models.publish import shared_uniques, wanted_indexes
+from invana.backend.ontology.models.targets import resolve_target
 from invana.backend.ontology.models.validate import validate_content
-from invana.backend.ontology.scope.guardrails import resolve_target
 
 
 def _organizations(*, org: list[Property], airline: list[Property], abstract: bool = True) -> Content:
@@ -70,7 +70,7 @@ def test_a_cycle_a_missing_parent_a_redefined_property_and_a_second_key_are_refu
     assert {("extends.cycle", "A"), ("extends.cycle", "B"), ("extends.missing", "Orphan")} <= cycle
 
 
-def test_a_guardrail_on_a_parent_covers_its_subtypes_and_an_abstract_type_takes_no_load() -> None:
+def test_a_target_on_a_parent_covers_its_subtypes_and_an_abstract_type_takes_no_load() -> None:
     content = flatten(_organizations(org=[Property(name="email")], airline=[Property(name="iata", key=True)]))
     organization = content.node_types[0]
     model = Model(name="Carriers", graph_id=uuid.uuid4())

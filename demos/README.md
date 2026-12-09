@@ -15,17 +15,17 @@ each loads alone. They are made to sit in one Graph, side by side.
 
 ## Put them together
 
-Three models in one Graph, joined by stitches, bounded by a World and guarded by a rule. One account throughout.
+Three models in one Graph, joined by stitches, bounded by a World, and a policy on what the assistant may use. One account throughout.
 
 ```mermaid
 flowchart TD
   P[Prepare the three demos] --> L[Load each into one Graph and publish its model]
   L --> S[Declare the two anchor stitches]
-  S --> G[Add the guardrail on tag commercial]
-  G --> R1[Read in the default World: carriers visible, figures masked]
+  S --> G[Seal tag commercial in the Assistant's job]
+  G --> R1[Read in the default World: every carrier and figure, as the owner]
   R1 --> W[Create the World europe]
   W --> R2[Read in europe: only European airports and countries, no US traffic]
-  R2 --> AS[Ask the assistant: it never sees the guarded figures]
+  R2 --> AS[Ask the assistant: it cannot name the sealed figures]
   AS --> AC[Read the Graph's history]
 ```
 
@@ -52,19 +52,21 @@ the 807.
 3. **Stitch.** Declare an anchor stitch from `UsAirTraffic.airport` to `AirRoutes.airport` on `code` = `code`, and one
    from `WorldIndicators.country` to `AirRoutes.country` on `code` = `code`. Then one plan can start at a carrier's
    service and reach an airport's routes.
-4. **Guard.** Add a `masked` guardrail on the target `tag:commercial`. It holds `seats`, `passengers` and `freight`
-   on every read, in every World. This data is public; the guardrail shows how you would hold figures back if it were not.
-   A read now shows `departures` and `distance` as they are, and the three tagged figures as `•••`.
+4. **Seal.** In **Access**, make the policy `demo-assistant` the Assistant's job: every model Readable, and the target
+   `tag:commercial` Sealed. The Assistant's reads never name `seats`, `passengers` or `freight`, in any World. This data
+   is public; the policy shows how you would hold figures back from an agent if it were not. You are the owner, so your
+   own reads still show every value; **Check access** shows the Assistant gets `passengers` Sealed and `departures`
+   Readable.
 5. **Bound.** Create a World `europe` that sees `AirRoutes` and `WorldIndicators` and not `UsAirTraffic`, with the box
    west −25, south 34, east 45, north 72 (the API takes it as `[south, west, north, east]`, so `[34, -25, 72, 45]`).
    Both models declare `geo`, so airports and countries are filtered by it. London Heathrow and France are found; Atlanta
    and the United States are not; a plan that starts at a carrier is refused as outside the World.
 6. **Ask.** Put a question to the assistant, for example *look up the service 2025-DL-ATL-MCO and tell me its passengers*.
-   The assistant runs in the default World, as you. It is handed the number of records and their columns, never the
-   values; the records go to you in a table, and there the three guarded figures read `•••`. A board that sums
-   `passengers` is refused (`plan.guarded`: it is not aggregated), while one that sums `departures` works.
-7. **Read the record.** The Graph's history lists the model publishes, loads, stitches, guardrail and World changes,
-   with what each was and what it became. Your own sign-ins and changes are in Settings › Audit.
+   The assistant runs in the default World, as you. Its read is refused `access.field`, naming its job and
+   `passengers`. A board that sums `departures` works.
+7. **Read the record.** The Graph's history lists the model publishes, loads, stitches and World changes, with what
+   each was and what it became; the policy's own History lists its change. Your own sign-ins and changes are in
+   Settings › Audit.
 8. **Indicators.** A ranked panel of countries by a 2023 reading (India, China and the United States lead population),
    a time series of one country's ten readings, and countries placed at their capitals by `geo`, all from
    `WorldIndicators`.

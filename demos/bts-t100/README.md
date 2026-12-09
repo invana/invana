@@ -8,14 +8,14 @@ table and writes the files Invana loads.
 
 | | |
 |---|---|
-| Shows | A third model beside [air-routes](../air-routes/), joined to it on the airport code; figures a guardrail can hold back |
+| Shows | A third model beside [air-routes](../air-routes/), joined to it on the airport code; figures a policy can seal from an agent |
 | Needs | The dev stack running and you signed in ([CONTRIBUTING](../../CONTRIBUTING.md)), a Cypher graph database |
 | Size | 86,732 records: 21,403 services, 178 carriers, 942 airports, and 64,209 edges; a download of about 9 MB |
 | Source | [BTS TranStats](https://www.transtats.bts.gov/), table *T-100 Segment (All Carriers)*, calendar 2025 |
 | Licence | US Government work, public domain |
 
-The data is public. The guardrail step in the [walkthrough](../README.md#put-them-together) shows how you would hold these
-figures back if they were not.
+The data is public. The Seal step in the [walkthrough](../README.md#put-them-together) shows how you would hold these
+figures back from an agent if they were not.
 
 ## What you end up with
 

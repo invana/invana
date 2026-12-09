@@ -47,7 +47,13 @@ const RECENT_LIMIT = 10;
 
 type Plan = {
 	start: { type: string; where: [] };
-	steps: { via: string; direction: "out"; to: string; where: [] }[];
+	steps: {
+		via: string;
+		direction: "out";
+		to: string;
+		where: [];
+		edge_where: [];
+	}[];
 	limit: number;
 };
 
@@ -107,6 +113,7 @@ export function useDraw(graph: string, world: string | undefined) {
 					direction: "out",
 					to: `${model}.${target}`,
 					where: [],
+					edge_where: [],
 				},
 			],
 			limit: DRAW_LIMIT,

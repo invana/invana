@@ -670,10 +670,11 @@ async def get_session(session: AsyncSession, principal: Principal, session_id: u
     waiting = None
     if previous is not None and any(s.state is StepState.OPEN for s in decisions.get(previous.id, [])):
         waiting = max(0.0, (datetime.now(previous.created_at.tzinfo) - _ended(previous)).total_seconds() * 1000)
-    return SessionDetail(**out.model_dump(), turns=shown, hidden=await _hidden(session, row), approving_ms=waiting)
+    hidden = await session_hidden(session, row)
+    return SessionDetail(**out.model_dump(), turns=shown, hidden=hidden, approving_ms=waiting)
 
 
-async def _hidden(session: AsyncSession, row: Session) -> Hidden:
+async def session_hidden(session: AsyncSession, row: Session) -> Hidden:
     """The Graph's models the session's agent's job or its LLM's cap keeps from the LLM, read now, so a policy saved
     since shows; none for a session on no Graph, or whose agent or LLM is gone."""
     if row.graph_id is None or row.agent_id is None or row.connection_id is None:
@@ -732,6 +733,7 @@ class Problem(BaseModel):
 
     code: str  # assistant.no_llm, assistant.llm_no_tools, access.no_job or access.no_cap
     detail: str
+    connection_id: uuid.UUID | None = None  # access.no_cap: the LLM connection with no cap
 
 
 class Readiness(BaseModel):
@@ -765,7 +767,13 @@ async def readiness_before(
     if await attached(session, agent_id=agent.id) is None:
         problems.append(Problem(code="access.no_job", detail=f"{agent.name} has no job, so it sees nothing."))
     if connection is not None and await attached(session, connection_id=connection.id) is None:
-        problems.append(Problem(code="access.no_cap", detail=f"Nothing is sent to {connection.name}: it has no cap."))
+        problems.append(
+            Problem(
+                code="access.no_cap",
+                detail=f"Nothing is sent to {connection.name}: it has no cap.",
+                connection_id=connection.id,
+            )
+        )
     return Readiness(problems=problems)
 
 

@@ -35,9 +35,13 @@ from invana.backend.connectors.sources.graph.base import (
     LabelInfo,
     Match,
     MatchAggregate,
+    MatchAll,
+    MatchAny,
+    MatchCondition,
     MatchFilter,
     MatchMeasure,
     MatchNode,
+    Neighbourhood,
     Node,
     NodeUpdate,
     Scope,
@@ -121,9 +125,20 @@ def _predicate(f: MatchFilter) -> Any:
     return found
 
 
-def _has(t: GraphTraversal, where: list[MatchFilter]) -> GraphTraversal:
-    for f in where:
-        t = t.or_(__.has(f.key, _predicate(f)), __.has_not(f.key)) if f.or_missing else t.has(f.key, _predicate(f))
+def _condition(c: MatchCondition) -> GraphTraversal:
+    """``c`` as an anonymous traversal that lets an element through when it holds."""
+    if isinstance(c, MatchAll):
+        return __.and_(*map(_condition, c.all))
+    if isinstance(c, MatchAny):
+        return __.or_(*map(_condition, c.any))
+    return __.or_(__.has(c.key, _predicate(c)), __.has_not(c.key)) if c.or_missing else __.has(c.key, _predicate(c))
+
+
+def _has(t: GraphTraversal, where: list[MatchCondition]) -> GraphTraversal:
+    """``t`` kept to the elements every one of ``where`` holds for; a plain leaf is a ``has`` step, which an index
+    can serve."""
+    for c in where:
+        t = t.has(c.key, _predicate(c)) if isinstance(c, MatchFilter) and not c.or_missing else t.and_(_condition(c))
     return t
 
 
@@ -141,7 +156,10 @@ def scoped(g: GraphTraversalSource, scope: Scope | None) -> GraphTraversalSource
     """``g`` seeing only what ``scope`` holds, through ``SubgraphStrategy``; all of it when there is none."""
     if scope is None:
         return g
-    return g.with_strategies(SubgraphStrategy(vertices=_rules(scope.nodes), edges=_rules(scope.edges)))
+    vertices = _rules(scope.nodes)
+    if scope.members is not None:
+        vertices = __.has_id(P.within(*scope.members)).and_(vertices)
+    return g.with_strategies(SubgraphStrategy(vertices=vertices, edges=_rules(scope.edges)))
 
 
 ALONG = {"out": ("out_e", "in_v"), "in": ("in_e", "out_v"), "both": ("both_e", "other_v")}  # edge step, end step
@@ -196,7 +214,8 @@ def traverse(g: GraphTraversalSource, match: Match, *, limited: bool = True) -> 
             t = t.where(f"n{i}", P.eq(f"n{i - 1}")).by(_key(this, hop.fold)).by(_key(before, hop.fold))
             names.append(f"n{i}")
             continue
-        edges = {"out": t.out_e, "in": t.in_e, "both": t.both_e}[hop.direction](hop.type).as_(f"r{i}")
+        edges = _has({"out": t.out_e, "in": t.in_e, "both": t.both_e}[hop.direction](hop.type), hop.edge_where)
+        edges = edges.as_(f"r{i}")
         ends = {"out": edges.in_v, "in": edges.out_v, "both": edges.other_v}[hop.direction]()
         t = _filtered(ends, hop.node).as_(f"n{i}")
         names += [f"r{i}", f"n{i}"]
@@ -382,6 +401,18 @@ class GremlinConnector(GraphConnector):
                     for o, c in sorted(ends.items())
                 ]
             return found
+
+        return await self.run(read)
+
+    async def neighbourhood_ids(self, neighbourhood: Neighbourhood, scope: Scope, cap: int) -> list[Any]:
+        seed, via = neighbourhood.seed, neighbourhood.via
+        step = {"out": __.out, "in": __.in_, "both": __.both}[neighbourhood.direction]
+
+        def read(g: GraphTraversalSource) -> list[Any]:
+            seeds = _has(scoped(g, scope).V().has_label(seed.name), seed.where)
+            hops = neighbourhood.hops
+            reached = seeds.emit().repeat(step(*via)).times(hops) if hops else seeds
+            return reached.dedup().limit(cap + 1).id_().to_list()
 
         return await self.run(read)
 

@@ -31,7 +31,6 @@ from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy, matches
 from invana.backend.policies.destinations import destination_kind, is_private, private_networks
 from invana.backend.policies.errors import PolicyNotFound
@@ -60,11 +59,10 @@ type Kind = Literal["llm", "mcp"]
 
 
 class Scope:
-    """What the views read once per request: the caller's Graphs with their active models, guardrails and labels."""
+    """What the views read once per request: the caller's Graphs with their active models and labels."""
 
     def __init__(self) -> None:
         self.graphs: list[tuple[Graph, list[tuple[Model, Content]]]] = []
-        self.people: dict[uuid.UUID, object] = {}
         self.private: dict[uuid.UUID, bool] = {}
 
     @classmethod
@@ -72,7 +70,6 @@ class Scope:
         scope = cls()
         for graph in await session.scalars(select(Graph).where(Graph.owner_id == principal.user_id)):
             scope.graphs.append((graph, await actives(session, graph)))
-            scope.people[graph.id] = await guarded(session, graph)
         networks = await private_networks(session)
         for c in await list_connections(session, principal.user_id):
             if destination_kind(c) is not None:
@@ -88,7 +85,6 @@ class Scope:
                 cap=cap,
                 job_view=graph_view(job, graph.id, models) if job else None,
                 cap_view=graph_view(cap, graph.id, models) if cap else None,
-                people=self.people[graph.id],  # type: ignore[arg-type]
             )
             out.append((graph, models, reach))
         return out
@@ -379,7 +375,7 @@ def map_model(policy: Policy, graph: Graph, models: list[tuple[Model, Content]],
         MapField(field=f"{t.name}.{p.name}", level=level)
         for t in [*content.node_types, *content.edge_types]
         for p in t.properties
-        if (level := view.level(f"{model.name}.{t.name}", p.name)) is not Level.HIDDEN
+        if not (level := view.level(f"{model.name}.{t.name}", p.name)).unnamed
     ]
     return MapModel(
         graph=graph.name,

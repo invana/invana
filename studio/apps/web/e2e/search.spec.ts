@@ -39,20 +39,20 @@ test("⌘K returns to the page you were on and opens a model by name", async ({
 }) => {
 	const first = await firstModel();
 	await signIn(page, E2E_USER);
-	await visit(page, `/g/${E2E_GRAPH}/model/guardrails`);
+	await visit(page, `/g/${E2E_GRAPH}/model/loads`);
 	await visit(page, `/g/${E2E_GRAPH}/model`);
 
 	await page.keyboard.press("ControlOrMeta+k");
 	const dialog = page.getByRole("dialog", { name: "Search" });
 	await expect(dialog).toBeVisible();
-	const card = dialog.getByRole("option", { name: /Guardrails/ }).first();
+	const card = dialog.getByRole("option", { name: /Loads/ }).first();
 	await expect(card).toBeVisible();
 	const preview = dialog.locator("aside");
 	await expect(
-		preview.getByRole("term").filter({ hasText: /^Guardrails$/ }),
+		preview.getByRole("term").filter({ hasText: /^Last load$/ }),
 	).toBeVisible();
 	await page.keyboard.press("Enter");
-	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model/guardrails`));
+	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/model/loads`));
 
 	await page.keyboard.press("ControlOrMeta+k");
 	await dialog.getByPlaceholder("Search Invana or jump to…").fill(first);

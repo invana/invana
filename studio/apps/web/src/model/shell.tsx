@@ -4,7 +4,7 @@
  *
  * | Hook | Feeds | Shows |
  * |---|---|---|
- * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in four groups, Model · Data · Govern · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) at its foot |
+ * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in three groups, Model · Data · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) at its foot |
  * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds; each group's header counts the rows under it |
  * | `groupCounts` | a tree's `groupMeta` | the rows under each group, worded with `count` |
  *
@@ -13,7 +13,6 @@
  * | Global model | the models, then Stitches across models; **+** New model and the Graph's **⋯** on the filter row |
  * | One model | the same, the open model showing its node types, edge types, stitches, indexes and constraints |
  * | Worlds | Default, then the Worlds the reader may use |
- * | Guardrails | each guardrail by its rule; one that matches nothing is flagged |
  * | History | the Action and Model filters, each row setting its URL parameter (a second click clears it) |
  * | Database | the drift findings by where they are |
  * | Conformance | each node type with the nodes breaking its rules, under Breaking nodes or In step |
@@ -46,7 +45,6 @@ import {
 	Lock,
 	Network,
 	Share2,
-	ShieldCheck,
 	Table2,
 	Upload,
 } from "lucide-react";
@@ -74,7 +72,6 @@ import {
 	useGlobalModel,
 	useGraph,
 	useGraphUsage,
-	useGuardrails,
 	useModels,
 	useWorlds,
 } from "./queries";
@@ -86,7 +83,6 @@ type View =
 	| "records"
 	| "loads"
 	| "worlds"
-	| "guardrails"
 	| "history"
 	| "database"
 	| "conformance"
@@ -106,7 +102,7 @@ function versionMeta(m: Pick<ModelInfo, "active">) {
 	return { meta: m.active ? `v${m.active}` : "not published" };
 }
 
-/** The Model views column: four groups of views, each counted by the engine. */
+/** The Model views column: three groups of views, each counted by the engine. */
 export function useModelNavVertical(): NavVerticalProps {
 	const { graph = "" } = useParams();
 	const { pathname } = useLocation();
@@ -132,6 +128,12 @@ export function useModelNavVertical(): NavVerticalProps {
 						countTone: info?.drafts ? "warning" : undefined,
 						onClick: go(modelPaths.global(graph)),
 					},
+					{
+						key: "history",
+						name: "History",
+						icon: HistoryIcon,
+						onClick: go(modelPaths.history(graph)),
+					},
 				],
 			},
 			{
@@ -153,30 +155,12 @@ export function useModelNavVertical(): NavVerticalProps {
 						countTone: running ? "info" : undefined,
 						onClick: go(modelPaths.loads(graph)),
 					},
-				],
-			},
-			{
-				label: "Govern",
-				items: [
 					{
 						key: "worlds",
 						name: "Worlds",
 						icon: Compass,
 						count: info?.worlds,
 						onClick: go(modelPaths.world(graph, "default")),
-					},
-					{
-						key: "guardrails",
-						name: "Guardrails",
-						icon: ShieldCheck,
-						count: info?.guardrails,
-						onClick: go(modelPaths.guardrails(graph)),
-					},
-					{
-						key: "history",
-						name: "History",
-						icon: HistoryIcon,
-						onClick: go(modelPaths.history(graph)),
 					},
 				],
 			},
@@ -259,15 +243,7 @@ function stitchLabel(s: StitchInfo, from?: string): string {
 
 /** A tree row's icon, in its model's colour when it has one. */
 function rowIcon(
-	kind:
-		| "model"
-		| "node"
-		| "edge"
-		| "stitch"
-		| "index"
-		| "constraint"
-		| "world"
-		| "rail",
+	kind: "model" | "node" | "edge" | "stitch" | "index" | "constraint" | "world",
 	hue?: string,
 ) {
 	if (kind === "model")
@@ -285,7 +261,6 @@ function rowIcon(
 		index: ListTree,
 		constraint: KeyRound,
 		world: Compass,
-		rail: ShieldCheck,
 	}[kind];
 	return (
 		<Icon
@@ -458,30 +433,6 @@ function useWorldsTree(graph: string): TreeItem[] {
 	];
 }
 
-/** Each guardrail under its rule; one that matches nothing is flagged. */
-function useGuardrailsTree(graph: string): TreeItem[] {
-	const rails = useGuardrails(graph).data ?? [];
-	const link = useLink();
-	const here = link(modelPaths.guardrails(graph));
-	return rails.map((r) => ({
-		id: `rail:${r.id}`,
-		label: r.target,
-		icon: rowIcon("rail"),
-		group: r.rule === "never_leaves" ? "Never leaves" : "Masked",
-		title: r.name,
-		...(r.matches === 0
-			? {
-					meta: "matches nothing",
-					metaTone: "warning" as const,
-					tone: "warning" as const,
-				}
-			: {
-					meta: `${r.matches} ${r.matches === 1 ? "property" : "properties"}`,
-				}),
-		...here,
-	}));
-}
-
 /** History's filters: the Action categories and the models, each row toggling its parameter in the URL. */
 function useHistoryTree(graph: string): TreeItem[] {
 	const models = useModels(graph).data ?? [];
@@ -529,7 +480,6 @@ const WHERE: Record<Finding["kind"], string> = {
 	"range.unfit": "Ranges",
 };
 
-/** The drift findings, by where they are; drift is read only while the Database view is open. */
 /** Each node type with the nodes breaking its rules, the broken first; a row narrows the page to it. */
 function useConformanceTree(graph: string, open: boolean): TreeItem[] {
 	const checked = useConformance(graph, open).data;
@@ -550,6 +500,7 @@ function useConformanceTree(graph: string, open: boolean): TreeItem[] {
 	}));
 }
 
+/** The drift findings, by where they are; drift is read only while the Database view is open. */
 function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
 	const drift = useDrift(graph, open).data;
 	const link = useLink();
@@ -620,7 +571,6 @@ export function useModelTreeView(): TreeViewProps {
 
 	const models = useModelsTree(graph, open);
 	const worlds = useWorldsTree(graph);
-	const rails = useGuardrailsTree(graph);
 	const history = useHistoryTree(graph);
 	const database = useDatabaseTree(graph, view === "database");
 	const conforming = useConformanceTree(graph, view === "conformance");
@@ -640,13 +590,6 @@ export function useModelTreeView(): TreeViewProps {
 			items: worlds,
 			searchPlaceholder: "Filter worlds",
 			activeId: `world:${world}`,
-		};
-	if (view === "guardrails")
-		return {
-			...column,
-			items: rails,
-			searchPlaceholder: "Filter guardrails",
-			groupMeta: groupCounts(rails, "guardrail"),
 		};
 	if (view === "history")
 		return {

@@ -3,10 +3,10 @@
 A World picks them per seen node or edge type, so one type may be filtered on
 ``opened`` in one World and ``inspected`` in another. Its box reads no field: it
 reads each node type's own ``geo``. The engine checks every
-pick against the active versions and the guardrails, and suggests candidates by
-range and name; nothing is set until someone picks it::
+pick against the active versions, and suggests candidates by range and name;
+nothing is set until someone picks it::
 
-    rows = check_fields(fields, seen, guards)       # raises WorldInvalid with the reason
+    rows = check_fields(fields, seen, hidden)       # raises WorldInvalid with the reason
     offer = field_candidates(models)                 # per type: the properties each field may take
 """
 
@@ -21,7 +21,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from invana.backend.core.db import Base
 from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Content, EdgeTypeShape, Model, NodeTypeShape, Property, Range
-from invana.backend.ontology.scope.guardrails import Guarded, GuardrailRule
 
 
 class FieldKind(StrEnum):
@@ -103,7 +102,6 @@ def check_fields(
     fields: list[FieldIn],
     seen: dict[str, tuple[Model, Content]],
     hidden: set[tuple[uuid.UUID, uuid.UUID]],
-    guards: Guarded,
 ) -> list[WorldField]:
     """Rows for ``fields``, or ``WorldInvalid`` naming the first that does not fit.
 
@@ -127,8 +125,6 @@ def check_fields(
         if not _fits(f.field, prop):
             ranges = " or ".join(sorted(r.value for r in FIELD_RANGES[f.field]))
             raise WorldInvalid(f"{where}.{prop.name} cannot be its {f.field} field: that takes one {ranges} value.")
-        if guards.rule(where, prop.name) is GuardrailRule.NEVER_LEAVES:
-            raise WorldInvalid(f"{where}.{prop.name} never leaves this Graph, so a World cannot filter on it.")
         key = (model.id, shape.key, f.field)
         if key in rows:
             raise WorldInvalid(f"{where} has two {f.field} fields; pick one.")

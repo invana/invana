@@ -323,6 +323,8 @@ export interface LiveState {
 	deciding?: string;
 	/** The person's LLMs whose cap would reach what the session's cap hides: an answer's Change the LLM. */
 	llms?: Hidden["llms"];
+	/** The models the session hides now; an answer kept from none of them any more offers Retry turn. */
+	hidden?: string[];
 }
 
 /** The action id of an answer's Fork from here, beside its time: fork the board at that turn. */
@@ -490,6 +492,7 @@ function hiddenAlerts(b: EngineBlock, live: LiveState): AnswerTurn["blocks"] {
 			agent: String(b.agent ?? "the agent"),
 		},
 		live.llms,
+		live.hidden,
 	).map((a) => ({ kind: "alert", ...a }));
 }
 

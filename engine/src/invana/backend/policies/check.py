@@ -29,7 +29,6 @@ from invana.backend.core.db import utcnow
 from invana.backend.core.errors import NotFound
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.scope.guardrails import guarded
 from invana.backend.policies.compiled import Policy, Reach, Side, attached, graph_view, load_policy
 from invana.backend.policies.destinations import destination_kind, is_private, private_networks
 from invana.backend.policies.models import FileAccess, Level, Mode, RunStep, StepField
@@ -118,7 +117,6 @@ async def _reaches(
             cap=cap,
             job_view=graph_view(job, g.id, models) if job else None,
             cap_view=graph_view(cap, g.id, models) if cap else None,
-            people=await guarded(session, g),
         )
         out.append((g, props, reach))
     return out
@@ -167,7 +165,7 @@ async def check_access(
             .where(
                 StepField.day >= since,
                 StepField.graph_id.in_([g.id for g in graphs]),
-                StepField.level != Level.HIDDEN,
+                StepField.level.not_in((Level.SEALED, Level.HIDDEN)),
                 RunStep.agent_id == agent.id,
                 RunStep.connection_id == destination.id,
             )

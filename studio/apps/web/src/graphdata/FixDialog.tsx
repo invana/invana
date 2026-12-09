@@ -35,15 +35,13 @@ import { HandPreview, Settling, useHandSteps } from "./HandSteps";
 import type { HandRow, LoadView, RecordInfo } from "./queries";
 import { useRecordsByKey } from "./queries";
 
-const MASKED = "•••";
 const CLEARED = null;
 
-/** What each record held for the properties typed, as shown: left out when hidden or masked. */
+/** What each record held for the properties typed, as shown. */
 function seenOf(record: RecordInfo, names: string[]): Record<string, unknown> {
 	const seen: Record<string, unknown> = {};
 	for (const v of record.values)
-		if (names.includes(v.property) && v.value !== MASKED)
-			seen[v.property] = v.value ?? null;
+		if (names.includes(v.property)) seen[v.property] = v.value ?? null;
 	return seen;
 }
 

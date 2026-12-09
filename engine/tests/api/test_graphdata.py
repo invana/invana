@@ -94,20 +94,17 @@ def test_a_large_file_a_written_load_and_a_missing_record_are_refused(
 ) -> None:
     owner = _bearer(client, add_user("grace"))
     _model(client, owner)
-    rail = {"name": "names", "rule": "masked", "target": "Air.Airport.name"}
-    client.post(f"{GRAPH}/guardrails", json=rail, headers=owner)
-
     draft = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner).json()
     client.post(f"{GRAPH}/loads/{draft['id']}/run", headers=owner)
     _settled(client, draft["id"], owner)
     again = client.post(f"{GRAPH}/loads/{draft['id']}/run", headers=owner)
-    masked_csv = client.get(f"{GRAPH}/loads/{draft['id']}/refusals.csv", headers=owner)
+    refused_csv = client.get(f"{GRAPH}/loads/{draft['id']}/refusals.csv", headers=owner)
     missing = client.get(f"{GRAPH}/models/Air/types/Airport/records/NOPE", headers=owner)
     state = client.app.state  # type: ignore[attr-defined]
     state.settings = state.settings.model_copy(update={"load_max_bytes": 10})
     too_large = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner)
 
     assert again.status_code == 409 and again.json()["code"] == "load.not_draft"
-    assert masked_csv.text.splitlines()[1].startswith("XXX,•••,two")
+    assert refused_csv.text.splitlines()[1].startswith("XXX,Nowhere,two")
     assert missing.status_code == 404 and missing.json()["code"] == "record.not_found"
     assert too_large.status_code == 413 and too_large.json()["code"] == "load.too_large"

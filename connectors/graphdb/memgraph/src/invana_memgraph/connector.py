@@ -1,7 +1,8 @@
 """The Memgraph connector: portable Cypher over Bolt.
 
 Memgraph has no ``elementId()``: a node's id is its integer ``id()``, which the
-driver returns as a string, so a node is found, and a node's edges are ordered, by that instead.
+driver returns as a string, so a node is found, a node's edges are ordered and a
+neighbourhood's members are compared by that instead.
 
 Its indexes and constraints have no names and their own syntax
 (``CREATE INDEX ON :airport(code)``), so they are read and matched by what they
@@ -33,6 +34,7 @@ def _keys(value: str | list[str]) -> tuple[str, ...]:
 class MemgraphConnector(CypherConnector):
     """Memgraph, the in-memory graph database, over Bolt."""
 
+    node_id = "id"
     node_by_id = "id(n) = toInteger($id)"
     edge_order = "id(r)"
 

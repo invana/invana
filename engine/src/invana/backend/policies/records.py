@@ -21,11 +21,10 @@ from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.ontology.models.base import NodeTypeShape
 from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.ir import Filter
-from invana.backend.ontology.scope.guardrails import guarded
-from invana.backend.policies.compiled import Policy, graph_view, people_level
+from invana.backend.policies.compiled import Policy, graph_view
 from invana.backend.policies.errors import PolicyInvalid
 from invana.backend.policies.gateway import stand_in_kind
-from invana.backend.policies.models import LEVELS, Level
+from invana.backend.policies.models import Level
 from invana.backend.policies.overview import policy_from
 from invana.backend.policies.store import PolicyIn, node_type, where_problem
 
@@ -91,8 +90,8 @@ async def count_matching(acting: Acting, body: CountIn) -> Matched:
 
 
 async def preview(acting: Acting, body: PreviewIn) -> Preview:
-    """The first record, in key order, inside the tabs' Which records for ``body.type``, at the levels the tabs give
-    under the people ceiling; the cap is not applied. A Masked value is shown as its stand-in, never minted."""
+    """The first record, in key order, inside the tabs' Which records for ``body.type``, at the levels the tabs give;
+    the cap is not applied. A Masked value is shown as its stand-in, never minted."""
     graph, shape = await _type(acting, body.graph, body.type)
     base = Policy(
         id=uuid.uuid4(),
@@ -108,14 +107,13 @@ async def preview(acting: Acting, body: PreviewIn) -> Preview:
     policy = await policy_from(acting.session, acting.principal, base, body.tabs)
     models = await actives(acting.session, graph)
     view = graph_view(policy, graph.id, models)
-    people = await guarded(acting.session, graph)
     within = [Filter(**f) for f in view.records.get(body.type, [])] or None
     model, _, name = body.type.partition(".")
     page = await list_records(acting, graph, model=model, type=name, limit=1, within=within)
     row = page.records[0] if page.records else None
     fields = []
     for p in shape.properties:
-        level = min(view.level(body.type, p.name), people_level(people, body.type, p.name), key=LEVELS.index)
+        level = view.level(body.type, p.name)
         value = None
         if row is not None and level is Level.READABLE:
             value = row.values.get(p.name)

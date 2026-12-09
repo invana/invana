@@ -57,7 +57,6 @@ from invana.backend.core.errors import ValidationFailed
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.scope.scope import MASK
 from invana.backend.policies.compiled import FileAccess, Reach, compile_reach, load_policy
 from invana.backend.policies.destinations import is_private, private_networks
 from invana.backend.policies.errors import FieldRefused, Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
@@ -86,7 +85,7 @@ def _today() -> date:
 
 def _held(value: str) -> bool:
     """Whether ``value`` is one a stand-in hides: a real value of two characters or more."""
-    return len(value) > 1 and value != MASK
+    return len(value) > 1
 
 
 def _word(value: str) -> re.Pattern[str]:
@@ -103,11 +102,7 @@ def stand_in_kind(target: str) -> str:
 
 @dataclass
 class StandIns:
-    """One session's stand-ins: a token per value, the same for the whole session; the values stay here.
-
-    A value people see as ``•••`` (a guardrail masks it) has no real value to hold: it gets a stand-in per record,
-    swapped back to ``•••``.
-    """
+    """One session's stand-ins: a token per value, the same for the whole session; the values stay here."""
 
     box: SecretBox
     key: bytes
@@ -130,10 +125,9 @@ class StandIns:
             self.targets[row.token], self.digests[row.token] = row.target, row.digest
             self.tokens[row.digest] = row.token
 
-    def token(self, target: str, value: str, *, record: str | None = None) -> str:
-        """The stand-in for ``value`` of ``target``: its own if it has one, else the next ``TYPE_FIELD_n``. With
-        ``record``, ``value`` is what people see (``•••``) and the stand-in is that record's."""
-        digest = self._digest(f"{target}#{record}" if record is not None else value)
+    def token(self, target: str, value: str) -> str:
+        """The stand-in for ``value`` of ``target``: its own if it has one, else the next ``TYPE_FIELD_n``."""
+        digest = self._digest(value)
         if (found := self.tokens.get(digest)) is not None:
             return found
         kind = stand_in_kind(target)
@@ -188,13 +182,13 @@ class StandIns:
         return text
 
     def swap_in(self, text: str, allowed: Callable[[str], bool]) -> str:
-        """``text`` with each stand-in whose field ``allowed`` lets through swapped for its real value; the rest, and
-        every stand-in for a value people see as ``•••``, stay."""
+        """``text`` with each stand-in whose field ``allowed`` lets through swapped for its real value; the rest
+        stay."""
 
         def into(match: re.Match[str]) -> str:
             token = match.group(0)
             value = self.values.get(token)
-            return value if value is not None and value != MASK and allowed(self.targets[token]) else token
+            return value if value is not None and allowed(self.targets[token]) else token
 
         return STAND_IN.sub(into, text)
 
@@ -308,7 +302,11 @@ class Gateway:
             and (self.agent_id is not None or fields)  # with no agent, only the person's own words go uncapped
         ):
             await self._refuse(
-                kind, destination, name, NoCap(f"{destination.name} has no cap, so nothing is sent there."), sent
+                kind,
+                destination,
+                name,
+                NoCap(f"{destination.name} has no cap, so nothing is sent there.", connection_id=destination.id),
+                sent,
             )
         if kind in SENDS and destination is not None:
             await self._held_files(kind, destination, name, reach, sent)

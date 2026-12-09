@@ -6,21 +6,9 @@ export const accessPaths = {
 	home: () => "/access",
 	policies: (graph?: string) =>
 		`/access/policies${graph ? `?graph=${encodeURIComponent(graph)}` : ""}`,
-	/** A policy; with `add`, opened with that model added at Metadata only, unsaved (a hidden model's Fix). */
-	policy: (
-		id: string,
-		tab?: PolicyTab,
-		add?: { graph: string; model: string },
-	) => {
-		const q = new URLSearchParams();
-		if (tab && tab !== "models") q.set("tab", tab);
-		if (add) {
-			q.set("add-graph", add.graph);
-			q.set("add-model", add.model);
-		}
-		const s = q.toString();
-		return `/access/policies/${id}${s ? `?${s}` : ""}`;
-	},
+	/** A policy, at one of its tabs. */
+	policy: (id: string, tab?: PolicyTab) =>
+		`/access/policies/${id}${tab && tab !== "models" ? `?tab=${tab}` : ""}`,
 	/** New policy; from an agent's instructions when `agent` is given. */
 	newPolicy: (agent?: string) =>
 		`/access/policies/new${agent ? `?agent=${agent}` : ""}`,

@@ -1,6 +1,6 @@
 /**
  * A read panel's footer button **Read from** opens what answered it: the model
- * version the run read, the World, the guardrails and the query's shape.
+ * version the run read, the World and the query's shape.
  * The board the spec makes is removed afterwards.
  */
 import {

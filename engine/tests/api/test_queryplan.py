@@ -1,6 +1,7 @@
 """QueryPlans through the API, on all five test graph databases.
 
-The same small graph is loaded into each: two ports with a route between them, each with the date it opened,
+The same small graph is loaded into each: two ports with a route of 3,451 miles between them, each with the date it
+opened,
 and two hubs with their coordinates, one serving a port. Two models are drafted from it,
 Ports and Hubs, joined by an anchor (``code = iata``) and a relationship stitch
 (``SERVES``). One plan crosses both, and must return the same types and
@@ -39,7 +40,7 @@ DATABASES: dict[str, dict[str, Any]] = {
     "arcadedb": ARCADEDB,
 }
 CYPHER_LOAD = (
-    "CREATE (lhr:Port {code: 'LHR', opened: date('1946-05-31')})-[:ROUTE]->"
+    "CREATE (lhr:Port {code: 'LHR', opened: date('1946-05-31')})-[:ROUTE {miles: 3451}]->"
     "(:Port {code: 'JFK', opened: date('1948-07-01')}), "
     "(lhr)-[:SERVES]->(:Hub {iata: 'LHR', lat: 51.47, lon: -0.45}), (:Hub {iata: 'JFK', lat: 40.64, lon: -73.78})"
 )
@@ -81,11 +82,9 @@ def _load(kind: str, config: dict[str, Any], *, wipe_only: bool = False) -> None
             g.add_v("Port").property("code", code).property("opened", opened).constant(1).next()
         for iata, lat, lon in HUBS:
             g.add_v("Hub").property("iata", iata).property("lat", lat).property("lon", lon).constant(1).next()
-        for edge, target in (
-            ("ROUTE", __.V().has("Port", "code", "JFK")),
-            ("SERVES", __.V().has("Hub", "iata", "LHR")),
-        ):
-            g.V().has("Port", "code", "LHR").add_e(edge).to(target).constant(1).next()
+        route = g.V().has("Port", "code", "LHR").add_e("ROUTE").to(__.V().has("Port", "code", "JFK"))
+        route.property("miles", 3451).constant(1).next()
+        g.V().has("Port", "code", "LHR").add_e("SERVES").to(__.V().has("Hub", "iata", "LHR")).constant(1).next()
     finally:
         connection.close()
 
@@ -102,6 +101,11 @@ def _stitched(client: TestClient, owner: dict[str, str], kind: str) -> Iterator[
     for name, label in (("Ports", "Port"), ("Hubs", "Hub")):
         drafted = client.post(f"{graph}/models/draft-from-data", json={"name": name, "labels": [label]}, headers=owner)
         assert drafted.status_code == 201, drafted.text
+        if name == "Ports":  # the data's edge properties are not drafted: a route's miles is declared
+            route = client.get(f"{graph}/models/Ports", headers=owner).json()["draft_version"]["edge_types"][0]
+            miles = {"properties": [{"name": "miles", "range": "int"}]}
+            declared = client.patch(f"{graph}/models/Ports/draft/edge-types/{route['key']}", json=miles, headers=owner)
+            assert declared.status_code == 200, declared.text
         if name == "Hubs":  # a Hub is placed by its lat and lon, which a World's box reads
             hub = client.get(f"{graph}/models/Hubs", headers=owner).json()["draft_version"]["node_types"][0]
             geo = {"geo": {"lat": "lat", "lon": "lon"}}
@@ -150,48 +154,26 @@ def test_one_plan_across_an_anchor_and_a_relationship_stitch_finds_the_same_subg
         assert explained.json()["plan"]["steps"]
 
 
-def test_a_hidden_type_a_guarded_filter_and_an_injection_are_refused_or_kept_literal_and_runs_keep_no_values(
+def test_a_hidden_type_and_an_injection_are_refused_or_kept_literal_and_runs_keep_no_values(
     client: TestClient, owner: dict[str, str]
 ) -> None:
     for graph in _stitched(client, owner, "neo4j"):
         client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=owner)
-        client.post(
-            f"{graph}/guardrails", json={"name": "iata", "rule": "masked", "target": "Hubs.Hub.iata"}, headers=owner
-        )
         hidden = client.post(f"{graph}/query", json={**PLAN, "world": "ports"}, headers=owner)
-        masked = client.post(f"{graph}/query", json=PLAN, headers=owner).json()
-        client.post(
-            f"{graph}/guardrails", json={"name": "codes", "rule": "never_leaves", "target": "*.code"}, headers=owner
-        )
-        guarded = client.post(f"{graph}/query", json=PLAN, headers=owner)
-        no_target = client.post(
-            f"{graph}/guardrails", json={"name": "x", "rule": "masked", "target": "Ports.Port.name"}, headers=owner
-        )
-        client.delete(
-            f"{graph}/guardrails/{client.get(f'{graph}/guardrails', headers=owner).json()[0]['id']}", headers=owner
-        )
+        ran = client.post(f"{graph}/query", json=PLAN, headers=owner)
         injected = client.post(
             f"{graph}/query",
             json={"start": {"type": "Hubs.Hub", "where": [{"property": "iata", "op": "eq", "value": "x' OR 1=1 //"}]}},
             headers=owner,
         )
         log = client.get(f"{graph}/query-runs", headers=owner).json()
-        would = [
-            client.get(f"{graph}/guardrails/matches", params={"target": t}, headers=owner).json()
-            for t in ("*.code", "Ports.Port.name", "nope")
-        ]
 
         assert (hidden.status_code, hidden.json()["code"]) == (422, "plan.out_of_world")
-        assert {n["properties"].get("iata") for n in masked["nodes"] if n["type"] == "Hubs.Hub"} == {"•••"}
-        assert (guarded.status_code, guarded.json()["code"]) == (422, "plan.guarded")
-        assert (no_target.status_code, no_target.json()["code"]) == (422, "guardrail.invalid")
+        assert ran.status_code == 200, ran.text
         assert (injected.status_code, injected.json()["nodes"]) == (200, [])
-        assert [r["status"] for r in log["runs"]] == ["ok", "refused", "ok", "refused"]
+        assert [r["status"] for r in log["runs"]] == ["ok", "ok", "refused"]
         assert "JFK" not in str(log) and "1=1" not in str(log)
-        assert sum(s["runs"] for s in log["shapes"]) == 4
-        assert (would[0]["matches"], would[0]["problem"]) == ([{"property": "Ports.Port.code", "reason": ""}], None)
-        assert would[1]["matches"] == [] and "matches no property" in would[1]["problem"]
-        assert "is not Model.Type.property" in would[2]["problem"]
+        assert sum(s["runs"] for s in log["shapes"]) == 3
 
 
 EARLY_EUROPE = {
@@ -254,16 +236,11 @@ def test_a_worlds_window_and_box_keep_the_same_nodes_everywhere_through_a_plan_a
         assert _found(served.json())[0] == {("Ports.Port", "LHR"), ("Hubs.Hub", "LHR")}, served.text
 
 
-def test_a_geo_under_never_leaves_goes_unfiltered_and_a_dropped_field_is_refused(
+def test_a_worlds_box_filters_by_geo_and_a_dropped_field_is_refused(
     client: TestClient, owner: dict[str, str], add_user: Callable[..., Account]
 ) -> None:
     for graph in _stitched(client, owner, "neo4j"):
-        client.post(
-            f"{graph}/guardrails",
-            json={"name": "where", "rule": "never_leaves", "target": "Hubs.Hub.lat"},
-            headers=owner,
-        )
-        guarded = client.post(f"{graph}/worlds", json=EARLY_EUROPE, headers=owner)
+        boxed = client.post(f"{graph}/worlds", json=EARLY_EUROPE, headers=owner)
         hubs = client.get(f"{graph}/nodes", params={"type": "Hubs.Hub", "world": "early-europe"}, headers=owner)
         dated = {**EARLY_EUROPE, "name": "dated", "bbox": None}
         client.post(f"{graph}/worlds", json=dated, headers=owner)
@@ -279,8 +256,8 @@ def test_a_geo_under_never_leaves_goes_unfiltered_and_a_dropped_field_is_refused
         runs = client.get(f"{graph}/query-runs", headers=owner).json()["runs"]
         events = client.get("/api/access/audit", params={"action": "world_changed"}, headers=owner).json()["events"]
 
-        assert guarded.status_code == 201, guarded.text
-        assert len(hubs.json()["nodes"]) == 2, hubs.text  # the box cannot read a lat that never leaves
+        assert boxed.status_code == 201, boxed.text
+        assert [n["properties"]["iata"] for n in hubs.json()["nodes"]] == ["LHR"], hubs.text  # JFK is west of the box
         assert [w["rule"] for w in warned if w["rule"] == "world"] == ["world", "world"]  # both Worlds read opened
         assert (broken.status_code, broken.json()["code"]) == (422, "world.invalid")
         assert (refused.status_code, refused.json()["code"]) == (422, "plan.out_of_world")
@@ -349,15 +326,12 @@ def test_typed_cypher_reads_into_the_builders_plan_and_runs_to_its_result(
         assert _found(typed.json()) == _found(built.json())
 
 
-def test_typed_text_names_a_hidden_type_a_guarded_filter_and_an_unsupported_clause_on_their_lines_and_writes_nothing(
+def test_typed_text_names_a_hidden_type_and_an_unsupported_clause_on_their_lines_and_writes_nothing(
     client: TestClient, owner: dict[str, str]
 ) -> None:
     for graph in _stitched(client, owner, "neo4j"):
         client.post(f"{graph}/worlds", json={"name": "ports", "models": ["Ports"]}, headers=owner)
         write = _parse(client, graph, owner, "CREATE (x:Port {code: 'ZZZ'})\nRETURN x")
-        client.post(
-            f"{graph}/guardrails", json={"name": "codes", "rule": "never_leaves", "target": "*.code"}, headers=owner
-        )
         text = "MATCH (p:Port)-[:SERVES]->(h:Hub)\nWHERE p.code = 'LHR'\nRETURN p.code ORDER BY p.opened"
         parsed = _parse(client, graph, owner, text, world="ports")
         ports = client.post(f"{graph}/query", json={"start": {"type": "Ports.Port"}}, headers=owner).json()
@@ -365,8 +339,6 @@ def test_typed_text_names_a_hidden_type_a_guarded_filter_and_an_unsupported_clau
         assert parsed["plan"] is None
         assert {(i["code"], i["line"]) for i in parsed["issues"]} == {
             ("plan.out_of_world", 1),
-            ("plan.guarded", 2),
-            ("plan.guarded", 3),  # the returned code
             ("plan.unsupported", 3),
         }
         assert write["plan"] is None
@@ -482,3 +454,183 @@ def test_a_run_names_the_worlds_lines_and_params_explain_advises_an_index_and_mi
         assert 10 in [p["value"] for p in compiled["params"] if p["source"] == "filter"]
         assert explained["plan"]["advice"] == [{"model": "Hubs", "type": "Hub", "property": "lat", "index": "range"}]
         assert len(runs["runs"]) == 1
+
+
+ROUTE_LHR_JFK = {("Ports.ROUTE", "LHR", "JFK")}
+
+
+def _route(client: TestClient, graph: str, owner: dict[str, str], miles: dict[str, Any]) -> dict[str, Any]:
+    """Every port and the port a route from it reaches, the route held to ``miles``."""
+    step = {"via": "Ports.ROUTE", "to": "Ports.Port", "edge_where": [miles]}
+    return client.post(f"{graph}/query", json={"start": {"type": "Ports.Port"}, "steps": [step]}, headers=owner).json()
+
+
+def _around(client: TestClient, graph: str, owner: dict[str, str], name: str, code: str) -> dict[str, Any]:
+    """World ``name``: the port ``code`` and what its routes out reach in one hop."""
+    seed = {"type": "Ports.Port", "where": {"property": "code", "op": "eq", "value": code}}
+    neighbourhood = {"seed": seed, "hops": 1, "direction": "out", "via": ["Ports.ROUTE"]}
+    body = {"name": name, "models": ["Ports", "Hubs"], "neighbourhood": neighbourhood}
+    created = client.post(f"{graph}/worlds", json=body, headers=owner)
+    assert created.status_code == 201, created.text
+    return created.json()
+
+
+@pytest.mark.parametrize("kind", ["neo4j", "tinkergraph"])
+def test_a_worlds_condition_tree_and_a_steps_edge_where_keep_the_same_paths_on_cypher_and_gremlin(
+    client: TestClient, owner: dict[str, str], kind: str
+) -> None:
+    for graph in _stitched(client, owner, kind):
+        lhr_only = {  # LHR, or JFK and not JFK: a group in a group
+            "any": [
+                {"property": "code", "op": "eq", "value": "LHR"},
+                {
+                    "all": [
+                        {"property": "code", "op": "eq", "value": "JFK"},
+                        {"property": "code", "op": "ne", "value": "JFK"},
+                    ]
+                },
+            ]
+        }
+        created = client.post(
+            f"{graph}/worlds",
+            json={"name": "lhr-only", "models": ["Ports"], "conditions": {"Ports.Port": lhr_only}},
+            headers=owner,
+        )
+        ports = client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "lhr-only"}, headers=owner)
+
+        long_haul = _route(client, graph, owner, {"property": "miles", "op": "gt", "value": 3000})
+        short_hop = _route(client, graph, owner, {"property": "miles", "op": "lt", "value": 500})
+        typed = _parse(
+            client, graph, owner, "MATCH (a:Port)-[r:ROUTE {miles: 3451}]->(b:Port) WHERE r.miles > 3000 RETURN a, b"
+        )
+
+        assert created.status_code == 201, created.text
+        assert created.json()["conditions"] == {"Ports.Port": lhr_only}
+        assert [n["properties"]["code"] for n in ports.json()["nodes"]] == ["LHR"], ports.text
+        assert _found(long_haul)[1] == ROUTE_LHR_JFK, long_haul
+        assert short_hop["nodes"] == [], short_hop
+        assert typed["plan"]["steps"][0]["edge_where"] == [
+            {"property": "miles", "op": "eq", "value": 3451},
+            {"property": "miles", "op": "gt", "value": 3000},
+        ], typed
+
+
+@pytest.mark.parametrize("kind", list(DATABASES))
+def test_a_neighbourhood_world_reads_only_what_its_seed_reaches_along_its_edge_types(
+    client: TestClient, owner: dict[str, str], kind: str
+) -> None:
+    for graph in _stitched(client, owner, kind):
+        from_lhr = _around(client, graph, owner, "from-lhr", "LHR")
+        _around(client, graph, owner, "from-jfk", "JFK")
+        anything = {"start": {"type": "Ports.Port"}, "steps": [{"via": "Ports.ROUTE", "to": "Ports.Port"}]}
+        reached = client.post(f"{graph}/query", json=anything | {"world": "from-lhr"}, headers=owner)
+        served = client.post(
+            f"{graph}/query",
+            json={"world": "from-lhr", "start": {"type": "Ports.Port"}, "steps": [{"via": "SERVES", "to": "Hubs.Hub"}]},
+            headers=owner,
+        )
+        alone = client.get(f"{graph}/nodes", params={"type": "Ports.Port", "world": "from-jfk"}, headers=owner)
+
+        assert from_lhr["neighbourhood"]["via"] == ["Ports.ROUTE"]
+        assert _found(reached.json()) == ({("Ports.Port", "LHR"), ("Ports.Port", "JFK")}, ROUTE_LHR_JFK), reached.text
+        assert served.json()["nodes"] == [], served.text  # the hub is not reached along ROUTE
+        assert [n["properties"]["code"] for n in alone.json()["nodes"]] == ["JFK"], alone.text
+
+
+def test_a_condition_neighbourhood_or_edge_where_that_does_not_fit_is_refused_with_its_reason(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    for graph in _stitched(client, owner, "neo4j"):
+        code = {"property": "code", "op": "eq", "value": "LHR"}
+        deep = {"all": [{"any": [{"all": [{"any": [code]}]}]}]}
+        seed = {"type": "Ports.Port", "where": code}
+        refused = [
+            client.post(f"{graph}/worlds", json={"name": f"bad-{i}", "models": ["Ports"]} | body, headers=owner)
+            for i, body in enumerate(
+                (
+                    {"conditions": {"Ports.Port": {"property": "gate", "op": "eq", "value": "A"}}},
+                    {"conditions": {"Ports.Port": {"property": "opened", "op": "contains", "value": "19"}}},
+                    {"conditions": {"Ports.Port": deep}},
+                    {"conditions": {"Ports.Port": {"any": []}}},
+                    {"neighbourhood": {"seed": seed, "hops": 3, "direction": "both", "via": ["Ports.ROUTE"]}},
+                    {"neighbourhood": {"seed": seed, "via": ["Hubs.SERVES"]}},
+                )
+            )
+        ]
+        on_stitch = client.post(
+            f"{graph}/query",
+            json={
+                "start": {"type": "Ports.Port"},
+                "steps": [{"via": "SERVES", "to": "Hubs.Hub", "edge_where": [code]}],
+            },
+            headers=owner,
+        )
+        unknown = client.post(
+            f"{graph}/query",
+            json={
+                "start": {"type": "Ports.Port"},
+                "steps": [
+                    {
+                        "via": "Ports.ROUTE",
+                        "to": "Ports.Port",
+                        "edge_where": [{"property": "gate", "op": "eq", "value": 1}],
+                    }
+                ],
+            },
+            headers=owner,
+        )
+
+        assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "world.invalid")] * 6
+        assert [r.json()["detail"] for r in refused] == [
+            "Ports.Port has no property 'gate'.",
+            "contains does not fit Ports.Port.opened, a date.",
+            "The condition on Ports.Port nests more than 3 levels of groups.",
+            "The condition on Ports.Port has an empty group.",
+            "A neighbourhood both takes 1 to 2 hops.",
+            "The neighbourhood steps along Hubs.SERVES, which this World does not show.",
+        ]
+        assert (on_stitch.json()["code"], on_stitch.json()["detail"]) == (
+            "plan.bad_step",
+            "SERVES is a stitch, with no properties to filter on.",
+        ), on_stitch.text
+        assert (unknown.json()["code"], unknown.json()["detail"]) == (
+            "plan.unknown_property",
+            "Ports.ROUTE has no property gate.",
+        ), unknown.text
+
+
+@pytest.mark.parametrize("kind", ["neo4j", "tinkergraph"])
+def test_a_preview_counts_what_a_drafted_world_would_hold_and_saves_nothing(
+    client: TestClient, owner: dict[str, str], kind: str
+) -> None:
+    for graph in _stitched(client, owner, kind):
+        lhr = {"property": "code", "op": "eq", "value": "LHR"}
+        from_lhr = {"seed": {"type": "Ports.Port", "where": lhr}, "hops": 1, "direction": "out", "via": ["Ports.ROUTE"]}
+        conditioned = client.post(
+            f"{graph}/worlds/preview",
+            json={"name": "", "models": ["Ports"], "conditions": {"Ports.Port": lhr}},
+            headers=owner,
+        )
+        grown = client.post(
+            f"{graph}/worlds/preview", json={"name": "", "models": ["Ports"], "neighbourhood": from_lhr}, headers=owner
+        )
+        unfit = client.post(
+            f"{graph}/worlds/preview",
+            json={"name": "", "models": ["Ports"], "conditions": {"Ports.Port": {"any": []}}},
+            headers=owner,
+        )
+
+        assert conditioned.json() == {
+            "types": [{"model": "Ports", "type": "Port", "count": 1}],
+            "seeds": None,
+            "members": None,
+            "too_large": False,
+        }, conditioned.text
+        assert grown.json() == {
+            "types": [{"model": "Ports", "type": "Port", "count": 2}],
+            "seeds": 1,
+            "members": 2,
+            "too_large": False,
+        }, grown.text
+        assert (unfit.status_code, unfit.json()["code"]) == (422, "world.invalid")
+        assert client.get(f"{graph}/worlds", headers=owner).json()["worlds"] == []

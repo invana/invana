@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { banner, fixOf, HIDDEN_LLM, inAnswer } from "./hidden";
+import {
+	banner,
+	fixDecisionOf,
+	fixOf,
+	HIDDEN_LLM,
+	inAnswer,
+	RETRY_TURN,
+} from "./hidden";
+import type { ProposalOut } from "./queries";
 
 const CAP = {
 	model: "Landscape",
@@ -23,10 +31,7 @@ describe("what a policy keeps from the LLM", () => {
 			"Open policy",
 			"Change the LLM",
 		]);
-		expect(fixOf(alert.actions?.[0].id ?? "")).toEqual({
-			policy: "p1",
-			model: "Landscape",
-		});
+		expect(fixOf(alert.actions?.[0].id ?? "")).toBe("Landscape");
 	});
 
 	it("says every model in one alert, and offers no LLM change when no LLM would reach it", () => {
@@ -49,5 +54,31 @@ describe("what a policy keeps from the LLM", () => {
 			"Landscape was hidden from Model by Metadata only (job).",
 		);
 		expect(banner({ items: [], every: false, llms: [] }, FROM)).toEqual([]);
+	});
+
+	it("shows an open Fix in the banner's place, and Retry turn once the model is reached", () => {
+		const fix = {
+			id: "f1",
+			steps: [
+				{
+					target: { policy_id: "p1" },
+					args: { models: [{ graph: "landscape", model: "Landscape" }] },
+				},
+			],
+		} as unknown as ProposalOut;
+		const [step] = banner({ items: [CAP], every: false, llms: [] }, FROM, [
+			fix,
+		]);
+		expect(step.title).toBe("Add Landscape to Cloud safe at Metadata only?");
+		expect(step.actions?.map((a) => fixDecisionOf(a.id))).toEqual([
+			{ proposal: "f1", action: "accept" },
+			{ proposal: "f1", action: "reject" },
+		]);
+		expect(
+			inAnswer([CAP], FROM, [], ["Landscape"])[0].actions?.[0].id,
+		).not.toBe(RETRY_TURN);
+		expect(inAnswer([CAP], FROM, [], [])[0].actions).toEqual([
+			{ id: RETRY_TURN, label: "Retry turn" },
+		]);
 	});
 });

@@ -85,7 +85,6 @@ export const modelKeys = {
 	) => ["graphs", graph, "models", model, view, days] as const,
 	stitches: (graph: string) => ["graphs", graph, "stitches"] as const,
 	worlds: (graph: string) => ["graphs", graph, "worlds"] as const,
-	guardrails: (graph: string) => ["graphs", graph, "guardrails"] as const,
 	world: (graph: string, world: string) =>
 		["graphs", graph, "worlds", world] as const,
 };
@@ -607,7 +606,7 @@ export interface HistoryFilter {
 	model?: string;
 }
 
-/** One page of the Graph's governance events, newest first; ``until`` pins later pages where the first left them. */
+/** One page of the Graph's changes, newest first; ``until`` pins later pages where the first left them. */
 export function useHistory(
 	graph: string,
 	filter: HistoryFilter,
@@ -869,6 +868,30 @@ export function useWorld(graph: string, world: string) {
 	});
 }
 
+export type WorldPreview = components["schemas"]["WorldPreview"];
+
+/** What a World as drafted would hold, counted by the engine once the draft has settled; nothing is saved. */
+export function useWorldPreview(graph: string, draft: WorldInput) {
+	const typed = JSON.stringify(draft);
+	const [settled, setSettled] = useState(typed);
+	useEffect(() => {
+		const timer = setTimeout(() => setSettled(typed), 400);
+		return () => clearTimeout(timer);
+	}, [typed]);
+	return useQuery({
+		queryKey: [...modelKeys.worlds(graph), "preview", settled],
+		enabled: draft.models.length > 0,
+		retry: false,
+		queryFn: () =>
+			unwrap(
+				api.POST("/api/graphs/{graph}/worlds/preview", {
+					...path(graph),
+					body: JSON.parse(settled) as WorldInput,
+				}),
+			),
+	});
+}
+
 export type WorldEdit =
 	| { op: "create"; body: WorldInput }
 	| { op: "change"; world: string; body: components["schemas"]["WorldPatch"] }
@@ -902,78 +925,14 @@ export function useWorldEdit(graph: string) {
 	});
 }
 
-// ── guardrails ──────────────────────────────────────────────────────────────
+// ── tags ────────────────────────────────────────────────────────────────────
 
 export type Status = components["schemas"]["Status"];
-export type TagUse = components["schemas"]["TagUse"];
 
 /** Each tag in the active versions, with how many properties it reaches: the tags a tag field offers. */
 export function useTags(graph: string) {
 	return useQuery({
 		queryKey: [...modelKeys.graph(graph), "tags"],
 		queryFn: () => unwrap(api.GET("/api/graphs/{graph}/tags", path(graph))),
-	});
-}
-
-export type GuardrailInfo = components["schemas"]["GuardrailOut"];
-export type GuardrailInput = components["schemas"]["GuardrailIn"];
-
-export function useGuardrails(graph: string) {
-	return useQuery({
-		queryKey: modelKeys.guardrails(graph),
-		queryFn: () =>
-			unwrap(api.GET("/api/graphs/{graph}/guardrails", path(graph))),
-	});
-}
-
-/** What a guardrail target would match in the active versions, read as it is typed. */
-export function useGuardrailMatches(graph: string, target: string) {
-	const [settled, setSettled] = useState(target);
-	useEffect(() => {
-		const timer = setTimeout(() => setSettled(target.trim()), 300);
-		return () => clearTimeout(timer);
-	}, [target]);
-	return useQuery({
-		queryKey: [...modelKeys.guardrails(graph), "matches", settled],
-		enabled: settled !== "",
-		queryFn: () =>
-			unwrap(
-				api.GET("/api/graphs/{graph}/guardrails/matches", {
-					params: { path: { graph }, query: { target: settled } },
-				}),
-			),
-	});
-}
-
-export type GuardrailEdit =
-	| { op: "create"; body: GuardrailInput }
-	| { op: "change"; id: string; body: Partial<GuardrailInput> }
-	| { op: "delete"; id: string };
-
-/** Create, change or delete a guardrail; the list refetches. */
-export function useGuardrailEdit(graph: string) {
-	const queries = useQueryClient();
-	return useMutation({
-		mutationFn: async (edit: GuardrailEdit) => {
-			if (edit.op === "create")
-				return unwrap(
-					api.POST("/api/graphs/{graph}/guardrails", {
-						...path(graph),
-						body: edit.body,
-					}),
-				);
-			const at = { params: { path: { graph, rail_id: edit.id } } };
-			if (edit.op === "change")
-				return unwrap(
-					api.PATCH("/api/graphs/{graph}/guardrails/{rail_id}", {
-						...at,
-						body: edit.body,
-					}),
-				);
-			await unwrap(api.DELETE("/api/graphs/{graph}/guardrails/{rail_id}", at));
-			return null;
-		},
-		onSuccess: () =>
-			void queries.invalidateQueries({ queryKey: modelKeys.guardrails(graph) }),
 	});
 }

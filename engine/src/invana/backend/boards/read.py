@@ -1,7 +1,7 @@
 """Reading a board: every source run in one World, one by one, each a recorded run.
 
-A source is a plan, run through ``run_plan``, so the World's Scope and guardrails
-apply and the run lands in the query log. A refused or failed source fills its
+A source is a plan, run through ``run_plan``, so the World's Scope applies and
+the run lands in the query log. A refused or failed source fills its
 panel with the issue and whom to ask; the others still read. The engine stamps
 every time; Studio only formats them. A settled read stamps the reader's
 ``board_reads`` row, which Home reads::
@@ -37,11 +37,10 @@ from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.actors import caller_of
-from invana.backend.ontology.errors import PlanInvalid, plan_invalid
+from invana.backend.ontology.errors import PlanInvalid
 from invana.backend.ontology.models.base import Geo
 from invana.backend.ontology.queryplan.aggregate import run_aggregate
 from invana.backend.ontology.queryplan.run import run_plan
-from invana.backend.ontology.scope.guardrails import GuardrailRule
 from invana.backend.ontology.scope.scope import PlanNode, WorldScope, world_scope
 
 STALE_AFTER = timedelta(minutes=15)
@@ -83,17 +82,13 @@ def _read_story(story: Story, reads: dict[str, PanelRead]) -> StoryRead:
     return StoryRead(title=story.title, steps=steps)
 
 
-def _placed(ws: WorldScope, nodes: list[PlanNode], run_id: str) -> dict[str, Any]:
-    """A map's placing: each type's ``geo`` and how many nodes lack a value; a guarded ``geo`` refuses the panel."""
+def _placed(ws: WorldScope, nodes: list[PlanNode]) -> dict[str, Any]:
+    """A map's placing: each type's ``geo`` and how many nodes lack a value."""
     geo: dict[str, Geo] = {}
     for type_name in sorted({n.type for n in nodes}):
         t = ws.nodes.get(type_name)
         if t is None or t.geo is None:
             continue
-        if ws.geo_guarded(t, GuardrailRule.MASKED, GuardrailRule.NEVER_LEAVES):
-            refused = plan_invalid("plan.guarded", f"{type_name}'s position is guarded here, so a map cannot place it.")
-            refused.extra["run_id"] = run_id
-            raise refused
         geo[type_name] = Geo(lat=t.geo[0].name, lon=t.geo[1].name)
     unplaced = sum(
         1
@@ -162,7 +157,7 @@ async def read_board(
                 found = await run_plan(session, graph, connector, plan, principal, caller=caller)
                 shown = {"nodes": found.nodes, "edges": found.edges}
                 if panel.kind == "map":
-                    shown |= _placed(await world_scope(session, graph, name, principal), found.nodes, found.run_id)
+                    shown |= _placed(await world_scope(session, graph, name, principal), found.nodes)
         except InvanaError as error:
             reads[panel.id] = PanelRead(
                 panel=panel.id,

@@ -1,473 +1,239 @@
 /**
- * New World and Edit World, one modal: its name, description, the models it
- * sees and, under each seen model, the node and edge types it hides and, for
- * each type it shows, the property its time and region filters read.
- * The types listed are the model's active version, the only one a World reads;
- * the engine offers each type's candidates and a suggested pick. The window and
- * regions appear once a type has a field for them; the box reads each node type's
- * own geo, so it is always offered.
+ * New World and Edit World, one modal in four tabs:
+ *
+ * | Tab | Sets |
+ * |---|---|
+ * | Models and types | name, description, the models it sees and the types it hides (`WorldModelsTab`) |
+ * | Time and place | each type's time and region fields, the window, box and regions (`WorldPlaceTab`) |
+ * | Conditions | per type, a tree of All and Any groups of filters (`WorldConditionsTab`) |
+ * | Neighbourhood | a seed, hops, direction and edge types, and the members (`WorldNeighbourhoodTab`) |
+ *
+ * Every tab edits one draft; the engine counts it as it settles (records per
+ * type, a neighbourhood's seeds and members) and refuses one that does not fit,
+ * shown above the footer. Nothing is saved until Save.
+ *
+ * Given a `seed` (a node right-clicked in Explore), it opens on Neighbourhood
+ * with that node as the seed; given `onSaved`, saving hands over the new name
+ * instead of opening the World's page.
  */
-
-import {
-	Checkbox,
-	type FieldConfig,
-	FieldGroup,
-	type FieldValues,
-	Form,
-	FormField,
-	Label,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-	useForm,
-} from "@invana/forms";
 import {
 	Button,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	Eyebrow,
-	Spinner,
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
 } from "@invana/ui";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { count } from "@/app/PageTitle";
 import { ProblemAlert } from "@/app/ProblemAlert";
+import { useEdgeCounts, useRecordCounts } from "@/graphdata/queries";
 import { modelPaths } from "./paths";
 import {
-	type FieldCandidates,
 	useFieldCandidates,
 	useGlobalModel,
 	useWorldEdit,
-	type WorldField,
+	useWorldPreview,
 	type WorldSummary,
 } from "./queries";
+import { WorldConditionsTab } from "./WorldConditionsTab";
+import { WorldModelsTab } from "./WorldModelsTab";
+import { WorldNeighbourhoodTab } from "./WorldNeighbourhoodTab";
+import { WorldPlaceTab } from "./WorldPlaceTab";
+import {
+	bodyOf,
+	type Draft,
+	draftAround,
+	draftOf,
+	shownTypes,
+	type WorldSeed,
+} from "./worldDraft";
 
-type Hidden = { model: string; type: string };
-const same = (a: Hidden) => (b: Hidden) =>
-	a.model === b.model && a.type === b.type;
-const NONE = "none";
-
-/** The time and region choices of one type, as select values and the fields each stands for. */
-function choices(c: FieldCandidates) {
-	const o = c.options;
-	const time: [string, string, WorldField["field"][], string[]][] = (
-		o.time ?? []
-	).map((p) => [`point:${p}`, p, ["time"], [p]]);
-	const start = c.suggested.time_start;
-	const end = c.suggested.time_end;
-	if (start && end)
-		time.push([
-			`period:${start}:${end}`,
-			`${start} → ${end}`,
-			["time_start", "time_end"],
-			[start, end],
-		]);
-	const region: [string, string, WorldField["field"][], string[]][] = (
-		o.region ?? []
-	).map((p) => [`region:${p}`, p, ["region"], [p]]);
-	return { time, region };
-}
-
-function FieldRow({
-	c,
-	fields,
-	onChange,
-}: {
-	c: FieldCandidates;
-	fields: WorldField[];
-	onChange: (fields: WorldField[]) => void;
-}) {
-	const mine = fields.filter((f) => f.model === c.model && f.type === c.type);
-	const others = fields.filter(
-		(f) => !(f.model === c.model && f.type === c.type),
-	);
-	const options = choices(c);
-	const current = (group: keyof typeof options) =>
-		options[group].find(([, , kinds, props]) =>
-			kinds.every((k, i) =>
-				mine.some((f) => f.field === k && f.property === props[i]),
-			),
-		)?.[0] ?? NONE;
-	const pick = (group: keyof typeof options, value: string) => {
-		const kinds = new Set(options[group].flatMap(([, , k]) => k));
-		const kept = mine.filter((f) => !kinds.has(f.field));
-		const chosen = options[group].find(([v]) => v === value);
-		const added = chosen
-			? chosen[2].map((field, i) => ({
-					model: c.model,
-					type: c.type,
-					field,
-					property: chosen[3][i],
-				}))
-			: [];
-		onChange([...others, ...kept, ...added]);
-	};
-	const id = `fields-${c.model}-${c.type}`;
-	return (
-		<div className="grid grid-cols-[1fr_repeat(2,8.5rem)] items-center gap-2 text-sm">
-			<span id={id} className="truncate">
-				{c.type} <span className="text-muted-foreground">{c.kind} type</span>
-			</span>
-			{(["time", "region"] as const).map((group) => (
-				<Select
-					key={group}
-					value={current(group)}
-					onValueChange={(v) => pick(group, v)}
-					disabled={options[group].length === 0}
-				>
-					<SelectTrigger aria-label={`${c.type} ${group}`}>
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value={NONE}>no {group}</SelectItem>
-						{options[group].map(([value, label]) => (
-							<SelectItem key={value} value={value}>
-								{label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			))}
-		</div>
-	);
-}
-
-const day = (at: string | null | undefined) => (at ? at.slice(0, 10) : "");
+type Tab = "models" | "place" | "conditions" | "neighbourhood";
 
 export function WorldDialog({
 	graph,
 	world,
+	seed,
 	open,
 	onOpenChange,
+	onSaved,
 }: {
 	graph: string;
 	/** The World to edit; left out, the modal creates one. */
 	world?: WorldSummary;
+	/** A new World grows from this node, and the modal opens on Neighbourhood. */
+	seed?: WorldSeed;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** Called with the saved World's name in place of opening its page. */
+	onSaved?: (name: string) => void;
 }) {
 	const navigate = useNavigate();
 	const edit = useWorldEdit(graph);
 	const global = useGlobalModel(graph);
-	const box = world?.bbox;
-	const form = useForm<FieldValues>({
-		defaultValues: {
-			world: {
-				name: world?.name ?? "",
-				description: world?.description ?? "",
-			},
-			window: {
-				from: day(world?.window_from),
-				to: day(world?.window_to),
-			},
-			area: {
-				south: box?.[0] ?? "",
-				west: box?.[1] ?? "",
-				north: box?.[2] ?? "",
-				east: box?.[3] ?? "",
-				regions: world?.regions.join(", ") ?? "",
-				includeMissing: world?.include_missing ?? false,
-			},
-		},
-	});
-	const { name, description } = form.watch("world") as {
-		name: string;
-		description: string;
-	};
-	const { from: windowFrom, to: windowTo } = form.watch("window") as {
-		from: string;
-		to: string;
-	};
-	const area = form.watch("area") as Record<
-		"south" | "west" | "north" | "east",
-		number | ""
-	> & { regions: string; includeMissing: boolean };
-	const [models, setModels] = useState<string[]>(world?.models ?? []);
-	const [hidden, setHidden] = useState<Hidden[]>(
-		world?.hidden.map(({ model, type }) => ({ model, type })) ?? [],
+	const [tab, setTab] = useState<Tab>(seed ? "neighbourhood" : "models");
+	const [draft, setDraft] = useState<Draft>(() =>
+		seed ? draftAround(seed) : draftOf(world),
 	);
-	const [fields, setFields] = useState<WorldField[]>(
-		world?.fields
-			.filter((f) => f.ok)
-			.map(({ model, type, field, property }) => ({
-				model,
-				type,
-				field,
-				property,
-			})) ?? [],
-	);
-	const candidates = useFieldCandidates(graph, models);
+	const update = (patch: Partial<Draft>) =>
+		setDraft((now) => ({ ...now, ...patch }));
+
 	const published = (global.data?.models ?? []).filter((m) => m.active_version);
-	const has = (...kinds: WorldField["field"][]) =>
-		fields.some((f) => kinds.includes(f.field));
+	const shown = shownTypes(draft, published);
+	const candidates = useFieldCandidates(graph, draft.models);
+	const body = bodyOf(draft);
+	const preview = useWorldPreview(graph, body);
+	const totals = useRecordCounts(graph);
+	const edgeTotals = useEdgeCounts(graph, "default");
 
-	const see = (model: string, on: boolean) => {
-		setModels((now) => (on ? [...now, model] : now.filter((m) => m !== model)));
-		if (!on) {
-			setHidden((now) => now.filter((h) => h.model !== model));
-			setFields((now) => now.filter((f) => f.model !== model));
-		}
+	const total = new Map(
+		(totals.data ?? []).map((t) => [`${t.model}.${t.type}`, t.count]),
+	);
+	const left = Object.fromEntries(
+		(preview.data?.types ?? []).map((t) => {
+			const name = `${t.model}.${t.type}`;
+			const all = total.get(name);
+			return [
+				name,
+				all === undefined
+					? `${t.count.toLocaleString()} left`
+					: `${t.count.toLocaleString()} of ${all.toLocaleString()}`,
+			];
+		}),
+	);
+	const hiddenTypes = draft.hidden.length;
+	const footer: Record<Tab, string> = {
+		models: `${draft.models.length} of ${count(published.length, "model")} · ${count(hiddenTypes, "type")} hidden`,
+		place: "Counted by the engine as you edit",
+		conditions: "Counted by the engine as you edit",
+		neighbourhood: "Conditions and time and place still apply to the members",
 	};
-	const hide = (h: Hidden, on: boolean) => {
-		setHidden((now) => (on ? [...now, h] : now.filter((x) => !same(h)(x))));
-		if (on) setFields((now) => now.filter((f) => !same(h)(f)));
-	};
+	const tooLarge = preview.data?.too_large === true;
 
-	const worldFields: FieldConfig[] = [
-		{
-			name: "name",
-			type: "text",
-			label: "Name",
-			placeholder: "operations",
-			description: "Lowercase letters, digits, _ and -.",
-			autoFocus: true,
-			colSpan: 2,
-		},
-		{
-			name: "description",
-			type: "textarea",
-			label: "Description",
-			placeholder: "Who works in this World, and on what",
-			colSpan: 2,
-		},
-	];
-	const areaFields: FieldConfig[] = [
-		...(["south", "west", "north", "east"] as const).map(
-			(edge): FieldConfig => ({
-				name: edge,
-				type: "number",
-				label: edge[0].toUpperCase() + edge.slice(1),
-				step: 0.000001,
-			}),
-		),
-		...(has("region")
-			? ([
-					{
-						name: "regions",
-						type: "text",
-						label: "Regions",
-						placeholder: "GB, IE",
-						colSpan: 4,
-					},
-				] satisfies FieldConfig[])
-			: []),
-		{
-			name: "includeMissing",
-			type: "boolean",
-			control: "switch",
-			label: "Keep items with no value in a filtered field",
-			colSpan: 4,
-		},
-	];
-
-	const windowFields: FieldConfig[] = [
-		{ name: "from", type: "date", label: "Window from" },
-		{ name: "to", type: "date", label: "Window to" },
-	];
-	// The tree of models, and under each the types to hide and filter on, is its own widget: the
-	// choices it makes live in this dialog's state, so the field holds no value of its own.
-	const modelsField: FieldConfig = {
-		name: "models",
-		type: "custom",
-		label: "Models it sees",
-		render: () => (
-			<div className="flex max-h-[42vh] flex-col gap-3 overflow-auto">
-				{global.isPending && <Spinner />}
-				{published.length === 0 && !global.isPending && (
-					<p className="text-muted-foreground text-sm">
-						No published models yet.
-					</p>
-				)}
-				{published.map((m) => {
-					const seen = models.includes(m.name);
-					const types = [
-						...(m.active_version?.node_types ?? []).map((t) => ({
-							name: t.name,
-							kind: "node type",
-						})),
-						...(m.active_version?.edge_types ?? []).map((e) => ({
-							name: e.name,
-							kind: "edge type",
-						})),
-					];
-					const filterable = (candidates.data ?? []).filter(
-						(c) =>
-							c.model === m.name &&
-							!hidden.some(same({ model: c.model, type: c.type })),
-					);
-					return (
-						<div key={m.id} className="flex flex-col gap-1.5">
-							<div className="flex items-center gap-2 text-sm">
-								<Checkbox
-									id={`see-${m.name}`}
-									checked={seen}
-									onCheckedChange={(on) => see(m.name, on === true)}
-								/>
-								<Label htmlFor={`see-${m.name}`} className="flex-1">
-									{m.name}
-								</Label>
-								<span className="text-muted-foreground">
-									v{m.active} · {types.length} types
-								</span>
-							</div>
-							{seen && types.length > 0 && (
-								<div className="ml-6 flex flex-col gap-1">
-									<Eyebrow>Hide</Eyebrow>
-									{types.map((t) => {
-										const h = { model: m.name, type: t.name };
-										const id = `hide-${m.name}-${t.name}`;
-										return (
-											<div key={id} className="flex items-center gap-2 text-sm">
-												<Checkbox
-													id={id}
-													checked={hidden.some(same(h))}
-													onCheckedChange={(on) => hide(h, on === true)}
-												/>
-												<Label htmlFor={id} className="flex-1">
-													{t.name}
-												</Label>
-												<span className="text-muted-foreground">{t.kind}</span>
-											</div>
-										);
-									})}
-								</div>
-							)}
-							{seen && filterable.length > 0 && (
-								<div className="ml-6 flex flex-col gap-1.5 pt-1">
-									<Eyebrow>Filter on</Eyebrow>
-									{filterable.map((c) => (
-										<FieldRow
-											key={`${c.model}.${c.type}`}
-											c={c}
-											fields={fields}
-											onChange={setFields}
-										/>
-									))}
-								</div>
-							)}
-						</div>
-					);
-				})}
-			</div>
-		),
-	};
-
-	const submit = form.handleSubmit(() => {
-		const edges = [area.south, area.west, area.north, area.east];
-		const body = {
-			name: name.trim(),
-			description,
-			models,
-			hidden,
-			fields,
-			window_from:
-				has("time", "time_end") && windowFrom
-					? `${windowFrom}T00:00:00Z`
-					: null,
-			window_to:
-				has("time", "time_start") && windowTo ? `${windowTo}T23:59:59Z` : null,
-			bbox: edges.every((v) => v !== "") ? edges.map(Number) : null,
-			regions: has("region")
-				? area.regions
-						.split(",")
-						.map((r) => r.trim())
-						.filter(Boolean)
-				: [],
-			include_missing: area.includeMissing,
-		};
+	const save = () =>
 		edit.mutate(
 			world
 				? {
 						op: "change",
 						world: world.name,
-						body: { ...body, set_window: true, set_bbox: true },
+						body: {
+							...body,
+							set_window: true,
+							set_bbox: true,
+							set_neighbourhood: true,
+						},
 					}
 				: { op: "create", body },
 			{
 				onSuccess: (saved) => {
 					onOpenChange(false);
-					if (saved) navigate(modelPaths.world(graph, saved.name));
+					if (!saved) return;
+					if (onSaved) onSaved(saved.name);
+					else navigate(modelPaths.world(graph, saved.name));
 				},
 			},
 		);
-	});
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-				<Form {...form}>
-					<form onSubmit={submit}>
-						<FieldGroup>
-							<DialogHeader>
-								<DialogTitle>
-									{world ? `Edit ${world.name}` : `New World in ${graph}`}
-								</DialogTitle>
-								<DialogDescription>
-									A World sees the models you tick and nothing else, less the
-									types you hide. Every read of {graph}'s data runs in a World.
-								</DialogDescription>
-							</DialogHeader>
-
-							<FormField.ObjectField
-								control={form.control}
-								name="world"
-								fields={worldFields}
-								labelPosition="top"
-								columns={2}
+			<DialogContent closeButton className="sm:max-w-5xl">
+				<DialogHeader>
+					<DialogTitle>
+						{world ? `Edit World · ${world.name}` : `New World in ${graph}`}
+					</DialogTitle>
+					<DialogDescription>
+						Changes apply to every read in this World, and are one line in the
+						Graph's History.
+					</DialogDescription>
+				</DialogHeader>
+				<Tabs
+					value={tab}
+					onValueChange={(v) => setTab(v as Tab)}
+					variant="underline"
+					className="flex min-h-0 flex-1 flex-col"
+				>
+					<TabsList aria-label="World settings">
+						<TabsTrigger value="models">Models and types</TabsTrigger>
+						<TabsTrigger value="place">Time and place</TabsTrigger>
+						<TabsTrigger value="conditions">Conditions</TabsTrigger>
+						<TabsTrigger value="neighbourhood">Neighbourhood</TabsTrigger>
+					</TabsList>
+					<DialogBody className="py-4">
+						<TabsContent value="models">
+							<WorldModelsTab
+								draft={draft}
+								update={update}
+								published={published}
+								loading={global.isPending}
 							/>
-
-							<FormField.ObjectField
-								control={form.control}
-								name="tree"
-								fields={[modelsField]}
-								labelPosition="top"
-								columns={1}
+						</TabsContent>
+						<TabsContent value="place">
+							<WorldPlaceTab
+								draft={draft}
+								update={update}
+								candidates={candidates.data ?? []}
+								loading={candidates.isLoading}
+								shown={shown}
 							/>
-
-							{has("time", "time_start") && (
-								<FormField.ObjectField
-									control={form.control}
-									name="window"
-									fields={windowFields}
-									labelPosition="top"
-									columns={2}
-								/>
-							)}
-
-							<FormField.ObjectField
-								control={form.control}
-								name="area"
-								fields={areaFields}
-								labelPosition="top"
-								columns={4}
+						</TabsContent>
+						<TabsContent value="conditions">
+							<WorldConditionsTab
+								draft={draft}
+								update={update}
+								shown={shown}
+								left={left}
 							/>
-							<p className="text-muted-foreground text-xs">
-								The window is in UTC and covers whole days. A type with no field
-								is not filtered. The box reads each node type's geo, set on the
-								type; a type without one is not filtered by it.
-							</p>
-
-							{edit.error && <ProblemAlert error={edit.error} />}
-							<DialogFooter>
-								<Button
-									type="button"
-									variant="outline"
-									onClick={() => onOpenChange(false)}
-								>
-									Cancel
-								</Button>
-								<Button type="submit" disabled={!name.trim() || edit.isPending}>
-									{world ? "Save" : "Create World"}
-								</Button>
-							</DialogFooter>
-						</FieldGroup>
-					</form>
-				</Form>
+						</TabsContent>
+						<TabsContent value="neighbourhood">
+							<WorldNeighbourhoodTab
+								draft={draft}
+								update={update}
+								shown={shown}
+								edgeTotals={Object.fromEntries(
+									(edgeTotals.data ?? []).map((e) => [
+										`${e.model}.${e.type}`,
+										e.count,
+									]),
+								)}
+								preview={preview.data}
+							/>
+						</TabsContent>
+					</DialogBody>
+				</Tabs>
+				{(preview.error || edit.error) && (
+					<div>
+						<ProblemAlert error={edit.error ?? preview.error} />
+					</div>
+				)}
+				<DialogFooter className="items-center">
+					<span className="grow text-muted-foreground text-sm">
+						{footer[tab]}
+					</span>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={() => onOpenChange(false)}
+					>
+						Cancel
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						onClick={save}
+						disabled={!draft.name.trim() || tooLarge || edit.isPending}
+					>
+						{world ? "Save World" : "Create World"}
+					</Button>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);

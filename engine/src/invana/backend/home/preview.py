@@ -41,7 +41,6 @@ from invana.backend.ontology.models.store import (
     version_view,
 )
 from invana.backend.ontology.queryplan.log import QueryRun
-from invana.backend.ontology.scope.guardrails import Guardrail
 from invana.backend.ontology.scope.world import World, WorldHiddenType, WorldModel
 from invana.backend.ontology.stitches import Stitch, StitchState
 
@@ -54,7 +53,7 @@ class PreviewIn(BaseModel):
     """What to preview: a kind and the refs of its place."""
 
     kind: PreviewKind
-    section: str | None = None  # a view's page: guardrails, database, loads, usage, performance, records, …
+    section: str | None = None  # a view's page: database, loads, usage, performance, records, …
     board: uuid.UUID | None = None
     model: str | None = None
     type: uuid.UUID | None = None  # the type's lineage key
@@ -245,7 +244,6 @@ async def _load(session: AsyncSession, graph: Graph, load_id: uuid.UUID) -> Prev
 
 async def _world(session: AsyncSession, graph: Graph, name: str) -> PreviewOut:
     world = await named_world(session, graph, name)
-    guardrails = await session.scalar(select(func.count()).select_from(Guardrail).where(Guardrail.graph_id == graph.id))
     if world is None:  # the default World sees every model and hides nothing
         models = [m.name for m in await list_models(session, graph)]
         return PreviewOut(
@@ -253,7 +251,6 @@ async def _world(session: AsyncSession, graph: Graph, name: str) -> PreviewOut:
                 Fact(label="Models", value=f"every model · {_names(models)}"),
                 Fact(label="Hidden types", value="0"),
                 Fact(label="Window", value="none"),
-                Fact(label="Guardrails", value=str(guardrails or 0)),
             ]
         )
     models = await session.scalars(
@@ -268,7 +265,6 @@ async def _world(session: AsyncSession, graph: Graph, name: str) -> PreviewOut:
             Fact(label="Models", value=_names(sorted(models))),
             Fact(label="Hidden types", value=str(hidden or 0)),
             Fact(label="Window", value=window if world.window_from or world.window_to else "none"),
-            Fact(label="Guardrails", value=str(guardrails or 0)),
         ]
     )
 
@@ -292,9 +288,6 @@ async def _draft(session: AsyncSession, model: Model) -> PreviewOut:
 
 async def _view(session: AsyncSession, graph: Graph, principal: Principal, section: str | None) -> PreviewOut:
     count = lambda query: session.scalar(select(func.count()).select_from(query))  # noqa: E731
-    if section == "guardrails":
-        n = await count(select(Guardrail.id).where(Guardrail.graph_id == graph.id).subquery())
-        return PreviewOut(facts=[Fact(label="Guardrails", value=str(n or 0))])
     if section == "database":
         checked = Fact(label="Checked", value=None if graph.drift_checked_at else "never", at=graph.drift_checked_at)
         drift = "not checked" if graph.drift is None else _count(graph.drift, "finding")

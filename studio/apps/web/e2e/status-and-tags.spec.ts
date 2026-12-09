@@ -1,6 +1,6 @@
 /**
  * Status and tags on the shared airways Graph: a person tags a property `pii` and deprecates its
- * type in the model draft, publishes, then targets the tag from a guardrail and finds the
+ * type in the model draft, publishes, and finds the
  * deprecation note on the type's Records page. Everything is put back afterwards.
  */
 import {
@@ -17,7 +17,6 @@ const SHOTS = process.env.E2E_SHOTS;
 const MODEL = "AirRoutes";
 const TYPE = "airport";
 const PROP = "desc";
-const NAME = `e2e tagged ${Date.now()}`;
 const MODEL_API = `/api/graphs/${E2E_GRAPH}/models/${MODEL}`;
 
 type Prop = { name: string; tags?: string[] } & Record<string, unknown>;
@@ -63,12 +62,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-	const rails = await api.get(`/api/graphs/${E2E_GRAPH}/guardrails`);
-	if (rails.ok())
-		for (const r of (await rails.json()) as { id: string; name: string }[])
-			if (r.name === NAME)
-				await api.delete(`/api/graphs/${E2E_GRAPH}/guardrails/${r.id}`);
-
 	// Put the type back: approved, no tags on it or its properties, nothing left in a draft.
 	let m = await read();
 	if (m.draft_version) await api.delete(`${MODEL_API}/draft`);
@@ -99,7 +92,7 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-test("a person tags a property pii, deprecates its type, and a tag guardrail finds it", async ({
+test("a person tags a property pii, deprecates its type, and its Records page says so", async ({
 	page,
 }) => {
 	let m = await read();
@@ -140,24 +133,6 @@ test("a person tags a property pii, deprecates its type, and a tag guardrail fin
 		data: { note: "e2e: tag pii and deprecate airport" },
 	});
 	expect(pub.ok()).toBe(true);
-
-	// A guardrail targeting the tag lists the match with its reason.
-	await page.goto(`/g/${E2E_GRAPH}/model/guardrails`);
-	await page
-		.getByRole("button", { name: /New guardrail/ })
-		.first()
-		.click();
-	const dialog = page.getByRole("dialog");
-	await dialog.getByLabel("Name").fill(NAME);
-	await dialog.getByRole("radio", { name: /^Masked/ }).check();
-	await dialog.getByLabel("Target").fill("tag:pii");
-	const matches = dialog.getByRole("status", { name: "What it matches" });
-	await expect(matches).toContainText(`${MODEL}.${TYPE}.${PROP}`);
-	await expect(matches).toContainText("tagged pii · deprecated");
-	await shot(page, "guardrail-tag-pii");
-	await dialog.getByRole("button", { name: "Add guardrail" }).click();
-	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await expect(page.getByRole("row", { name: new RegExp(NAME) })).toBeVisible();
 
 	// The type's Records page carries the same note.
 	await page.goto(`/g/${E2E_GRAPH}/model/records/${MODEL}/${TYPE}`);

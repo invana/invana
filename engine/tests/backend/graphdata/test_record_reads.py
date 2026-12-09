@@ -8,7 +8,6 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 
-from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphdata.errors import RecordNotFound
 from invana.backend.graphdata.loads import How, RecordKind
 from invana.backend.graphdata.records import edge_type_counts, get_record, list_records, record_history
@@ -80,7 +79,7 @@ def test_records_read_back_in_key_order_with_their_source_who_wrote_each_value_a
 
 
 @pytest.mark.usefixtures("bucket", "air")
-def test_a_guardrail_masks_values_and_history_and_what_is_not_there_is_not_found(
+def test_every_value_reads_as_stored_and_what_is_not_there_is_not_found(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     owner_account = add_user("grace")
@@ -88,22 +87,17 @@ def test_a_guardrail_masks_values_and_history_and_what_is_not_there_is_not_found
     _model(client, owner)
     act = _acting(client, _principal(client, owner_account))
     act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
-    rail = {"name": "names", "rule": "masked", "target": "Air.Airport.name"}
-    assert client.post("/api/graphs/air/guardrails", json=rail, headers=owner).status_code == 201
-    hidden = {"name": "runways", "rule": "never_leaves", "target": "Air.Airport.runways"}
-    assert client.post("/api/graphs/air/guardrails", json=hidden, headers=owner).status_code == 201
 
     ber = _read(act, get_record, type="Airport", key="BER")
     history = _read(act, record_history, type="Airport", key="BER")
-    with pytest.raises(ValidationFailed, match="guardrail"):
-        _read(act, list_records, type="Airport", where={"runways": "2"})
+    found = _read(act, list_records, type="Airport", where={"runways": "2"})
     with pytest.raises(RecordNotFound):
         _read(act, get_record, type="Airport", key="NOPE")
     with pytest.raises(RecordNotFound):
         _read(act, get_record, type="In", key="BER")
 
     values = {v.property: v.value for v in ber.values}
-    assert values["name"] == "•••" and "runways" not in values
-    assert {c.property: c.after for c in history[-1].changes}.get("name") == "•••"
-    assert all(c.property != "runways" for e in history for c in e.changes)
+    assert values["name"] == "Berlin" and values["runways"] == 2
+    assert {c.property: c.after for c in history[-1].changes}.get("name") == "Berlin"
+    assert [r.key for r in found.records] == ["BER"]
     assert history[-1].load.how is How.UPLOAD

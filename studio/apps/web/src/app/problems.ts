@@ -40,6 +40,7 @@ interface Row {
 }
 
 const RETRY: [Fix, string] = ["retry", "Retry"];
+const SWITCH_ON: [Fix, string] = ["switch-on", "Switch it on"];
 const OPEN_CONNECTION: [Fix, string] = ["open-connection", "Open connection"];
 const OPEN_POLICY: [Fix, string] = ["open-policy", "Open policy"];
 const CHANGE_LLM: [Fix, string] = ["change-llm", "Change the LLM"];
@@ -52,7 +53,10 @@ const ROWS: Record<string, Row> = {
 	"access.tool_ask": { tone: "info" },
 	"access.request_denied": { tone: "warning" },
 	"access.request_expired": { tone: "warning" },
-	"access.no_cap": { tone: "error", fix: [["attach-cap", "Attach a cap"]] },
+	"access.no_cap": {
+		tone: "error",
+		fix: [["attach-cap", "Attach a cap"], OPEN_CONNECTION],
+	},
 	"access.no_job": { tone: "error", fix: [["attach-job", "Attach a job"]] },
 	"agent.no_job": { tone: "error", fix: [["attach-job", "Attach a job"]] },
 	"access.field": { tone: "warning", fix: [OPEN_POLICY] },
@@ -69,7 +73,7 @@ const ROWS: Record<string, Row> = {
 	"assistant.busy": { tone: "warning", fix: [["stop", "Stop"]] },
 	"assistant.board_conversation": { tone: "info" },
 	"board.fork_turn": { tone: "error" },
-	permission_denied: { tone: "error", fix: [["switch-on", "Switch it on"]] },
+	permission_denied: { tone: "error", fix: [SWITCH_ON] },
 	// Model
 	"version.invalid": { tone: "error" },
 	"publish.precheck_failed": { tone: "error" },
@@ -119,6 +123,11 @@ export interface ProblemLike {
 	side?: string;
 	/** The policy that refused it, when an access refusal names one: what Open policy opens. */
 	policy_id?: string;
+	/** The connection a switch or a cap is on, when the refusal names one: what Switch it on and Attach a cap act on. */
+	connection_id?: string | null;
+	/** Which of the connection's tabs holds the switch (`tools`, `llms`), and the switch, to mark. */
+	tab?: string | null;
+	switch?: string | null;
 }
 
 /** Whether the spec names `code`, so it shows its own words and fix rather than the generic error. */
@@ -126,9 +135,35 @@ export function isKnown(code: string): boolean {
 	return code in ROWS;
 }
 
+/** The row of a problem's code; a tool denied by a switch in Settings (side `settings`) is fixed by the switch. */
+function rowOf(problem: ProblemLike): Row | undefined {
+	if (problem.code === "access.tool_denied" && problem.side === "settings")
+		return { tone: "error", fix: [SWITCH_ON] };
+	return ROWS[problem.code];
+}
+
+/** Whether the engine named what a fix acts on: a policy to open, a connection to switch on or to cap. */
+function named(id: Fix, problem: ProblemLike): boolean {
+	if (id === "open-policy") return !!problem.policy_id;
+	if (id === "switch-on" || id === "attach-cap") return !!problem.connection_id;
+	return true;
+}
+
+/**
+ * The action id a fix is sent with: a fix that acts on something carries it, so the page needs no lookup.
+ * `switch-on:<connection>/<tab>[/<switch>]` opens the connection's tab with the switch marked;
+ * `attach-cap:<connection>` writes Invana's step that caps it.
+ */
+function acting(id: Fix, problem: ProblemLike): string {
+	if (id === "attach-cap") return `${id}:${problem.connection_id}`;
+	if (id !== "switch-on") return id;
+	const at = [problem.connection_id, problem.tab ?? "tools", problem.switch];
+	return `${id}:${at.filter(Boolean).join("/")}`;
+}
+
 /** The problem as the kit's `alert`: the engine's words, the row's tone and fixes, the code small. */
 export function problemAlert(problem: ProblemLike): AlertOptions {
-	const row = ROWS[problem.code];
+	const row = rowOf(problem);
 	if (!row)
 		return {
 			tone: "error",
@@ -140,10 +175,9 @@ export function problemAlert(problem: ProblemLike): AlertOptions {
 	return {
 		tone: row.tone,
 		title: problem.detail,
-		// Open policy is offered only when the engine names the policy, so it never does nothing.
 		actions: row.fix
-			?.filter(([id]) => id !== "open-policy" || problem.policy_id)
-			.map(([id, label]) => ({ id, label })),
+			?.filter(([id]) => named(id, problem))
+			.map(([id, label]) => ({ id: acting(id, problem), label })),
 		code: problem.side ? `${problem.code} · ${problem.side}` : problem.code,
 	};
 }

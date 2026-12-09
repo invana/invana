@@ -14,6 +14,19 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from invana.backend.connectors.sources.graph.base import FilterOp
+from invana.backend.ontology.models.base import Property, Range
+
+ORDERED = {Range.INT, Range.FLOAT, Range.MONEY, Range.DATE, Range.DATETIME, Range.STRING}
+OPS_BY_RANGE = {  # which ops a property's range takes; point takes none
+    "eq": set(Range) - {Range.POINT},
+    "ne": set(Range) - {Range.POINT},
+    "in": set(Range) - {Range.POINT},
+    "lt": ORDERED,
+    "lte": ORDERED,
+    "gt": ORDERED,
+    "gte": ORDERED,
+    "contains": {Range.STRING},
+}
 
 
 class Filter(BaseModel):
@@ -24,6 +37,16 @@ class Filter(BaseModel):
     value: Any
 
 
+def filter_problem(type_name: str, prop: Property, f: Filter) -> str | None:
+    """Why ``f`` cannot filter ``prop`` of ``type_name``, or None: an op its range does not take, or ``in`` without a
+    list."""
+    if prop.range not in OPS_BY_RANGE[f.op]:
+        return f"{f.op} does not fit {type_name}.{prop.name}, a {prop.range}."
+    if f.op == "in" and not isinstance(f.value, list):
+        return f"in takes a list of values for {type_name}.{prop.name}."
+    return None
+
+
 class Start(BaseModel):
     """Where a plan starts: a node type, as ``Model.type``, filtered."""
 
@@ -32,12 +55,16 @@ class Start(BaseModel):
 
 
 class Step(BaseModel):
-    """One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``."""
+    """One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``.
+
+    ``where`` filters the node it reaches; ``edge_where`` the edge it crosses, which only an edge type has.
+    """
 
     via: str
     direction: Literal["out", "in", "both"] = "out"
     to: str  # Model.type
     where: list[Filter] = []
+    edge_where: list[Filter] = []
 
 
 class QueryPlan(BaseModel):

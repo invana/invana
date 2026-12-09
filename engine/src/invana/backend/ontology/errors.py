@@ -53,15 +53,15 @@ class WorldInvalid(ValidationFailed):
     title = "World not valid"
 
 
-class GuardrailInvalid(ValidationFailed):
-    """A guardrail cannot be saved as asked; the detail says why."""
+class WorldTooLarge(ValidationFailed):
+    """A World's neighbourhood reaches more nodes than a read may hold; the detail says how many."""
 
-    code = "guardrail.invalid"
-    title = "Guardrail not valid"
+    code = "world.too_large"
+    title = "World too large"
 
 
 class PlanInvalid(ValidationFailed):
-    """A QueryPlan breaks the active versions, its World or a guardrail; raised as its first issue's code."""
+    """A QueryPlan breaks the active versions or its World; raised as its first issue's code."""
 
     code = "plan.invalid"
     title = "Plan not valid"
@@ -74,7 +74,6 @@ PLAN_CODES = (
     "plan.bad_step",
     "plan.bad_filter",
     "plan.out_of_world",
-    "plan.guarded",
     "plan.bad_group",
     "plan.bad_measure",
     "plan.bad_order",

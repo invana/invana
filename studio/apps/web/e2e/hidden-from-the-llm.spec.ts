@@ -4,11 +4,11 @@
  *
  * | Test | Hidden by | Shows |
  * |---|---|---|
- * | the job | the agent's job | the alert naming the job; **Fix** opens it with the model added, unsaved |
+ * | the job | the agent's job | the alert naming the job; **Fix** shows Invana's step in the banner: **Reject** keeps the job, **Accept** adds the model |
  * | the cap | the LLM's cap | the alert naming the cap and an LLM that would reach it, **Change the LLM**; with a cap that covers nothing, one alert for every model |
  *
  * Explore, whose job and cap cover every model, shows neither. The spec makes its own policies, agents and a second
- * connection to the same LLM, never touching another spec's, deletes them afterwards, and saves nothing.
+ * connection to the same LLM, never touching another spec's, deletes them afterwards, and saves only its own job policy, which afterAll deletes.
  */
 import {
 	type APIRequestContext,
@@ -18,7 +18,7 @@ import {
 } from "@playwright/test";
 import { E2E_GRAPH } from "./account";
 import { E2E_LLM_CONNECTION } from "./airways";
-import { engineAsE2e, fresh, ok, signIn } from "./panel";
+import { engineAsE2e, fresh, maybeSignInAgain, ok, signIn } from "./panel";
 
 const STAMP = Date.now();
 const AGENT = `e2e-hidden-${STAMP}`;
@@ -122,7 +122,7 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-test("an agent whose job leaves out a model warns before the first question, and Fix opens the job with it added, unsaved", async ({
+test("an agent whose job leaves out a model warns before the first question, and Fix writes Invana's step in the banner: Reject keeps the job, Accept adds the model", async ({
 	page,
 }) => {
 	await signIn(page);
@@ -147,26 +147,46 @@ test("an agent whose job leaves out a model warns before the first question, and
 	await expect(alert).toContainText("access.hidden · job");
 	await expect(page.getByText("1 blocked", { exact: true })).toBeVisible();
 
-	// Fix opens the job with Continents added at Metadata only; saving stays the person's.
-	await alert
-		.getByRole("button", { name: "Fix: add Continents to its job" })
-		.click();
-	await expect(page).toHaveURL(
-		new RegExp(`/access/policies/${jobId}\\?.*add-model=Continents`),
+	// Fix writes Invana's step in the banner; nothing is saved until Accept.
+	const fix = alert.getByRole("button", {
+		name: "Fix: add Continents to its job",
+	});
+	await fix.click();
+	const step = page
+		.getByRole("alert")
+		.filter({ hasText: `Add Continents to ${JOB} at Metadata only?` });
+	await expect(step).toBeVisible();
+	await expect(step).toContainText(
+		`Written by Invana from this refusal. Accepting saves ${JOB} after you sign in again.`,
 	);
-	await expect(
-		page.getByText("added, not saved", { exact: true }),
-	).toBeVisible();
-	await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
-	await page.getByRole("button", { name: "Discard" }).click();
-	await expect(page.getByText("added, not saved", { exact: true })).toHaveCount(
-		0,
-	);
-
-	const job: { models: { model: string }[] } = await ok(
+	await expect(step).toContainText("policy.change · invana");
+	await expect(step.getByRole("button", { name: "Accept" })).toBeVisible();
+	await expect(step.getByRole("button", { name: "Reject" })).toBeVisible();
+	const before: { models: { model: string }[] } = await ok(
 		api.get(`/api/policies/${jobId}`),
 	);
-	expect(job.models.map((m) => m.model)).toEqual(["AirRoutes"]); // nothing was saved
+	expect(before.models.map((m) => m.model)).toEqual(["AirRoutes"]);
+
+	// Reject: the problem is back, with Fix.
+	await step.getByRole("button", { name: "Reject" }).click();
+	await expect(alert).toBeVisible();
+	await expect(fix).toBeVisible();
+
+	// Fix again, then Accept: the engine saves the job as the person.
+	await fix.click();
+	await expect(step).toBeVisible();
+	await step.getByRole("button", { name: "Accept" }).click();
+	await maybeSignInAgain(page);
+	await expect(alert).toHaveCount(0);
+	await expect(page.getByText("1 blocked", { exact: true })).toHaveCount(0);
+	await expect
+		.poll(async () => {
+			const job: { models: { model: string }[] } = await ok(
+				api.get(`/api/policies/${jobId}`),
+			);
+			return job.models.map((m) => m.model).sort();
+		})
+		.toEqual(["AirRoutes", "Continents"]);
 });
 
 test("a cap that leaves out a model names an LLM that would reach it, and one that covers nothing says every model", async ({

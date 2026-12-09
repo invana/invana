@@ -1418,7 +1418,7 @@ export interface paths {
 		};
 		/**
 		 * History
-		 * @description The Graph's governance events, newest first, a page at a time; ``model`` names one model's.
+		 * @description The Graph's changes, newest first, a page at a time; ``model`` names one model's.
 		 */
 		get: operations["history_api_graphs__graph__history_get"];
 		put?: never;
@@ -1438,7 +1438,7 @@ export interface paths {
 		};
 		/**
 		 * History Export
-		 * @description Every governance event that matches the filters of ``…/history``, as a CSV file.
+		 * @description Every change that matches the filters of ``…/history``, as a CSV file.
 		 */
 		get: operations["history_export_api_graphs__graph__history_csv_get"];
 		put?: never;
@@ -1729,50 +1729,6 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	"/api/graphs/{graph}/guardrails": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Guardrails
-		 * @description Every guardrail of the Graph, with how many properties each matches.
-		 */
-		get: operations["guardrails_api_graphs__graph__guardrails_get"];
-		put?: never;
-		/**
-		 * Create A Guardrail
-		 * @description Add a guardrail; it is in force at once, in every World.
-		 */
-		post: operations["create_a_guardrail_api_graphs__graph__guardrails_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/guardrails/matches": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		/**
-		 * Guardrail Matches
-		 * @description What a target would match in the active versions, and why it cannot be saved, before it is.
-		 */
-		get: operations["guardrail_matches_api_graphs__graph__guardrails_matches_get"];
-		put?: never;
-		post?: never;
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
 	"/api/graphs/{graph}/tags": {
 		parameters: {
 			query?: never;
@@ -1791,30 +1747,6 @@ export interface paths {
 		options?: never;
 		head?: never;
 		patch?: never;
-		trace?: never;
-	};
-	"/api/graphs/{graph}/guardrails/{rail_id}": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		post?: never;
-		/**
-		 * Remove Guardrail
-		 * @description Delete a guardrail.
-		 */
-		delete: operations["remove_guardrail_api_graphs__graph__guardrails__rail_id__delete"];
-		options?: never;
-		head?: never;
-		/**
-		 * Change Guardrail
-		 * @description Rename a guardrail, or change its rule or target.
-		 */
-		patch: operations["change_guardrail_api_graphs__graph__guardrails__rail_id__patch"];
 		trace?: never;
 	};
 	"/api/graphs/{graph}/nodes": {
@@ -1888,7 +1820,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Query
-		 * @description Run a QueryPlan in its World, guardrails applied; the run is recorded, values left out.
+		 * @description Run a QueryPlan in its World; the run is recorded, values left out.
 		 */
 		post: operations["query_api_graphs__graph__query_post"];
 		delete?: never;
@@ -2349,6 +2281,27 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/worlds/preview": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * World Preview
+		 * @description What a World as drafted would hold, for the World dialog: records per type, and a neighbourhood's seeds and
+		 *     members. It is checked as a save would check it (``world.invalid``); nothing is saved.
+		 */
+		post: operations["world_preview_api_graphs__graph__worlds_preview_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/edges/counts": {
 		parameters: {
 			query?: never;
@@ -2575,6 +2528,68 @@ export interface paths {
 		 *     panel warns before the first question; a session reads it as its ``hidden``.
 		 */
 		get: operations["hidden_api_assistant_hidden_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/sessions/{session_id}/hidden/fix": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Fix
+		 * @description Write the Fix of a model the session hides from its LLM: Invana's proposal of one step adding it at Metadata
+		 *     only to the policy that hides it; no LLM is asked, and nothing changes until the step is accepted.
+		 */
+		post: operations["fix_api_assistant_sessions__session_id__hidden_fix_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/sessions/{session_id}/cap/fix": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Fix No Cap
+		 * @description Write the Fix of an LLM connection with no cap: Invana's proposal of one step attaching Metadata only as its
+		 *     cap; no LLM is asked, and nothing is attached until the step is accepted.
+		 */
+		post: operations["fix_no_cap_api_assistant_sessions__session_id__cap_fix_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/assistant/sessions/{session_id}/fixes": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Fixes
+		 * @description The session's Fixes with an open step, oldest first, so its banner shows them after a reload.
+		 */
+		get: operations["fixes_api_assistant_sessions__session_id__fixes_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -3209,6 +3224,27 @@ export interface paths {
 		 * @description How many of a type's records its Which records filters keep, of all it holds; nothing is saved.
 		 */
 		post: operations["records_count_api_policies_records_count_post"];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/policies/sealed": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Sealed
+		 * @description Each Which records filter on a field the tabs seal, and the row that seals it: what Save would refuse as
+		 *     ``policy.invalid``; nothing is saved.
+		 */
+		post: operations["sealed_api_policies_sealed_post"];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3922,7 +3958,6 @@ export interface components {
 			| "model_repaired"
 			| "index_dropped"
 			| "world_changed"
-			| "guardrail_changed"
 			| "llm_defaults_changed"
 			| "board_read"
 			| "storage_changed"
@@ -4335,6 +4370,54 @@ export interface components {
 			limit: number;
 		};
 		/**
+		 * AllOf
+		 * @description A group that holds when every one of its conditions holds.
+		 */
+		"AllOf-Input": {
+			/** All */
+			all: (
+				| components["schemas"]["Filter"]
+				| components["schemas"]["AllOf-Input"]
+				| components["schemas"]["AnyOf-Input"]
+			)[];
+		};
+		/**
+		 * AllOf
+		 * @description A group that holds when every one of its conditions holds.
+		 */
+		"AllOf-Output": {
+			/** All */
+			all: (
+				| components["schemas"]["Filter"]
+				| components["schemas"]["AllOf-Output"]
+				| components["schemas"]["AnyOf-Output"]
+			)[];
+		};
+		/**
+		 * AnyOf
+		 * @description A group that holds when at least one of its conditions holds.
+		 */
+		"AnyOf-Input": {
+			/** Any */
+			any: (
+				| components["schemas"]["Filter"]
+				| components["schemas"]["AllOf-Input"]
+				| components["schemas"]["AnyOf-Input"]
+			)[];
+		};
+		/**
+		 * AnyOf
+		 * @description A group that holds when at least one of its conditions holds.
+		 */
+		"AnyOf-Output": {
+			/** Any */
+			any: (
+				| components["schemas"]["Filter"]
+				| components["schemas"]["AllOf-Output"]
+				| components["schemas"]["AnyOf-Output"]
+			)[];
+		};
+		/**
 		 * ApiKeyIn
 		 * @description What a new API key is for, optionally when it expires, and the agent it acts as over MCP.
 		 */
@@ -4616,6 +4699,14 @@ export interface components {
 			suggested: {
 				[key: string]: string;
 			};
+		};
+		/** CapFixIn */
+		CapFixIn: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
 		};
 		/**
 		 * Capability
@@ -5997,6 +6088,11 @@ export interface components {
 			refused: string[];
 			covers: components["schemas"]["Covers"];
 		};
+		/** FixIn */
+		FixIn: {
+			/** Model */
+			model: string;
+		};
 		/**
 		 * Focus
 		 * @description The records lit: 1-based positions in the order the panel's read answers them.
@@ -6216,8 +6312,6 @@ export interface components {
 			loads: number;
 			/** Worlds */
 			worlds: number;
-			/** Guardrails */
-			guardrails: number;
 			/** Drift */
 			drift: number | null;
 			/** Drift Checked At */
@@ -6283,57 +6377,6 @@ export interface components {
 			/** Bucket */
 			bucket?: ("day" | "week" | "month" | "year") | null;
 		};
-		/**
-		 * GuardrailIn
-		 * @description A new guardrail.
-		 */
-		GuardrailIn: {
-			/** Name */
-			name: string;
-			rule: components["schemas"]["GuardrailRule"];
-			/** Target */
-			target: string;
-		};
-		/**
-		 * GuardrailOut
-		 * @description A guardrail and how many properties it matches in the active versions.
-		 */
-		GuardrailOut: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Name */
-			name: string;
-			rule: components["schemas"]["GuardrailRule"];
-			/** Target */
-			target: string;
-			/** Matches */
-			matches: number;
-			/**
-			 * Updated At
-			 * Format: date-time
-			 */
-			updated_at: string;
-		};
-		/**
-		 * GuardrailPatch
-		 * @description What to change on a guardrail; a field left out stays.
-		 */
-		GuardrailPatch: {
-			/** Name */
-			name?: string | null;
-			rule?: components["schemas"]["GuardrailRule"] | null;
-			/** Target */
-			target?: string | null;
-		};
-		/**
-		 * GuardrailRule
-		 * @description What a guardrail does to its target.
-		 * @enum {string}
-		 */
-		GuardrailRule: "never_leaves" | "masked";
 		/** HTTPValidationError */
 		HTTPValidationError: {
 			/** Detail */
@@ -6474,7 +6517,7 @@ export interface components {
 		};
 		/**
 		 * HistoryEventOut
-		 * @description One governance event of a Graph: what happened, who did it, and what it names in its detail.
+		 * @description One change to a Graph: what happened, who did it, and what it names in its detail.
 		 */
 		HistoryEventOut: {
 			/**
@@ -6833,7 +6876,7 @@ export interface components {
 		 * @description How much of one field a reader gets, lowest first.
 		 * @enum {string}
 		 */
-		Level: "hidden" | "metadata_only" | "masked" | "readable";
+		Level: "sealed" | "hidden" | "metadata_only" | "masked" | "readable";
 		/**
 		 * Limit
 		 * @description One agent the policy is the job of, at one destination: the cap there and what it holds back.
@@ -7329,16 +7372,6 @@ export interface components {
 			mapping: components["schemas"]["Mapping"];
 		};
 		/**
-		 * Match
-		 * @description A property a target matches, and why.
-		 */
-		Match: {
-			/** Property */
-			property: string;
-			/** Reason */
-			reason: string;
-		};
-		/**
 		 * Matched
 		 * @description How many of a type's records the filters keep, of all it holds.
 		 */
@@ -7651,6 +7684,46 @@ export interface components {
 			paths: components["schemas"]["PathMove"][];
 			/** Fresh */
 			fresh: boolean;
+		};
+		/**
+		 * NeighbourhoodIn
+		 * @description A neighbourhood: the seed, how many steps, which way, and the edge types (``Model.edge``) a step may take.
+		 */
+		"NeighbourhoodIn-Input": {
+			seed: components["schemas"]["Seed-Input"];
+			/**
+			 * Hops
+			 * @default 1
+			 */
+			hops: number;
+			/**
+			 * Direction
+			 * @default both
+			 * @enum {string}
+			 */
+			direction: "out" | "in" | "both";
+			/** Via */
+			via: string[];
+		};
+		/**
+		 * NeighbourhoodIn
+		 * @description A neighbourhood: the seed, how many steps, which way, and the edge types (``Model.edge``) a step may take.
+		 */
+		"NeighbourhoodIn-Output": {
+			seed: components["schemas"]["Seed-Output"];
+			/**
+			 * Hops
+			 * @default 1
+			 */
+			hops: number;
+			/**
+			 * Direction
+			 * @default both
+			 * @enum {string}
+			 */
+			direction: "out" | "in" | "both";
+			/** Via */
+			via: string[];
 		};
 		/**
 		 * NewApiKeyOut
@@ -8228,17 +8301,6 @@ export interface components {
 			error: string | null;
 		};
 		/**
-		 * PeopleField
-		 * @description A field the Graph's people rules lower below Readable, and the most they let through.
-		 */
-		PeopleField: {
-			/** Graph */
-			graph: string;
-			/** Target */
-			target: string;
-			level: components["schemas"]["Level"];
-		};
-		/**
 		 * PerDay
 		 * @description Calls on one UTC day.
 		 */
@@ -8517,8 +8579,6 @@ export interface components {
 			attached: components["schemas"]["AttachmentOut"][];
 			/** Graphs */
 			graphs: string[];
-			/** People */
-			people: components["schemas"]["PeopleField"][];
 			/** Changed By */
 			changed_by: string | null;
 			/**
@@ -8660,6 +8720,8 @@ export interface components {
 			code: string;
 			/** Detail */
 			detail: string;
+			/** Connection Id */
+			connection_id?: string | null;
 		};
 		/**
 		 * ProfileIn
@@ -8767,11 +8829,13 @@ export interface components {
 			 * Format: uuid
 			 */
 			session_id: string;
+			/** Turn Id */
+			turn_id: string | null;
 			/**
-			 * Turn Id
-			 * Format: uuid
+			 * Author
+			 * @enum {string}
 			 */
-			turn_id: string;
+			author: "agent" | "invana";
 			/** Summary */
 			summary: string;
 			/**
@@ -9452,6 +9516,20 @@ export interface components {
 			next?: number | null;
 		};
 		/**
+		 * SealedFilter
+		 * @description A Which records filter on a field the same policy seals: the policy cannot be saved while one is left.
+		 */
+		SealedFilter: {
+			/** Graph */
+			graph: string;
+			/** Type */
+			type: string;
+			/** Property */
+			property: string;
+			/** Target */
+			target: string | null;
+		};
+		/**
 		 * SearchItem
 		 * @description One thing to open: a recent item or a result.
 		 */
@@ -9536,7 +9614,6 @@ export interface components {
 			| "database"
 			| "usage"
 			| "performance"
-			| "guardrails"
 			| "model"
 			| "type"
 			| "records"
@@ -9545,6 +9622,34 @@ export interface components {
 			| "loads"
 			| "load"
 			| "world";
+		/**
+		 * Seed
+		 * @description The node or nodes a neighbourhood grows from: a node type, as ``Model.type``, and the condition they hold.
+		 */
+		"Seed-Input": {
+			/** Type */
+			type: string;
+			/** Where */
+			where?:
+				| components["schemas"]["Filter"]
+				| components["schemas"]["AllOf-Input"]
+				| components["schemas"]["AnyOf-Input"]
+				| null;
+		};
+		/**
+		 * Seed
+		 * @description The node or nodes a neighbourhood grows from: a node type, as ``Model.type``, and the condition they hold.
+		 */
+		"Seed-Output": {
+			/** Type */
+			type: string;
+			/** Where */
+			where?:
+				| components["schemas"]["Filter"]
+				| components["schemas"]["AllOf-Output"]
+				| components["schemas"]["AnyOf-Output"]
+				| null;
+		};
 		/**
 		 * SeesNothing
 		 * @description One agent with no job, or one LLM provider or MCP server with no cap; when it was added and its runs.
@@ -9863,7 +9968,7 @@ export interface components {
 			advice: components["schemas"]["Advice"][];
 		};
 		/** @enum {string} */
-		Side: "job" | "cap" | "people" | "settings";
+		Side: "job" | "cap" | "settings";
 		/**
 		 * SignIn
 		 * @description A username and password.
@@ -10414,18 +10519,6 @@ export interface components {
 			tag: string;
 			/** Properties */
 			properties: number;
-		};
-		/**
-		 * TargetMatches
-		 * @description What a guardrail target would match in the active versions, before it is saved.
-		 */
-		TargetMatches: {
-			/** Target */
-			target: string;
-			/** Matches */
-			matches: components["schemas"]["Match"][];
-			/** Problem */
-			problem: string | null;
 		};
 		/**
 		 * TextIn
@@ -11181,6 +11274,17 @@ export interface components {
 			 * @default false
 			 */
 			include_missing: boolean;
+			/**
+			 * Conditions
+			 * @default {}
+			 */
+			conditions: {
+				[key: string]:
+					| components["schemas"]["Filter"]
+					| components["schemas"]["AllOf-Input"]
+					| components["schemas"]["AnyOf-Input"];
+			};
+			neighbourhood?: components["schemas"]["NeighbourhoodIn-Input"] | null;
 		};
 		/**
 		 * WorldOut
@@ -11212,6 +11316,14 @@ export interface components {
 			regions: string[];
 			/** Include Missing */
 			include_missing: boolean;
+			/** Conditions */
+			conditions: {
+				[key: string]:
+					| components["schemas"]["Filter"]
+					| components["schemas"]["AllOf-Output"]
+					| components["schemas"]["AnyOf-Output"];
+			};
+			neighbourhood: components["schemas"]["NeighbourhoodIn-Output"] | null;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -11228,7 +11340,8 @@ export interface components {
 		 * WorldPatch
 		 * @description What to change on a World; a field left out stays, a list given replaces the old one.
 		 *
-		 *     The window and box are replaced whole: send both window ends (or none) and the whole box (or none).
+		 *     The window, box and neighbourhood are replaced whole: send both window ends (or none), the whole box (or none)
+		 *     and the whole neighbourhood (or none).
 		 */
 		WorldPatch: {
 			/** Name */
@@ -11251,6 +11364,14 @@ export interface components {
 			regions?: string[] | null;
 			/** Include Missing */
 			include_missing?: boolean | null;
+			/** Conditions */
+			conditions?: {
+				[key: string]:
+					| components["schemas"]["Filter"]
+					| components["schemas"]["AllOf-Input"]
+					| components["schemas"]["AnyOf-Input"];
+			} | null;
+			neighbourhood?: components["schemas"]["NeighbourhoodIn-Input"] | null;
 			/**
 			 * Set Window
 			 * @default false
@@ -11261,6 +11382,25 @@ export interface components {
 			 * @default false
 			 */
 			set_bbox: boolean;
+			/**
+			 * Set Neighbourhood
+			 * @default false
+			 */
+			set_neighbourhood: boolean;
+		};
+		/**
+		 * WorldPreview
+		 * @description What a World as drafted would hold, counted in the database; nothing is saved.
+		 */
+		WorldPreview: {
+			/** Types */
+			types: components["schemas"]["TypeCount"][];
+			/** Seeds */
+			seeds: number | null;
+			/** Members */
+			members: number | null;
+			/** Too Large */
+			too_large: boolean;
 		};
 		/**
 		 * WorldSummary
@@ -11292,6 +11432,14 @@ export interface components {
 			regions: string[];
 			/** Include Missing */
 			include_missing: boolean;
+			/** Conditions */
+			conditions: {
+				[key: string]:
+					| components["schemas"]["Filter"]
+					| components["schemas"]["AllOf-Output"]
+					| components["schemas"]["AnyOf-Output"];
+			};
+			neighbourhood: components["schemas"]["NeighbourhoodIn-Output"] | null;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -11604,6 +11752,8 @@ export interface components {
 		/**
 		 * Step
 		 * @description One step: along an edge type (``Model.edge``), a relationship stitch (its name) or ``anchor``.
+		 *
+		 *     ``where`` filters the node it reaches; ``edge_where`` the edge it crosses, which only an edge type has.
 		 */
 		invana__backend__ontology__queryplan__ir__Step: {
 			/** Via */
@@ -11621,6 +11771,11 @@ export interface components {
 			 * @default []
 			 */
 			where: components["schemas"]["Filter"][];
+			/**
+			 * Edge Where
+			 * @default []
+			 */
+			edge_where: components["schemas"]["Filter"][];
 		};
 		/**
 		 * RunDetail
@@ -15179,105 +15334,6 @@ export interface operations {
 			};
 		};
 	};
-	guardrails_api_graphs__graph__guardrails_get: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["GuardrailOut"][];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	create_a_guardrail_api_graphs__graph__guardrails_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-			};
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["GuardrailIn"];
-			};
-		};
-		responses: {
-			/** @description Successful Response */
-			201: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["GuardrailOut"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	guardrail_matches_api_graphs__graph__guardrails_matches_get: {
-		parameters: {
-			query: {
-				target: string;
-			};
-			header?: never;
-			path: {
-				graph: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["TargetMatches"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
 	tags_api_graphs__graph__tags_get: {
 		parameters: {
 			query?: never;
@@ -15296,72 +15352,6 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["TagUse"][];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	remove_guardrail_api_graphs__graph__guardrails__rail_id__delete: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				rail_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody?: never;
-		responses: {
-			/** @description Successful Response */
-			204: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content?: never;
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	change_guardrail_api_graphs__graph__guardrails__rail_id__patch: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path: {
-				graph: string;
-				rail_id: string;
-			};
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["GuardrailPatch"];
-			};
-		};
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["GuardrailOut"];
 				};
 			};
 			/** @description Validation Error */
@@ -16360,6 +16350,41 @@ export interface operations {
 			};
 		};
 	};
+	world_preview_api_graphs__graph__worlds_preview_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["WorldIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["WorldPreview"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
 	edge_totals_api_graphs__graph__edges_counts_get: {
 		parameters: {
 			query?: {
@@ -16821,6 +16846,107 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Hidden"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fix_api_assistant_sessions__session_id__hidden_fix_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["FixIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fix_no_cap_api_assistant_sessions__session_id__cap_fix_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["CapFixIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	fixes_api_assistant_sessions__session_id__fixes_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				session_id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProposalOut"][];
 				};
 			};
 			/** @description Validation Error */
@@ -18011,6 +18137,39 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["Matched"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	sealed_api_policies_sealed_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["PolicyIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["SealedFilter"][];
 				};
 			};
 			/** @description Validation Error */
