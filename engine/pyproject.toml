@@ -8,30 +8,30 @@ dependencies = [
     "alembic>=1.20.1",
     "argon2-cffi>=25.1",
     "asyncpg>=0.32.0",
-    "boto3>=1.44.18",  # S3: the built-in s3 kind, and Invana's own files
-    "cryptography>=51.0.0",
-    "fastapi>=0.165.1",
-    "httpx2>=2.17.1",
-    "opentelemetry-exporter-otlp-proto-grpc>=1.45.3",
-    "opentelemetry-instrumentation-fastapi>=0.66b3",
-    "opentelemetry-instrumentation-sqlalchemy>=0.66b3",
-    "opentelemetry-sdk>=1.45.3",
+    "boto3>=1.44.22",  # S3: the built-in s3 kind, and Invana's own files
+    "cryptography>=51.0.1",
+    "fastapi>=0.166.0",
+    "httpx2>=2.18.1",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.46.1",
+    "opentelemetry-instrumentation-fastapi>=0.67b1",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b1",
+    "opentelemetry-sdk>=1.46.1",
     "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
     "pyyaml>=6.0.4",
     "rdflib>=7.6.0",
-    "sqlalchemy[asyncio]>=2.1.9",
+    "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
     "typer>=0.29.3",
-    "uvicorn[standard]>=0.55.0",
+    "uvicorn[standard]>=0.56.0",
 ]
 
 [project.optional-dependencies]
 cypher = ["neo4j>=6.4.1"]  # Bolt: Neo4j, Memgraph, …
 gremlin = ["gremlinpython>=3.8.3"]  # Gremlin Server: TinkerGraph, JanusGraph, …
 mcp = ["mcp>=2.3"]  # remote MCP servers: the built-in mcp-server kind and MCP packages
-anthropic = ["anthropic>=2.16.0"]  # the Anthropic API: the built-in anthropic kind
-claude-agent = ["anthropic>=2.16.0", "claude-agent-sdk>=0.2.189"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
+anthropic = ["anthropic>=2.19.0"]  # the Anthropic API: the built-in anthropic kind
+claude-agent = ["anthropic>=2.19.0", "claude-agent-sdk>=0.2.190"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
 
 [project.scripts]
 invana = "invana.cli.main:app"
@@ -50,8 +50,8 @@ claude-agent-sdk = "invana.backend.connectors.sources.llm.builtin.claude_agent_s
 
 [dependency-groups]
 dev = [
-    "anthropic>=2.16.0",
-    "claude-agent-sdk>=0.2.189",
+    "anthropic>=2.19.0",
+    "claude-agent-sdk>=0.2.190",
     "invana-arcadedb",
     "invana-janusgraph",
     "invana-memgraph",
