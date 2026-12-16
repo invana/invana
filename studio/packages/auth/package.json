@@ -16,7 +16,7 @@
 		"@invana/forms": "^0.0.46",
 		"@invana/themes": "^0.0.46",
 		"@invana/ui": "^0.0.46",
-		"lucide-react": "^1.88.0",
+		"lucide-react": "^1.91.0",
 		"zustand": "^5.1.0"
 	},
 	"peerDependencies": {
@@ -27,7 +27,7 @@
 		"@invana-studio/config": "workspace:*",
 		"@types/react": "^19.3.3",
 		"react": "^19.2.0",
-		"react-router": "^8.5.3",
+		"react-router": "^8.5.4",
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"
 	}
