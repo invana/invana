@@ -9,6 +9,7 @@ import {
 	type PanelTurn,
 	requestsByTurn,
 	stepWhat,
+	toSpec,
 } from "./conversation";
 
 const turn = (limit: PanelTurn["limit"], limit_at: number | null) =>
@@ -159,5 +160,35 @@ describe("tool requests", () => {
 			ask: { busy: true },
 		});
 		expect(askOf(request({ state: "expired" })).state).toBe("expired");
+	});
+});
+
+describe("the World it reads in", () => {
+	const world = {
+		name: "EU · H1 2026",
+		sees: { value: "every model of airways" },
+	};
+
+	it("rides on the spec as access, for the Reads in strip", () => {
+		const spec = toSpec(
+			"s1",
+			"Hubs",
+			[],
+			[],
+			"Ask",
+			undefined,
+			{},
+			undefined,
+			world,
+		);
+		expect(spec.access).toEqual({
+			kind: "world",
+			label: "EU · H1 2026",
+			world,
+		});
+	});
+
+	it("is left out off a page with no World", () => {
+		expect(toSpec("s1", "Hubs", [], [], "Ask").access).toBeUndefined();
 	});
 });

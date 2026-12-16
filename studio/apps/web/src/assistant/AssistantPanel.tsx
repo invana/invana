@@ -62,6 +62,7 @@ import { useFreshSignIn } from "@/app/FreshSignIn";
 import { type Fix, problemAlert } from "@/app/problems";
 import { explorePaths } from "@/explore/paths";
 import { useForkBoard, useOpenBoards } from "@/explore/queries";
+import { ACTIONS } from "@/explore/toKit";
 import { recordSearch } from "@/graphdata/RecordsPage";
 import { modelPaths } from "@/model/paths";
 import { useSettingsRoute } from "@/settings/route";
@@ -559,6 +560,13 @@ function AssistantChat() {
 	const turnOf = (id: string) => turns.find((t) => `a${t.n}` === id);
 
 	const act = (turnId: string, action: string, value: unknown) => {
+		// The "Reads in" strip's World chip: its link opens the World in Model.
+		if (turnId === "session") {
+			const world = assistant.pageWorld;
+			if (action === ACTIONS.openWorld && world)
+				navigate(modelPaths.world(graph, world.ref));
+			return;
+		}
 		if (fixed(action as Fix)) return;
 		if (action === "open-policy") {
 			// The policy that refused the turn, at the tab the refusal is about.
@@ -770,6 +778,7 @@ function AssistantChat() {
 				liveState,
 				tools,
 				fork,
+				assistant.pageWorld?.definition,
 			),
 		[
 			assistant.sessionId,
@@ -779,6 +788,7 @@ function AssistantChat() {
 			liveState,
 			tools,
 			fork,
+			assistant.pageWorld,
 		],
 	);
 	const noLlm = choices.isSuccess && choices.data.length === 0;

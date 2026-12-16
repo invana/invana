@@ -17,9 +17,11 @@
  * | `neighbourhood` | Around · Reach |
  * | `broken` | the Broken warning, and "Fix in Model" |
  */
+
 import type { Condition } from "@invana/forms";
 import type { ConditionTree, WorldDefinitionData } from "@invana/ui";
 import type { components } from "@invana-studio/api-client";
+import { useMemo } from "react";
 import { useRecordCounts } from "@/graphdata/queries";
 import { describeCondition } from "@/model/conditions";
 import { useModels, useWorld, type WorldInfo } from "@/model/queries";
@@ -242,7 +244,7 @@ export function worldDefinition(
 /**
  * The definition of the World `world` reads in, for its chip: the stored World with the Graph's
  * model count, or the Default World; both with the records the engine counts in it. Undefined
- * until the World is read.
+ * until the World is read. The same object until one of those changes, so a page can hand it on.
  */
 export function useWorldDefinition(
 	graph: string,
@@ -252,7 +254,9 @@ export function useWorldDefinition(
 	const info = useWorld(graph, world ?? "", stored);
 	const counts = useRecordCounts(graph, world).data;
 	const models = useModels(graph).data?.length;
-	if (!world) return undefined;
-	if (!stored) return defaultWorldDefinition(graph, counts);
-	return info.data ? worldDefinition(info.data, counts, models) : undefined;
+	return useMemo(() => {
+		if (!world) return undefined;
+		if (!stored) return defaultWorldDefinition(graph, counts);
+		return info.data ? worldDefinition(info.data, counts, models) : undefined;
+	}, [graph, world, stored, info.data, counts, models]);
 }

@@ -27,6 +27,7 @@ import type {
 	TraceIoRow,
 	TraceStep,
 } from "@invana/blocks";
+import type { WorldDefinitionData } from "@invana/ui";
 import { type ProblemLike, problemAlert } from "../app/problems";
 import { inAnswer } from "./hidden";
 import type {
@@ -596,7 +597,7 @@ function forked(
 	return [...kept.flatMap(draw), ...notes, ...turns.filter(mine).flatMap(draw)];
 }
 
-/** The whole conversation for `ChatSession`. */
+/** The whole conversation for `ChatSession`; `world` is the World the page reads in. */
 export function toSpec(
 	id: string,
 	title: string | undefined,
@@ -606,6 +607,7 @@ export function toSpec(
 	live: LiveState = NO_LIVE,
 	tools: Pick<ComposerSpec, "controls" | "readouts" | "held" | "alerts"> = {},
 	fork?: ForkLine,
+	world?: WorldDefinitionData,
 ): ConversationSpec {
 	const context: ComposerContext[] = chips.map((c) => ({
 		id: chipId(c),
@@ -615,6 +617,8 @@ export function toSpec(
 	return {
 		id,
 		title,
+		// The World it reads in: the kit draws "Reads in 🧭 …" under the header, which then doesn't name it.
+		...(world ? { access: { kind: "world", label: world.name, world } } : {}),
 		composer: {
 			placeholder,
 			label: "Ask the assistant",

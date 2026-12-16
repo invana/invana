@@ -305,6 +305,12 @@ export function ExplorePage() {
 		]);
 	}, [world, routedBoard, setPageContext]);
 	useEffect(() => () => setPageContext([]), [setPageContext]);
+	// …and says where it reads: the World's chip under the session's header.
+	const { setPageWorld } = assistant;
+	useEffect(() => {
+		setPageWorld(world && definition ? { ref: world, definition } : null);
+	}, [world, definition, setPageWorld]);
+	useEffect(() => () => setPageWorld(null), [setPageWorld]);
 
 	// The panel shows the open board's conversation; with no board open, the last one used off a board.
 	const { bindBoard, holdBoard } = assistant;

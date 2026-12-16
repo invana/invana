@@ -25,6 +25,7 @@
  *     assistant.openOffBoard(null);           // New: leaves the board for an empty conversation
  */
 import type { ConversationPatch, PatchSource } from "@invana/assistant";
+import type { WorldDefinitionData } from "@invana/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
@@ -68,6 +69,12 @@ import {
 
 const OPEN_KEY = "invana.assistant.open";
 
+/** The World a page reads in: its name in routes (`ref`) and its definition, for the chip. */
+export interface PageWorld {
+	ref: string;
+	definition: WorldDefinitionData;
+}
+
 export interface AssistantState {
 	/** The built-in the route picks; null where the panel is off. */
 	builtin: BuiltinKey | null;
@@ -103,6 +110,9 @@ export interface AssistantState {
 	/** What the open page adds to every turn, after the chips — Explore's World and open board; not removable. */
 	pageContext: ContextChip[];
 	setPageContext: (items: ContextChip[]) => void;
+	/** The World the open page reads in, drawn as the session's "Reads in" strip — Explore's; null elsewhere. */
+	pageWorld: PageWorld | null;
+	setPageWorld: (world: PageWorld | null) => void;
 	/** The agent picked for the next conversation, on its LLM; null is the route's built-in. */
 	agent: string | null;
 	/** Pick the agent; another agent than the open conversation's starts a new one. */
@@ -231,6 +241,7 @@ export function AssistantProvider({
 		page_.current = items;
 		setPageState(items);
 	}, []);
+	const [pageWorld, setPageWorld] = useState<PageWorld | null>(null);
 	const [agent, setAgent] = useState<string | null>(null);
 	const [live, setLive] = useState<PanelTurn | null>(null);
 	// The session the live turn is in: moving to another product keeps it streaming, shown with its own session only.
@@ -679,6 +690,8 @@ export function AssistantProvider({
 			removeChip,
 			pageContext,
 			setPageContext,
+			pageWorld,
+			setPageWorld,
 			agent,
 			choose,
 			live: shown,
@@ -711,6 +724,7 @@ export function AssistantProvider({
 			removeChip,
 			pageContext,
 			setPageContext,
+			pageWorld,
 			agent,
 			choose,
 			shown,
