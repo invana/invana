@@ -21,6 +21,7 @@
 import type { BoardSpec, PanelSpec, RowSpec } from "@invana/boards";
 import type { AppPanelKinds } from "@invana/canvas-ui/app-panels";
 import type { GraphData } from "@invana/graph";
+import type { WorldDefinitionData } from "@invana/ui";
 import type {
 	BoardOut,
 	BoardRead,
@@ -47,6 +48,8 @@ export interface KitContext {
 	colourOf: (model: string) => string | undefined;
 	/** Panels a follow-up just added or changed. */
 	marks: Record<string, Mark>;
+	/** The definition of the World the boards are read in, once read; the header's chip opens it. */
+	world?: WorldDefinitionData;
 	/** A Story is playing: the panel in focus and the engine's ids of the records lit there. */
 	story?: { panel: string; lit: string[] };
 }
@@ -68,6 +71,8 @@ export const ACTIONS = {
 	remove: "remove",
 	story: "story",
 	readFrom: "read-from",
+	/** The World chip's link: open the board's World in Model. */
+	openWorld: "open-world",
 } as const;
 
 const clock = (iso: string) =>
@@ -91,7 +96,7 @@ export function remedyOf(
 ): string {
 	if (code === "plan.timeout") return "Narrow it, or refresh to read it again.";
 	if (code === "plan.out_of_world")
-		return "Change the World on the left, or open its policy in Access.";
+		return "The board's World leaves this out: ask in a board of another World, or open its policy in Access.";
 	if (code === "source_unavailable")
 		return "The Graph's database is down; Retry above.";
 	if (status === "refused") return "Ask the assistant to change this panel.";
@@ -470,6 +475,25 @@ function kitPanel(
 	}
 }
 
+/**
+ * The World's definition with what the board's last read said of it: a neighbourhood past its cap
+ * refuses every panel with `world.too_large`, and the definition warns of it in the engine's words.
+ */
+function withTooLarge(
+	world: WorldDefinitionData,
+	read: BoardRead | undefined,
+): WorldDefinitionData {
+	const issue = read?.panels.find(
+		(p) => p.issue?.code === "world.too_large",
+	)?.issue;
+	if (!issue || world.warning) return world;
+	return {
+		...world,
+		warning: { kind: "too-large", title: "Too large:", message: issue.message },
+		action: world.action && { ...world.action, label: "Edit in Model" },
+	};
+}
+
 /** The engine's board and its read as the kit's `BoardSpec`. */
 export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 	const { read, now } = ctx;
@@ -482,12 +506,21 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 		header: {
 			crumbs: [], // the tab names the board; the header does not repeat it
 			chips: [
-				{
-					label: elsewhere
-						? `Read in ${worldLabel(read.world.name)}; made in ${worldLabel(board.world.name)}`
-						: worldLabel(read?.world.name ?? board.world.name),
-					variant: "outline",
-				},
+				// The World the board was read in, read-only: a click opens what it sees.
+				ctx.world
+					? { label: ctx.world.name, world: withTooLarge(ctx.world, read) }
+					: {
+							label: worldLabel(read?.world.name ?? board.world.name),
+							variant: "outline",
+						},
+				...(elsewhere
+					? [
+							{
+								label: `made in ${worldLabel(board.world.name)}`,
+								tone: "muted" as const,
+							},
+						]
+					: []),
 				read && !ctx.reading
 					? {
 							label: `Read ${clock(read.read_at)} · ${ago(read.read_at, now)}`,

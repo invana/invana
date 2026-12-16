@@ -86,7 +86,11 @@ packages = ["src/invana"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=invana --cov-report=term-missing"
+addopts = "--cov=invana --cov-report=term-missing --cov-report=html:coverage/html --cov-report=xml:coverage/coverage.xml"
+
+[tool.coverage.run]
+branch = true
+relative_files = true
 
 [tool.coverage.report]
 fail_under = 80

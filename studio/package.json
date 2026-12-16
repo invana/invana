@@ -8,7 +8,9 @@
 		"build": "turbo run build",
 		"lint": "turbo run lint",
 		"check-types": "turbo run check-types",
-		"test": "vitest run"
+		"test": "vitest run",
+		"link:local": "STUDIO_LOCAL_LINKS=1 pnpm install --lockfile=false --config.optimistic-repeat-install=false",
+		"link:published": "pnpm install --frozen-lockfile --config.optimistic-repeat-install=false"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",

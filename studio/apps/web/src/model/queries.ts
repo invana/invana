@@ -855,10 +855,11 @@ export function useWorlds(graph: string) {
 	});
 }
 
-/** A World with its Lens: the global model as it sees it, and the counts. */
-export function useWorld(graph: string, world: string) {
+/** A World with its Lens: the global model as it sees it, and the counts. Off for the default World, which is not stored. */
+export function useWorld(graph: string, world: string, enabled = true) {
 	return useQuery({
 		queryKey: modelKeys.world(graph, world),
+		enabled,
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/graphs/{graph}/worlds/{world}", {

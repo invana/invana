@@ -39,6 +39,7 @@ import { useEdgeCounts, useRecordCounts } from "@/graphdata/queries";
 import { hueOf } from "@/model/board";
 import { explorePaths } from "./paths";
 import { type BoardSummary, useBoards, useCreateBoard } from "./queries";
+import { worldLabel } from "./toKit";
 import { setExploreView, useExploreView } from "./view";
 import { useExploreWorld } from "./world";
 
@@ -161,8 +162,7 @@ function useBoardsExplorer(): TreeViewProps {
 	const { graph = "", board = "" } = useParams();
 	const navigate = useNavigate();
 	const assistant = useAssistant();
-	const { world } = useExploreWorld(graph);
-	const read = useBoards(graph, world ?? "");
+	const read = useBoards(graph);
 	const [tab, setTab] = useState<Tab>("recent");
 	const boards = read.data ?? [];
 	const shown = listed(boards, tab);
@@ -171,7 +171,7 @@ function useBoardsExplorer(): TreeViewProps {
 		assistant.setOpen(true);
 	};
 	const items: TreeItem[] = shown.map((b) => {
-		const to = explorePaths.board(graph, b.id, world, tab === "story");
+		const to = explorePaths.board(graph, b.id, b.world.name, tab === "story");
 		const when = tab === "recent" && b.read_at ? b.read_at : b.updated_at;
 		return {
 			id: `board:${b.id}`,
@@ -183,6 +183,7 @@ function useBoardsExplorer(): TreeViewProps {
 					{b.has_story && (
 						<Play aria-label="Has a story" className="size-2.5" />
 					)}
+					{b.world.id !== null && `${worldLabel(b.world.name)} · `}
 					{ago(when)}
 				</span>
 			),

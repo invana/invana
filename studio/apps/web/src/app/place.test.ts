@@ -119,15 +119,18 @@ describe("place ↔ route", () => {
 		expect(placeFromPath(path)).toEqual({ graph: "airways", place: back });
 	});
 
-	it("keeps the World in use on the way out and in", () => {
+	it("keeps the World in use on Explore only", () => {
 		const eu = { id: "w1", name: "EU" };
-		const path = placePath("airways", place({ section: "loads", world: eu }));
-		expect(path).toBe("/g/airways/model/loads?world=EU");
-		expect(placeFromPath("/g/airways/model/loads", "EU")?.place).toEqual({
-			area: "model",
-			section: "loads",
-			world: "EU",
+		const board = place({
+			area: "explore",
+			section: "board",
+			board: "b1",
+			world: eu,
 		});
+		expect(placePath("airways", board)).toContain("?world=EU");
+		expect(placePath("airways", place({ section: "loads", world: eu }))).toBe(
+			"/g/airways/model/loads",
+		);
 	});
 
 	it("opens Explore when there is no place", () => {

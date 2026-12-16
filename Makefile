@@ -40,6 +40,13 @@ connectors-test: ## Run each rewritten connector package's tests
 		(echo "  $$dir" && cd $$dir && uv run pytest -q) || exit 1; \
 	done
 
+connectors-coverage: ## Run each connector's tests with coverage (needs: make e2e-up)
+	@for dir in connectors/*/*/; do \
+		pkg=$$(basename $$dir); \
+		(echo "  $$dir" && cd $$dir && uv run --frozen --with pytest-cov pytest -q --cov=invana_$$pkg --cov-branch \
+			--cov-report=xml:coverage/coverage.xml --cov-report=term) || exit 1; \
+	done
+
 engine-lint: ## Lint engine and the connector packages (ruff check + format check)
 	cd engine && uv run ruff check . ../connectors && uv run ruff format --check . ../connectors
 
@@ -55,6 +62,12 @@ engine-migration: ## Create a revision (usage: make engine-migration msg="add us
 # ─── Studio ─────────────────────────────────────────────────────
 studio-test: ## Run studio tests with coverage
 	cd studio && pnpm test --coverage
+
+# ─── Coverage ───────────────────────────────────────────────────
+coverage: engine-test connectors-coverage studio-test coverage-report ## Run every suite, then build coverage/index.md (needs: make e2e-up)
+
+coverage-report: ## Build coverage/index.md from the last runs (runs no tests)
+	python3 scripts/coverage_report.py
 
 studio-lint: ## Lint studio (biome)
 	cd studio && pnpm lint

@@ -1,5 +1,5 @@
 /**
- * Explore: the boards open as tabs, each read in the World picked on the left.
+ * Explore: the boards open as tabs, each read in its own World, shown read-only in its header.
  *
  * A board holds sources, never values; opening it reads every source, Refresh
  * reads them again, and a follow-up the assistant patches in reads only the
@@ -53,6 +53,7 @@ import { ProblemAlert } from "@/app/ProblemAlert";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
 import { hueOf } from "@/model/board";
+import { modelPaths } from "@/model/paths";
 import { useGlobalModel } from "@/model/queries";
 import { WorldDialog } from "@/model/WorldDialog";
 import type { WorldSeed } from "@/model/worldDraft";
@@ -65,6 +66,7 @@ import {
 	hasWork,
 } from "./DropsWork";
 import { useExpandSource } from "./expand";
+import { NewBoardWorld } from "./NewBoardWorld";
 import { explorePaths } from "./paths";
 import {
 	type BoardOut,
@@ -91,15 +93,15 @@ import {
 	type Kinds,
 	type Mark,
 	toKitBoard,
-	worldLabel,
 } from "./toKit";
-import { isMissing, useExploreWorld } from "./world";
+import { DEFAULT_WORLD, isMissing, useExploreWorld } from "./world";
 import {
 	useSeedOf,
 	WORLD_AROUND_MENUS,
 	WorldAroundCommand,
 	WorldAroundSaved,
 } from "./worldAround";
+import { useWorldDefinition } from "./worldDefinition";
 
 const ICONS = {
 	refresh: RefreshCw,
@@ -176,6 +178,7 @@ export function ExplorePage() {
 	const [storyFocus, setStoryFocus] = useState<StoryFocus | null>(null);
 	const engines = useRef(new Map<string, GraphCanvas | null>());
 	const keys = useTypeKeys(graph);
+	const definition = useWorldDefinition(graph, world);
 
 	// Another Graph, another set of tabs.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset on the Graph alone
@@ -434,6 +437,8 @@ export function ExplorePage() {
 		if (action === "close") return close(id);
 		if (action === ACTIONS.refresh) return refresh(id);
 		if (action === ACTIONS.story) return setPlaying(id);
+		if (action === ACTIONS.openWorld)
+			return navigate(modelPaths.world(graph, world ?? DEFAULT_WORLD));
 		if (action === ACTIONS.menu && ctx?.option === BOARD_MENU.rename)
 			return setRenaming(boards[open.indexOf(id)] ?? null);
 		if (action === ACTIONS.menu && ctx?.option === BOARD_MENU.delete)
@@ -496,6 +501,7 @@ export function ExplorePage() {
 						keys,
 						colourOf,
 						marks: marks[id] ?? {},
+						world: definition,
 						story: playing === id && storyFocus ? storyFocus : undefined,
 					}),
 				},
@@ -639,7 +645,17 @@ export function ExplorePage() {
 			) : (
 				<EmptyState
 					title="Ask the assistant, or draw a type"
-					description={`A board lays out what you ask in the World ${worldLabel(world ?? "default")}. Pick a type on the left to draw up to 25 of it.`}
+					description={
+						<>
+							<span className="inline-flex flex-wrap items-center justify-center gap-1">
+								A new board lays out what you ask in the World
+								<NewBoardWorld graph={graph} />
+							</span>
+							<span className="block">
+								Pick a type on the left to draw up to 25 of it.
+							</span>
+						</>
+					}
 				>
 					<Button variant="outline" onClick={() => assistant.setOpen(true)}>
 						<Sparkles />

@@ -128,6 +128,15 @@ cd engine && uv run invana serve --reload         # the engine alone
 cd studio && pnpm --filter web dev                # Studio alone
 ```
 
+### Studio against local design-kit and canvas checkouts
+
+```bash
+cd studio && pnpm link:local       # link every @invana/* package found in ../../design-kit and ../../canvas
+cd studio && pnpm link:published   # back to the published packages in the lockfile
+```
+
+`link:local` never writes the lockfile, so there is nothing to revert before a commit. Build a linked package after changing it: Studio reads its `dist/`. `STUDIO_DESIGN_KIT_DIR` or `STUDIO_CANVAS_DIR` point at another checkout; set one empty to keep that kit published. While linked, a plain `pnpm install` keeps the links; run `link:published` to drop them.
+
 ### Users
 
 Every screen except sign-in needs a user, and none is created for you. Create one as in the quick start. The other commands:
@@ -197,7 +206,7 @@ issue says what to build.
 - **Compose from `@invana/design-kit`.** Don't build custom components in Studio. If the kit lacks something, add it to the kit with a story first. The only exception is a Studio-only composition of kit components, which goes in `@invana-studio/ui`.
 - **Use tokens only.** No literal colours, and no hard-coded control heights.
 - **Graph rendering goes through `@invana/canvas`.** No PixiJS code in Studio.
-- **A kit change reaches Studio through a release.** Publish design-kit or canvas, then bump the version in Studio; a local link is never committed.
+- **A kit change reaches Studio through a release.** Publish design-kit or canvas, then bump the version in Studio. `pnpm link:local` is for trying a change before its release.
 
 ### Engine features
 

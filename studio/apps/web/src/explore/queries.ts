@@ -44,8 +44,7 @@ export const boardKeys = {
 	all: (graph: string) => ["graphs", graph, "boards"] as const,
 	/** Every World's list; never the reads, which a refetch would run again. */
 	lists: (graph: string) => ["graphs", graph, "boards", "list"] as const,
-	list: (graph: string, world: string) =>
-		["graphs", graph, "boards", "list", world] as const,
+	list: (graph: string) => ["graphs", graph, "boards", "list"] as const,
 	board: (graph: string, board: string) =>
 		["graphs", graph, "boards", "board", board] as const,
 	read: (graph: string, board: string, world: string) =>
@@ -71,17 +70,16 @@ export function useRun(graph: string, run: string | null) {
 	});
 }
 
-/** The caller's boards in `world`, latest first. */
-export function useBoards(graph: string, world: string) {
+/** The caller's boards in every World, latest first; each names its World. */
+export function useBoards(graph: string) {
 	return useQuery({
-		queryKey: boardKeys.list(graph, world),
+		queryKey: boardKeys.list(graph),
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/graphs/{graph}/boards", {
-					params: { path: { graph }, query: { world } },
+					params: { path: { graph } },
 				}),
 			),
-		enabled: !!world,
 	});
 }
 

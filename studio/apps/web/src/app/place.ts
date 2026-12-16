@@ -43,9 +43,9 @@ const PATTERNS = {
 
 const EXPLORE: ReadonlySet<Section> = new Set(["explore", "board"]);
 
-/** The page's `?world=`, kept on every page but a World's own; none for the default World. */
+/** The page's `?world=`, kept on Explore pages only; none for the default World. */
 function withWorld(path: string, place: PlaceRef): string {
-	if (place.world.id === null || place.section === "world") return path;
+	if (place.world.id === null || !EXPLORE.has(place.section)) return path;
 	const sep = path.includes("?") ? "&" : "?";
 	return `${path}${sep}world=${encodeURIComponent(place.world.name)}`;
 }

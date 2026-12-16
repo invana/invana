@@ -17,9 +17,9 @@ async function signIn(page: Page) {
 }
 
 const product = (page: Page) =>
-	page.getByRole("button", { name: "Product", exact: true });
+	page.getByRole("button", { name: "Products", exact: true });
 
-test("Invana links to Home; the product dropdown shows on every page", async ({
+test("Invana links to Home; ☰ lists Home, Agents and Access, then the Graph's Explore and Model", async ({
 	page,
 }) => {
 	await signIn(page);
@@ -27,14 +27,31 @@ test("Invana links to Home; the product dropdown shows on every page", async ({
 	await expect(product(page)).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "Graph", exact: true }),
-	).toContainText("No Graph");
+	).toContainText("Choose a Graph");
 	await product(page).click();
-	await expect(page.getByText("Access", { exact: true }).first()).toBeVisible();
-	await expect(page.getByText("Agents", { exact: true }).first()).toBeVisible();
-	await page.keyboard.press("Escape");
+	await expect(
+		page.getByRole("menuitemcheckbox", { name: /^Home/ }),
+	).toBeChecked();
+	await expect(
+		page.getByRole("menuitemcheckbox", { name: /^Explore/ }),
+	).toHaveCount(0);
+	await expect(
+		page.getByText("Explore and Model open inside a Graph"),
+	).toBeVisible();
+	await page.getByRole("menuitemcheckbox", { name: /^Access/ }).click();
+	await expect(page).toHaveURL(/\/access/);
 
 	await page.goto(`/g/${E2E_GRAPH}/explore`);
-	await expect(product(page)).toBeVisible();
+	await product(page).click();
+	await expect(page.getByText(`In ${E2E_GRAPH}`)).toBeVisible();
+	await expect(page.getByRole("menuitemcheckbox")).toHaveText([
+		/^Home/,
+		/^Agents/,
+		/^Access/,
+		/^Explore/,
+		/^Model/,
+	]);
+	await page.keyboard.press("Escape");
 	await page.getByRole("link", { name: "Invana, Home" }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await expect(product(page)).toBeVisible();

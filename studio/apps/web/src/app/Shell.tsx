@@ -3,7 +3,7 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | Invana, the Graph picker, the product dropdown (Explore and Model on a Graph; Agents and Access anywhere), the World picker and the breadcrumb; ⌘K, loads running, Setup, the Assistant, the theme, the account |
+ * | header | the product switcher (☰: Home, then Explore and Model on a Graph, then Agents and Access), Invana, the Graph picker, the World picker on Explore, and the trail (the open product, then the breadcrumb); ⌘K, loads running, Setup, the Assistant, the theme, the account |
  * | rightSection | the assistant (`AssistantPanel`): the built-in of Explore, Model, Access or Agents, the route's; ⌘J opens and closes it |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
@@ -33,8 +33,14 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 	Button,
+	DropdownMenu,
+	DropdownMenuCheckboxItem,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
 	type NavVerticalProps,
-	RichSelect,
 	Separator,
 	Tooltip,
 	TooltipContent,
@@ -44,6 +50,8 @@ import {
 } from "@invana/ui";
 import {
 	Bot,
+	ChevronsUpDown,
+	Menu,
 	Monitor,
 	Moon,
 	Palette,
@@ -66,11 +74,12 @@ import { agentPaths } from "@/agents/paths";
 import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
 import { NewGraphDialog } from "@/model/NewGraphDialog";
+import { useGraphs } from "@/model/queries";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { useCrumbNames } from "./crumbNames";
 import { FullscreenToggle } from "./FullscreenToggle";
-import { GraphSwitcher, WorldPicker } from "./GraphSwitcher";
-import { InvanaMark } from "./InvanaMark";
+import { GraphSwitcher } from "./GraphSwitcher";
+// import { InvanaMark } from "./InvanaMark"; — the header mark is commented out below
 import { PlaceReporter } from "./placeQueries";
 import { Search } from "./Search";
 import { SetupChip } from "./Setup";
@@ -150,7 +159,7 @@ function useTreeHidden(): [boolean, (next: boolean) => void] {
 	return [hidden, set];
 }
 
-/** The products, and which one the route is in: Explore and Model on the open Graph; Agents is install-wide, so it is always there. */
+/** Home and the products, and which one the route is in; Explore and Model act on the open Graph, so they are listed only with one. */
 function useProduct() {
 	const { pathname } = useLocation();
 	const { graph } = useParams();
@@ -163,22 +172,16 @@ function useProduct() {
 				? "agents"
 				: pathname.startsWith(accessPaths.home())
 					? "access"
-					: "";
-	const options = [
-		...(graph
-			? [
-					{
-						value: "explore",
-						label: "Explore",
-						description: "Query and see the graph on boards",
-					},
-					{
-						value: "model",
-						label: "Model",
-						description: "Shape the ontology: models, links, rules",
-					},
-				]
-			: []),
+					: pathname === "/"
+						? "home"
+						: "";
+	/** Always there: Home, and Agents and Access, which serve every Graph. */
+	const always = [
+		{
+			value: "home",
+			label: "Home",
+			description: "Your Graphs and what changed in them",
+		},
 		{
 			value: "agents",
 			label: "Agents",
@@ -191,66 +194,177 @@ function useProduct() {
 				"What your agents may see, change and call, and where it goes",
 		},
 	];
+	/** Explore and Model act on the open Graph, so they exist only with one. */
+	const inGraph = graph
+		? [
+				{
+					value: "explore",
+					label: "Explore",
+					description: "Query and see the graph on boards",
+				},
+				{
+					value: "model",
+					label: "Model",
+					description: "Shape the ontology: models, links, rules",
+				},
+			]
+		: [];
+	const options = [...always, ...inGraph];
 	return {
 		current,
-		name: options.find((o) => o.value === current)?.label,
-		options,
+		/** The product beside Invana; Home has none. */
+		name:
+			current === "home"
+				? undefined
+				: options.find((o) => o.value === current)?.label,
+		always,
+		inGraph,
+		graph,
 		open: (key: string) =>
-			key === "agents"
-				? navigate(agentPaths.agents())
-				: key === "access"
-					? navigate(accessPaths.home())
-					: graph && navigate(`/g/${graph}/${key}`),
+			key === "home"
+				? navigate("/")
+				: key === "agents"
+					? navigate(agentPaths.agents())
+					: key === "access"
+						? navigate(accessPaths.home())
+						: graph && navigate(`/g/${graph}/${key}`),
 	};
 }
 
-/** Invana (a plain link to Home), the Graph, the product dropdown, then the World; a rule between each part. */
+/** One product in the ☰ menu: its name over one line on what it is, ticked when open. */
+function ProductItem({
+	option,
+	product,
+}: {
+	option: { value: string; label: string; description: string };
+	product: ReturnType<typeof useProduct>;
+}) {
+	return (
+		<DropdownMenuCheckboxItem
+			checked={option.value === product.current}
+			onSelect={() => product.open(option.value)}
+		>
+			<span className="flex flex-col">
+				<span className="font-semibold">{option.label}</span>
+				<span className="text-muted-foreground text-xs">
+					{option.description}
+				</span>
+			</span>
+		</DropdownMenuCheckboxItem>
+	);
+}
+
+/** Home and the products behind ☰, the open one ticked. Its tooltip stays shut while the menu is open. */
+function ProductSwitcher() {
+	const product = useProduct();
+	const kind = useGraphs().data?.find(
+		(g) => g.name === product.graph,
+	)?.connection_kind;
+	const [menuOpen, setMenuOpen] = useState(false);
+	const [tipOpen, setTipOpen] = useState(false);
+	return (
+		<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+			<Tooltip open={tipOpen && !menuOpen} onOpenChange={setTipOpen}>
+				<TooltipTrigger asChild>
+					<DropdownMenuTrigger asChild>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Products"
+							className="ml-px text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+						>
+							<Menu />
+						</Button>
+					</DropdownMenuTrigger>
+				</TooltipTrigger>
+				<TooltipContent>Products</TooltipContent>
+			</Tooltip>
+			<DropdownMenuContent align="start" className="w-72">
+				{product.always.map((o) => (
+					<ProductItem key={o.value} option={o} product={product} />
+				))}
+				<DropdownMenuSeparator />
+				{product.graph ? (
+					<>
+						<DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
+							In {product.graph}
+							{kind && ` · ${kind}`}
+						</DropdownMenuLabel>
+						{product.inGraph.map((o) => (
+							<ProductItem key={o.value} option={o} product={product} />
+						))}
+					</>
+				) : (
+					<>
+						<DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
+							Explore and Model open inside a Graph
+						</DropdownMenuLabel>
+						<DropdownMenuItem onSelect={() => product.open("home")}>
+							<ChevronsUpDown className="text-muted-foreground" />
+							Choose a Graph
+						</DropdownMenuItem>
+					</>
+				)}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/** The crumbs after the product: past three, the middle folds to … (first / … / last two). */
+function fold(crumbs: string[]): string[] {
+	return crumbs.length > 3 ? [crumbs[0], "…", ...crumbs.slice(-2)] : crumbs;
+}
+
+/** ☰, Invana (a plain link to Home), the Graph, then the trail (product first), the World on Explore only; a rule between Invana, the Graph and the trail. */
 function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 	const product = useProduct();
 	const { graph } = useParams();
-	const shown = crumbs.filter((c) => c !== product.name && c !== graph);
+	const trail = [
+		...(product.name ? [product.name] : []),
+		...fold(crumbs.filter((c) => c !== product.name && c !== graph)),
+	];
 	return (
 		<div className="flex min-w-0 items-center gap-2">
+			<ProductSwitcher />
 			<Link
 				to="/"
 				aria-label="Invana, Home"
 				className="flex items-center gap-1.5 rounded-control px-2 text-xl font-bold transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
-				<InvanaMark className="size-6 shrink-0" />
+				{/* The mark is off for now: beside ☰ the header felt crowded. Uncomment it and its import to bring it back. */}
+				{/* <InvanaMark className="size-6 shrink-0" /> */}
 				Invana
 			</Link>
 			<Separator orientation="vertical" className="h-4" />
-			<GraphSwitcher />
-			<Separator orientation="vertical" className="h-4" />
-			<RichSelect
-				appearance="inline"
-				triggerAriaLabel="Product"
-				triggerClassName="h-control-sm font-semibold"
-				value={product.current}
-				placeholder="Product"
-				options={product.options}
-				onChange={(next) => product.open(next as string)}
+			<GraphSwitcher
+				none={
+					product.current === "agents" || product.current === "access"
+						? "All Graphs"
+						: "Choose a Graph"
+				}
 			/>
-			{graph && <WorldPicker graph={graph} />}
-			{shown.length > 0 && (
-				<Breadcrumb className="min-w-0">
-					<BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-1.5">
-						{shown.map((label, i) => (
-							<Fragment key={label}>
-								<BreadcrumbSeparator />
-								<BreadcrumbItem className="whitespace-nowrap">
-									{i === shown.length - 1 ? (
-										<BreadcrumbPage className="font-semibold">
-											{label}
-										</BreadcrumbPage>
-									) : (
-										<span>{label}</span>
-									)}
-								</BreadcrumbItem>
-							</Fragment>
-						))}
-					</BreadcrumbList>
-				</Breadcrumb>
+			{trail.length > 0 && (
+				<>
+					<Separator orientation="vertical" className="h-4" />
+					<Breadcrumb className="min-w-0">
+						<BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-1.5">
+							{trail.map((label, i) => (
+								<Fragment key={label}>
+									{i > 0 && <BreadcrumbSeparator>/</BreadcrumbSeparator>}
+									<BreadcrumbItem className="whitespace-nowrap">
+										{i === 0 || i === trail.length - 1 ? (
+											<BreadcrumbPage className="font-semibold">
+												{label}
+											</BreadcrumbPage>
+										) : (
+											<span>{label}</span>
+										)}
+									</BreadcrumbItem>
+								</Fragment>
+							))}
+						</BreadcrumbList>
+					</Breadcrumb>
+				</>
 			)}
 		</div>
 	);
