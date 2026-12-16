@@ -198,85 +198,83 @@ export function MergeDialog({
 									}}
 								/>
 
-								<div className="border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Property</TableHead>
-												{ordered.map((r) => (
-													<TableHead key={String(r.key)}>
-														{String(r.key)}
-														{String(r.key) === survivor
-															? " · keeps its key"
-															: " · removed"}
-													</TableHead>
-												))}
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{shape.properties.map((p) => {
-												const values = ordered.map((r) =>
-													shown(heldValue(r, p.name)),
-												);
-												const same = values.every((v) => v === values[0]);
-												if (p.key || same)
-													return (
-														<TableRow key={p.name}>
-															<TableCell className="font-semibold">
-																{p.name}
-																<span className="font-normal text-muted-foreground text-sm">
-																	{p.key ? " key" : " · same in all"}
-																</span>
-															</TableCell>
-															{ordered.map((r, i) => (
-																<TableCell
-																	key={String(r.key)}
-																	className="font-mono text-muted-foreground"
-																>
-																	{values[i]}
-																</TableCell>
-															))}
-														</TableRow>
-													);
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Property</TableHead>
+											{ordered.map((r) => (
+												<TableHead key={String(r.key)}>
+													{String(r.key)}
+													{String(r.key) === survivor
+														? " · keeps its key"
+														: " · removed"}
+												</TableHead>
+											))}
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{shape.properties.map((p) => {
+											const values = ordered.map((r) =>
+												shown(heldValue(r, p.name)),
+											);
+											const same = values.every((v) => v === values[0]);
+											if (p.key || same)
 												return (
-													<RadioGroup
-														key={p.name}
-														asChild
-														aria-label={`The ${p.name} ${survivor} keeps`}
-														value={picked(p.name)}
-														onValueChange={(next) =>
-															setKeep({ ...keep, [p.name]: next })
-														}
-														className="table-row"
-													>
-														<TableRow>
-															<TableCell className="font-semibold">
-																{p.name}
+													<TableRow key={p.name}>
+														<TableCell className="font-semibold">
+															{p.name}
+															<span className="font-normal text-muted-foreground text-sm">
+																{p.key ? " key" : " · same in all"}
+															</span>
+														</TableCell>
+														{ordered.map((r, i) => (
+															<TableCell
+																key={String(r.key)}
+																className="font-mono text-muted-foreground"
+															>
+																{values[i]}
 															</TableCell>
-															{ordered.map((r, i) => {
-																const k = String(r.key);
-																const cell = `${id}-${p.name}-${k}`;
-																return (
-																	<TableCell key={k}>
-																		<label
-																			htmlFor={cell}
-																			className={`flex items-center gap-2 border px-2 py-1 ${picked(p.name) === k ? "border-primary bg-accent" : ""}`}
-																		>
-																			<RadioGroupItem value={k} id={cell} />
-																			<span className="font-mono">
-																				{values[i]}
-																			</span>
-																		</label>
-																	</TableCell>
-																);
-															})}
-														</TableRow>
-													</RadioGroup>
+														))}
+													</TableRow>
 												);
-											})}
-										</TableBody>
-									</Table>
-								</div>
+											return (
+												<RadioGroup
+													key={p.name}
+													asChild
+													aria-label={`The ${p.name} ${survivor} keeps`}
+													value={picked(p.name)}
+													onValueChange={(next) =>
+														setKeep({ ...keep, [p.name]: next })
+													}
+													className="table-row"
+												>
+													<TableRow>
+														<TableCell className="font-semibold">
+															{p.name}
+														</TableCell>
+														{ordered.map((r, i) => {
+															const k = String(r.key);
+															const cell = `${id}-${p.name}-${k}`;
+															return (
+																<TableCell key={k}>
+																	<label
+																		htmlFor={cell}
+																		className={`flex items-center gap-2 border px-2 py-1 ${picked(p.name) === k ? "border-primary bg-accent" : ""}`}
+																	>
+																		<RadioGroupItem value={k} id={cell} />
+																		<span className="font-mono">
+																			{values[i]}
+																		</span>
+																	</label>
+																</TableCell>
+															);
+														})}
+													</TableRow>
+												</RadioGroup>
+											);
+										})}
+									</TableBody>
+								</Table>
 								<p className="text-muted-foreground text-sm">
 									Where {survivor} has no value, a merged record's is picked for
 									you. A unique value a merged record holds is free once it is
@@ -346,35 +344,33 @@ export function MergeDialog({
 										caption={`${survivor} had them, or they would join it to itself`}
 									/>
 								</MetricGrid>
-								<div className="border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Property</TableHead>
-												<TableHead>{survivor} after the merge</TableHead>
-												<TableHead>From</TableHead>
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Property</TableHead>
+											<TableHead>{survivor} after the merge</TableHead>
+											<TableHead>From</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{preview.values.map((v) => (
+											<TableRow
+												key={v.property}
+												className={v.changed ? "bg-accent" : ""}
+											>
+												<TableCell className="font-semibold">
+													{v.property}
+												</TableCell>
+												<TableCell className="font-mono">
+													{shown(v.value)}
+												</TableCell>
+												<TableCell className="font-mono text-muted-foreground">
+													{String(v.taken_from)}
+												</TableCell>
 											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{preview.values.map((v) => (
-												<TableRow
-													key={v.property}
-													className={v.changed ? "bg-accent" : ""}
-												>
-													<TableCell className="font-semibold">
-														{v.property}
-													</TableCell>
-													<TableCell className="font-mono">
-														{shown(v.value)}
-													</TableCell>
-													<TableCell className="font-mono text-muted-foreground">
-														{String(v.taken_from)}
-													</TableCell>
-												</TableRow>
-											))}
-										</TableBody>
-									</Table>
-								</div>
+										))}
+									</TableBody>
+								</Table>
 							</div>
 						)}
 					</div>

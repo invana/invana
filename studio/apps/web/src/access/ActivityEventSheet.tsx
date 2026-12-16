@@ -242,30 +242,28 @@ export function ActivityEventSheet({
 							</PanelBox>
 						)}
 						{event.fields.length > 0 && (
-							<div className="border">
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Carried</TableHead>
-											<TableHead>Level</TableHead>
-											<TableHead>As</TableHead>
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Carried</TableHead>
+										<TableHead>Level</TableHead>
+										<TableHead>As</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{event.fields.map((f) => (
+										<TableRow key={f.target}>
+											<TableCell className="font-mono">{f.target}</TableCell>
+											<TableCell>
+												<AccessLevelBadge level={f.level} />
+											</TableCell>
+											<TableCell className="whitespace-nowrap text-muted-foreground">
+												{sentAs(f)}
+											</TableCell>
 										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{event.fields.map((f) => (
-											<TableRow key={f.target}>
-												<TableCell className="font-mono">{f.target}</TableCell>
-												<TableCell>
-													<AccessLevelBadge level={f.level} />
-												</TableCell>
-												<TableCell className="whitespace-nowrap text-muted-foreground">
-													{sentAs(f)}
-												</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-							</div>
+									))}
+								</TableBody>
+							</Table>
 						)}
 						<PropertyList>
 							<PropertyRow label="Job">{policyLink(event.job)}</PropertyRow>

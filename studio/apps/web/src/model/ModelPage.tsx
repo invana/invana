@@ -234,68 +234,66 @@ function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 						</Button>
 					)}
 				</div>
-				<div className="rounded-control border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Type</TableHead>
-								<TableHead>Label in DB</TableHead>
-								<TableHead>Key</TableHead>
-								<TableHead>Properties</TableHead>
-								<TableHead>In the draft</TableHead>
-								{editable && <TableHead className="w-10" />}
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{version.node_types.map((t) => (
-								<TableRow key={t.key}>
-									<TableCell>
-										<Link
-											to={modelPaths.type(graph, model.name, t.key)}
-											className="font-semibold hover:underline"
-										>
-											{t.name}
-										</Link>
-									</TableCell>
-									<TableCell className="font-mono text-muted-foreground">
-										{t.label}
-									</TableCell>
-									<TableCell>
-										{t.properties.find((p) => p.key)?.name ?? "—"}
-									</TableCell>
-									<TableCell>{t.properties.length}</TableCell>
-									<TableCell
-										className={
-											staged(t.name).length
-												? "text-warning"
-												: "text-muted-foreground"
-										}
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Type</TableHead>
+							<TableHead>Label in DB</TableHead>
+							<TableHead>Key</TableHead>
+							<TableHead>Properties</TableHead>
+							<TableHead>In the draft</TableHead>
+							{editable && <TableHead className="w-10" />}
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{version.node_types.map((t) => (
+							<TableRow key={t.key}>
+								<TableCell>
+									<Link
+										to={modelPaths.type(graph, model.name, t.key)}
+										className="font-semibold hover:underline"
 									>
-										{stagedText(t.name)}
+										{t.name}
+									</Link>
+								</TableCell>
+								<TableCell className="font-mono text-muted-foreground">
+									{t.label}
+								</TableCell>
+								<TableCell>
+									{t.properties.find((p) => p.key)?.name ?? "—"}
+								</TableCell>
+								<TableCell>{t.properties.length}</TableCell>
+								<TableCell
+									className={
+										staged(t.name).length
+											? "text-warning"
+											: "text-muted-foreground"
+									}
+								>
+									{stagedText(t.name)}
+								</TableCell>
+								{editable && (
+									<TableCell>
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											aria-label={`Remove ${t.name}`}
+											onClick={() =>
+												setRemovingType({
+													op: "remove-node",
+													key: t.key,
+													name: t.name,
+												})
+											}
+										>
+											<Trash2 />
+										</Button>
 									</TableCell>
-									{editable && (
-										<TableCell>
-											<Button
-												variant="ghost"
-												size="icon-xs"
-												aria-label={`Remove ${t.name}`}
-												onClick={() =>
-													setRemovingType({
-														op: "remove-node",
-														key: t.key,
-														name: t.name,
-													})
-												}
-											>
-												<Trash2 />
-											</Button>
-										</TableCell>
-									)}
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+								)}
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
 			</section>
 
 			<section className="flex flex-col gap-2">
@@ -316,61 +314,59 @@ function TypesTab({ graph, model }: { graph: string; model: ModelInfo }) {
 						</Button>
 					)}
 				</div>
-				<div className="rounded-control border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Type</TableHead>
-								<TableHead>Type in DB</TableHead>
-								<TableHead>From → to</TableHead>
-								<TableHead>Properties</TableHead>
-								<TableHead>In the draft</TableHead>
-								{editable && <TableHead className="w-10" />}
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{version.edge_types.map((e) => (
-								<TableRow key={e.key}>
-									<TableCell className="font-semibold">{e.name}</TableCell>
-									<TableCell className="font-mono text-muted-foreground">
-										{e.type}
-									</TableCell>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Type</TableHead>
+							<TableHead>Type in DB</TableHead>
+							<TableHead>From → to</TableHead>
+							<TableHead>Properties</TableHead>
+							<TableHead>In the draft</TableHead>
+							{editable && <TableHead className="w-10" />}
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{version.edge_types.map((e) => (
+							<TableRow key={e.key}>
+								<TableCell className="font-semibold">{e.name}</TableCell>
+								<TableCell className="font-mono text-muted-foreground">
+									{e.type}
+								</TableCell>
+								<TableCell>
+									{e.source} → {e.target}
+								</TableCell>
+								<TableCell>{e.properties.length}</TableCell>
+								<TableCell
+									className={
+										staged(e.name).length
+											? "text-warning"
+											: "text-muted-foreground"
+									}
+								>
+									{stagedText(e.name)}
+								</TableCell>
+								{editable && (
 									<TableCell>
-										{e.source} → {e.target}
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											aria-label={`Remove ${e.name}`}
+											onClick={() =>
+												setRemovingType({
+													op: "remove-edge",
+													key: e.key,
+													name: e.name,
+												})
+											}
+										>
+											<Trash2 />
+										</Button>
 									</TableCell>
-									<TableCell>{e.properties.length}</TableCell>
-									<TableCell
-										className={
-											staged(e.name).length
-												? "text-warning"
-												: "text-muted-foreground"
-										}
-									>
-										{stagedText(e.name)}
-									</TableCell>
-									{editable && (
-										<TableCell>
-											<Button
-												variant="ghost"
-												size="icon-xs"
-												aria-label={`Remove ${e.name}`}
-												onClick={() =>
-													setRemovingType({
-														op: "remove-edge",
-														key: e.key,
-														name: e.name,
-													})
-												}
-											>
-												<Trash2 />
-											</Button>
-										</TableCell>
-									)}
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+								)}
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
 			</section>
 			{draft.isError && (
 				<ErrorAlert error={draft.error} title="That didn't work" />
@@ -464,32 +460,30 @@ function VersionsTab({ graph, model }: { graph: string; model: ModelInfo }) {
 						</span>
 					)}
 				</h2>
-				<div className="rounded-control border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Change</TableHead>
-								<TableHead>Where</TableHead>
-								<TableHead>Before</TableHead>
-								<TableHead>After</TableHead>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Change</TableHead>
+							<TableHead>Where</TableHead>
+							<TableHead>Before</TableHead>
+							<TableHead>After</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{diff.data?.map((c) => (
+							<TableRow key={`${c.kind}:${c.where}`}>
+								<TableCell>
+									<Badge tone={TONE[c.kind]}>{c.kind}</Badge>
+								</TableCell>
+								<TableCell className="font-semibold">{c.where}</TableCell>
+								<TableCell className="text-muted-foreground">
+									{c.before ?? "—"}
+								</TableCell>
+								<TableCell>{c.after ?? "—"}</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{diff.data?.map((c) => (
-								<TableRow key={`${c.kind}:${c.where}`}>
-									<TableCell>
-										<Badge tone={TONE[c.kind]}>{c.kind}</Badge>
-									</TableCell>
-									<TableCell className="font-semibold">{c.where}</TableCell>
-									<TableCell className="text-muted-foreground">
-										{c.before ?? "—"}
-									</TableCell>
-									<TableCell>{c.after ?? "—"}</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+						))}
+					</TableBody>
+				</Table>
 			</section>
 		</div>
 	);

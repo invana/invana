@@ -108,26 +108,24 @@ export function FilesEditor({
 						/>
 					))}
 					{shown.length === 0 && (
-						<div className="border">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Path</TableHead>
-										<TableHead>Access</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									<TableRow>
-										<TableCell
-											colSpan={2}
-											className="text-muted-foreground text-sm"
-										>
-											pick a store first
-										</TableCell>
-									</TableRow>
-								</TableBody>
-							</Table>
-						</div>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Path</TableHead>
+									<TableHead>Access</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								<TableRow>
+									<TableCell
+										colSpan={2}
+										className="text-muted-foreground text-sm"
+									>
+										pick a store first
+									</TableCell>
+								</TableRow>
+							</TableBody>
+						</Table>
 					)}
 					<div className="flex flex-wrap gap-3">
 						{ACCESS_LADDERS.files.map((rung) => (

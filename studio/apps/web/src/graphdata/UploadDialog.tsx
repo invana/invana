@@ -440,65 +440,62 @@ export function UploadDialog({
 										/>
 									</>
 								)}
-								<div className="border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>
-													{way === "file"
-														? "Column in the file"
-														: "Column in the dataset"}
-												</TableHead>
-												<TableHead>Property</TableHead>
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{columns.map((c) => {
-												const point = Object.entries(load.mapping.points).find(
-													([, pair]) => pair.includes(c),
-												);
-												const end =
-													c === load.mapping.source ||
-													c === load.mapping.target;
-												return (
-													<TableRow key={c}>
-														<TableCell className="font-mono">{c}</TableCell>
-														<TableCell>
-															{point || end ? (
-																<span className="text-muted-foreground">
-																	{point
-																		? `${point[0]} (${point[1][0] === c ? "lat" : "lon"})`
-																		: c === load.mapping.source
-																			? "the source's key"
-																			: "the target's key"}
-																</span>
-															) : (
-																<FormField.ObjectField
-																	control={form.control}
-																	name="cols"
-																	fields={[
-																		{
-																			name: `c${columns.indexOf(c)}`,
-																			type: "select",
-																			label: `Property for ${c}`,
-																			hideLabel: true,
-																			options: choices(properties),
-																		},
-																	]}
-																	labelPosition="top"
-																	columns={1}
-																	onFieldChange={(_name, v) =>
-																		setColumn(c, pick(v))
-																	}
-																/>
-															)}
-														</TableCell>
-													</TableRow>
-												);
-											})}
-										</TableBody>
-									</Table>
-								</div>
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>
+												{way === "file"
+													? "Column in the file"
+													: "Column in the dataset"}
+											</TableHead>
+											<TableHead>Property</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{columns.map((c) => {
+											const point = Object.entries(load.mapping.points).find(
+												([, pair]) => pair.includes(c),
+											);
+											const end =
+												c === load.mapping.source || c === load.mapping.target;
+											return (
+												<TableRow key={c}>
+													<TableCell className="font-mono">{c}</TableCell>
+													<TableCell>
+														{point || end ? (
+															<span className="text-muted-foreground">
+																{point
+																	? `${point[0]} (${point[1][0] === c ? "lat" : "lon"})`
+																	: c === load.mapping.source
+																		? "the source's key"
+																		: "the target's key"}
+															</span>
+														) : (
+															<FormField.ObjectField
+																control={form.control}
+																name="cols"
+																fields={[
+																	{
+																		name: `c${columns.indexOf(c)}`,
+																		type: "select",
+																		label: `Property for ${c}`,
+																		hideLabel: true,
+																		options: choices(properties),
+																	},
+																]}
+																labelPosition="top"
+																columns={1}
+																onFieldChange={(_name, v) =>
+																	setColumn(c, pick(v))
+																}
+															/>
+														)}
+													</TableCell>
+												</TableRow>
+											);
+										})}
+									</TableBody>
+								</Table>
 							</div>
 						)}
 
@@ -525,81 +522,77 @@ export function UploadDialog({
 										flagged={preview.refused > 0}
 									/>
 								</MetricGrid>
-								<div className="border">
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Column</TableHead>
+											<TableHead>Property</TableHead>
+											<TableHead>First value</TableHead>
+											<TableHead>Fits</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{preview.columns.map((c) => {
+											const refused = Object.keys(c.refused).length > 0;
+											return (
+												<TableRow key={c.column}>
+													<TableCell className="font-mono">
+														{c.column}
+													</TableCell>
+													<TableCell
+														className={
+															c.property ? "" : "text-muted-foreground"
+														}
+													>
+														{c.property ?? "Not loaded"}
+														{c.range ? ` · ${c.range}` : ""}
+													</TableCell>
+													<TableCell className="font-mono">
+														{shown(c.sample[0])}
+													</TableCell>
+													<TableCell>
+														<span className="inline-flex items-center gap-1.5">
+															<StatusDot
+																tone={refused ? "warning" : "success"}
+																size="xs"
+															/>
+															{refused
+																? Object.entries(c.refused)
+																		.map(([code, n]) => `${n} ${code}`)
+																		.join(", ")
+																: `${c.fits.toLocaleString()} rows`}
+														</span>
+													</TableCell>
+												</TableRow>
+											);
+										})}
+									</TableBody>
+								</Table>
+								{preview.refusals.length > 0 && (
 									<Table>
 										<TableHeader>
 											<TableRow>
-												<TableHead>Column</TableHead>
-												<TableHead>Property</TableHead>
-												<TableHead>First value</TableHead>
-												<TableHead>Fits</TableHead>
+												<TableHead>Row</TableHead>
+												<TableHead>Key</TableHead>
+												<TableHead>Why it is refused</TableHead>
 											</TableRow>
 										</TableHeader>
 										<TableBody>
-											{preview.columns.map((c) => {
-												const refused = Object.keys(c.refused).length > 0;
-												return (
-													<TableRow key={c.column}>
-														<TableCell className="font-mono">
-															{c.column}
-														</TableCell>
-														<TableCell
-															className={
-																c.property ? "" : "text-muted-foreground"
-															}
-														>
-															{c.property ?? "Not loaded"}
-															{c.range ? ` · ${c.range}` : ""}
-														</TableCell>
-														<TableCell className="font-mono">
-															{shown(c.sample[0])}
-														</TableCell>
-														<TableCell>
-															<span className="inline-flex items-center gap-1.5">
-																<StatusDot
-																	tone={refused ? "warning" : "success"}
-																	size="xs"
-																/>
-																{refused
-																	? Object.entries(c.refused)
-																			.map(([code, n]) => `${n} ${code}`)
-																			.join(", ")
-																	: `${c.fits.toLocaleString()} rows`}
-															</span>
-														</TableCell>
-													</TableRow>
-												);
-											})}
+											{preview.refusals.slice(0, 20).map((r) => (
+												<TableRow
+													key={`${r.row}:${r.code}:${r.property ?? ""}`}
+												>
+													<TableCell className="font-mono">
+														{r.row.toLocaleString()}
+													</TableCell>
+													<TableCell className="font-mono">
+														{r.record_key ?? "—"}
+													</TableCell>
+													<TableCell>{r.message}</TableCell>
+												</TableRow>
+											))}
 										</TableBody>
 									</Table>
-								</div>
-								{preview.refusals.length > 0 && (
-									<div className="border">
-										<Table>
-											<TableHeader>
-												<TableRow>
-													<TableHead>Row</TableHead>
-													<TableHead>Key</TableHead>
-													<TableHead>Why it is refused</TableHead>
-												</TableRow>
-											</TableHeader>
-											<TableBody>
-												{preview.refusals.slice(0, 20).map((r) => (
-													<TableRow
-														key={`${r.row}:${r.code}:${r.property ?? ""}`}
-													>
-														<TableCell className="font-mono">
-															{r.row.toLocaleString()}
-														</TableCell>
-														<TableCell className="font-mono">
-															{r.record_key ?? "—"}
-														</TableCell>
-														<TableCell>{r.message}</TableCell>
-													</TableRow>
-												))}
-											</TableBody>
-										</Table>
-									</div>
 								)}
 							</div>
 						)}

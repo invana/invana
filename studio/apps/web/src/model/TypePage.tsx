@@ -345,7 +345,7 @@ export function TypePage() {
 								draft.mutate({ op: "change-node", key: node.key, body })
 							}
 						/>
-						<div className="overflow-x-auto rounded-control border">
+						<div className="overflow-x-auto">
 							<Table>
 								<TableHeader>
 									<TableRow>

@@ -124,46 +124,44 @@ function Performance({
 			<div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
 				<section className="flex flex-col gap-2">
 					<h2 className="font-semibold text-sm">Query shapes</h2>
-					<div className="rounded-control border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Shape</TableHead>
-									<TableHead>Calls</TableHead>
-									<TableHead>Rows</TableHead>
-									<TableHead>p95</TableHead>
-									<TableHead>Callers</TableHead>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Shape</TableHead>
+								<TableHead>Calls</TableHead>
+								<TableHead>Rows</TableHead>
+								<TableHead>p95</TableHead>
+								<TableHead>Callers</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{perf.shapes.map((s) => (
+								<TableRow
+									key={s.shape_hash}
+									data-state={s.shape_hash === open ? "selected" : undefined}
+								>
+									<TableCell>
+										<Button
+											variant="link"
+											size="xs"
+											className="h-auto whitespace-normal p-0 text-left font-mono"
+											onClick={() => setOpen(s.shape_hash)}
+										>
+											{s.summary}
+										</Button>
+									</TableCell>
+									<TableCell>{s.runs.toLocaleString()}</TableCell>
+									<TableCell>{s.avg_rows.toLocaleString()}</TableCell>
+									<TableCell className={s.slow ? "text-warning" : undefined}>
+										{ms(s.p95_ms)}
+									</TableCell>
+									<TableCell>
+										{s.callers.top.map((c) => c.name).join(" · ") || "—"}
+									</TableCell>
 								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{perf.shapes.map((s) => (
-									<TableRow
-										key={s.shape_hash}
-										data-state={s.shape_hash === open ? "selected" : undefined}
-									>
-										<TableCell>
-											<Button
-												variant="link"
-												size="xs"
-												className="h-auto whitespace-normal p-0 text-left font-mono"
-												onClick={() => setOpen(s.shape_hash)}
-											>
-												{s.summary}
-											</Button>
-										</TableCell>
-										<TableCell>{s.runs.toLocaleString()}</TableCell>
-										<TableCell>{s.avg_rows.toLocaleString()}</TableCell>
-										<TableCell className={s.slow ? "text-warning" : undefined}>
-											{ms(s.p95_ms)}
-										</TableCell>
-										<TableCell>
-											{s.callers.top.map((c) => c.name).join(" · ") || "—"}
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					</div>
+							))}
+						</TableBody>
+					</Table>
 					<span className="text-muted-foreground text-sm">
 						A shape is a query with its values taken out, so a thousand calls of
 						one generated query are one row.

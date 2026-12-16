@@ -226,7 +226,7 @@ export function ConversationsSection() {
 				/>
 			) : (
 				<>
-					<div className="overflow-auto border border-border">
+					<div className="overflow-auto">
 						<Table>
 							<TableHeader>
 								<TableRow>

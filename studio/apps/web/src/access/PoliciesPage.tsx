@@ -219,26 +219,24 @@ export function PoliciesPage() {
 							}
 						/>
 					) : (
-						<div className="border">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Policy</TableHead>
-										<TableHead>Used as</TableHead>
-										<TableHead>Graphs</TableHead>
-										<TableHead>Models</TableHead>
-										<TableHead>Files</TableHead>
-										<TableHead>Tools</TableHead>
-										<TableHead>Attached to</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{policies.data.map((p) => (
-										<PolicyRow key={p.id} policy={p} />
-									))}
-								</TableBody>
-							</Table>
-						</div>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Policy</TableHead>
+									<TableHead>Used as</TableHead>
+									<TableHead>Graphs</TableHead>
+									<TableHead>Models</TableHead>
+									<TableHead>Files</TableHead>
+									<TableHead>Tools</TableHead>
+									<TableHead>Attached to</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{policies.data.map((p) => (
+									<PolicyRow key={p.id} policy={p} />
+								))}
+							</TableBody>
+						</Table>
 					)}
 					<p className="text-muted-foreground text-sm">
 						A job is attached to an agent. A cap is attached to an LLM provider

@@ -68,84 +68,80 @@ export function SkillsTab({ agent }: { agent: Agent }) {
 		return <ErrorAlert error={skills.error} onRetry={() => skills.refetch()} />;
 	return (
 		<div className="flex flex-col gap-4">
-			<div className="border">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Skill</TableHead>
-							<TableHead>Tool</TableHead>
-							<TableHead>Verb</TableHead>
-							<TableHead>Its job</TableHead>
-							<TableHead>Proposes</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{skills.data.flatMap((s) =>
-							s.tools.map((t, i) => {
-								const mode = jobMode(t.name);
-								return (
-									<TableRow key={`${s.name}-${t.name}`}>
-										{i === 0 && (
-											<TableCell rowSpan={s.tools.length} className="align-top">
-												<span className="flex items-center gap-2">
-													<Checkbox
-														id={`skill-${s.name}`}
-														checked={held.has(s.name)}
-														onCheckedChange={(on) =>
-															toggle(s.name, on === true)
-														}
-													/>
-													<label
-														htmlFor={`skill-${s.name}`}
-														className="flex flex-col"
-													>
-														<span className="font-mono font-semibold">
-															{s.name}
-														</span>
-														<span className="text-muted-foreground text-sm">
-															{s.title}
-														</span>
-													</label>
-												</span>
-											</TableCell>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Skill</TableHead>
+						<TableHead>Tool</TableHead>
+						<TableHead>Verb</TableHead>
+						<TableHead>Its job</TableHead>
+						<TableHead>Proposes</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{skills.data.flatMap((s) =>
+						s.tools.map((t, i) => {
+							const mode = jobMode(t.name);
+							return (
+								<TableRow key={`${s.name}-${t.name}`}>
+									{i === 0 && (
+										<TableCell rowSpan={s.tools.length} className="align-top">
+											<span className="flex items-center gap-2">
+												<Checkbox
+													id={`skill-${s.name}`}
+													checked={held.has(s.name)}
+													onCheckedChange={(on) => toggle(s.name, on === true)}
+												/>
+												<label
+													htmlFor={`skill-${s.name}`}
+													className="flex flex-col"
+												>
+													<span className="font-mono font-semibold">
+														{s.name}
+													</span>
+													<span className="text-muted-foreground text-sm">
+														{s.title}
+													</span>
+												</label>
+											</span>
+										</TableCell>
+									)}
+									<TableCell>
+										<span className="font-mono text-sm">{t.name}</span>
+										<div className="text-muted-foreground text-xs">
+											{t.description}
+										</div>
+									</TableCell>
+									<TableCell>
+										<Badge
+											variant="soft"
+											size="xs"
+											tone={t.verb === "write" ? "warning" : "info"}
+										>
+											{t.verb}
+										</Badge>
+									</TableCell>
+									<TableCell>
+										{mode ? (
+											<ModeBadge mode={mode} />
+										) : (
+											<span className="text-muted-foreground text-sm">—</span>
 										)}
-										<TableCell>
-											<span className="font-mono text-sm">{t.name}</span>
-											<div className="text-muted-foreground text-xs">
-												{t.description}
-											</div>
+									</TableCell>
+									{i === 0 && (
+										<TableCell
+											rowSpan={s.tools.length}
+											className="align-top font-mono text-muted-foreground text-sm"
+										>
+											{s.kinds.length ? s.kinds.join(" · ") : "—"}
 										</TableCell>
-										<TableCell>
-											<Badge
-												variant="soft"
-												size="xs"
-												tone={t.verb === "write" ? "warning" : "info"}
-											>
-												{t.verb}
-											</Badge>
-										</TableCell>
-										<TableCell>
-											{mode ? (
-												<ModeBadge mode={mode} />
-											) : (
-												<span className="text-muted-foreground text-sm">—</span>
-											)}
-										</TableCell>
-										{i === 0 && (
-											<TableCell
-												rowSpan={s.tools.length}
-												className="align-top font-mono text-muted-foreground text-sm"
-											>
-												{s.kinds.length ? s.kinds.join(" · ") : "—"}
-											</TableCell>
-										)}
-									</TableRow>
-								);
-							}),
-						)}
-					</TableBody>
-				</Table>
-			</div>
+									)}
+								</TableRow>
+							);
+						}),
+					)}
+				</TableBody>
+			</Table>
 			<Note icon={<Info />}>
 				The LLM is offered only these skills' tools, so without a propose skill
 				it cannot propose, even when asked.{" "}

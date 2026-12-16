@@ -99,78 +99,72 @@ export function PublishDialog({
 									What it changes · {check.data.staged.length} · against{" "}
 									{model.active ? `v${model.active}` : "nothing published"}
 								</Eyebrow>
-								<div className="rounded-control border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Change</TableHead>
-												<TableHead>Where</TableHead>
-												<TableHead>Was</TableHead>
-												<TableHead>Becomes</TableHead>
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Change</TableHead>
+											<TableHead>Where</TableHead>
+											<TableHead>Was</TableHead>
+											<TableHead>Becomes</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{check.data.staged.map((c) => (
+											<TableRow key={`${c.kind}:${c.target}:${c.where}`}>
+												<TableCell className="text-muted-foreground">
+													{c.kind}
+												</TableCell>
+												<TableCell className="font-mono">{c.where}</TableCell>
+												<TableCell className="text-muted-foreground">
+													{c.before ?? "—"}
+												</TableCell>
+												<TableCell>{c.after ?? "—"}</TableCell>
 											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{check.data.staged.map((c) => (
-												<TableRow key={`${c.kind}:${c.target}:${c.where}`}>
-													<TableCell className="text-muted-foreground">
-														{c.kind}
-													</TableCell>
-													<TableCell className="font-mono">{c.where}</TableCell>
-													<TableCell className="text-muted-foreground">
-														{c.before ?? "—"}
-													</TableCell>
-													<TableCell>{c.after ?? "—"}</TableCell>
-												</TableRow>
-											))}
-										</TableBody>
-									</Table>
-								</div>
+										))}
+									</TableBody>
+								</Table>
 							</section>
 							<section className="flex flex-col gap-2">
 								<Eyebrow>
 									Edits · {edits.data?.length ?? 0} · each with who made it
 								</Eyebrow>
-								<div className="rounded-control border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>When</TableHead>
-												<TableHead>Change</TableHead>
-												<TableHead>Who</TableHead>
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{(edits.data ?? []).map((c) => {
-												const words = describeChange(c);
-												return (
-													<TableRow key={c.id}>
-														<TableCell className="text-muted-foreground text-sm">
-															{when(c.created_at)}
-														</TableCell>
-														<TableCell>
-															<span className="font-semibold">
-																{words.what}
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>When</TableHead>
+											<TableHead>Change</TableHead>
+											<TableHead>Who</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{(edits.data ?? []).map((c) => {
+											const words = describeChange(c);
+											return (
+												<TableRow key={c.id}>
+													<TableCell className="text-muted-foreground text-sm">
+														{when(c.created_at)}
+													</TableCell>
+													<TableCell>
+														<span className="font-semibold">{words.what}</span>
+														{c.op === "change" && (
+															<span className="text-muted-foreground">
+																{" "}
+																· {words.was} → {words.became}
 															</span>
-															{c.op === "change" && (
-																<span className="text-muted-foreground">
-																	{" "}
-																	· {words.was} → {words.became}
-																</span>
-															)}
-														</TableCell>
-														<TableCell>
-															<Who
-																name={c.actor}
-																apiKey={c.actor_kind === "api_key"}
-																assistant={c.proposal_id != null}
-															/>
-														</TableCell>
-													</TableRow>
-												);
-											})}
-										</TableBody>
-									</Table>
-								</div>
+														)}
+													</TableCell>
+													<TableCell>
+														<Who
+															name={c.actor}
+															apiKey={c.actor_kind === "api_key"}
+															assistant={c.proposal_id != null}
+														/>
+													</TableCell>
+												</TableRow>
+											);
+										})}
+									</TableBody>
+								</Table>
 							</section>
 
 							{blocked && (

@@ -109,60 +109,58 @@ function EventsList({
 							{count(events.length, "event")}
 						</span>
 					</div>
-					<div className="border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead className="w-24">When</TableHead>
-									<TableHead>What</TableHead>
-									<TableHead>Who</TableHead>
-									<TableHead />
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{events.map((e) => {
-									const view = describeEvent(e, graph);
-									const Icon = view.icon;
-									return (
-										<TableRow key={e.id}>
-											<TableCell className="text-muted-foreground text-sm">
-												{when(e.occurred_at)}
-											</TableCell>
-											<TableCell>
-												<span className="flex items-center gap-2.5">
-													<span
-														className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${view.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}
-													>
-														<Icon className="size-3.5" aria-hidden />
-													</span>
-													<span className="flex flex-col">
-														<span className="font-semibold">{view.what}</span>
-														{view.detail && (
-															<span className="text-muted-foreground text-sm">
-																{view.detail}
-															</span>
-														)}
-													</span>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead className="w-24">When</TableHead>
+								<TableHead>What</TableHead>
+								<TableHead>Who</TableHead>
+								<TableHead />
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{events.map((e) => {
+								const view = describeEvent(e, graph);
+								const Icon = view.icon;
+								return (
+									<TableRow key={e.id}>
+										<TableCell className="text-muted-foreground text-sm">
+											{when(e.occurred_at)}
+										</TableCell>
+										<TableCell>
+											<span className="flex items-center gap-2.5">
+												<span
+													className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${view.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}
+												>
+													<Icon className="size-3.5" aria-hidden />
 												</span>
-											</TableCell>
-											<TableCell>
-												<Who
-													name={e.username}
-													apiKey={e.via === "api_key"}
-													assistant={e.action.startsWith("proposal_")}
-												/>
-											</TableCell>
-											<TableCell className="text-right">
-												{view.link && (
-													<Link to={view.link.to}>{view.link.label}</Link>
-												)}
-											</TableCell>
-										</TableRow>
-									);
-								})}
-							</TableBody>
-						</Table>
-					</div>
+												<span className="flex flex-col">
+													<span className="font-semibold">{view.what}</span>
+													{view.detail && (
+														<span className="text-muted-foreground text-sm">
+															{view.detail}
+														</span>
+													)}
+												</span>
+											</span>
+										</TableCell>
+										<TableCell>
+											<Who
+												name={e.username}
+												apiKey={e.via === "api_key"}
+												assistant={e.action.startsWith("proposal_")}
+											/>
+										</TableCell>
+										<TableCell className="text-right">
+											{view.link && (
+												<Link to={view.link.to}>{view.link.label}</Link>
+											)}
+										</TableCell>
+									</TableRow>
+								);
+							})}
+						</TableBody>
+					</Table>
 				</section>
 			))}
 			{(after.length > 0 || next < data.total) && (

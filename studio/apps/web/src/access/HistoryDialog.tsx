@@ -67,7 +67,7 @@ export function HistoryDialog({
 				) : history.isError ? (
 					<ErrorAlert error={history.error} onRetry={() => history.refetch()} />
 				) : (
-					<div className="max-h-96 overflow-auto border">
+					<div className="max-h-96 overflow-auto">
 						<Table>
 							<TableHeader>
 								<TableRow>

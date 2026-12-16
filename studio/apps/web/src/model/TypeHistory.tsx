@@ -46,7 +46,7 @@ export function TypeHistory({
 		);
 	return (
 		<>
-			<div className="overflow-x-auto border">
+			<div className="overflow-x-auto">
 				<Table>
 					<TableHeader>
 						<TableRow>

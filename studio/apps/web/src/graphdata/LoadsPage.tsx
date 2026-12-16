@@ -214,78 +214,73 @@ export function LoadsPage() {
 				/>
 			)}
 			{loads.data && loads.data.loads.length > 0 && (
-				<div className="border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>When</TableHead>
-								<TableHead>File or source</TableHead>
-								<TableHead>Into</TableHead>
-								<TableHead>How</TableHead>
-								<TableHead>By</TableHead>
-								<TableHead className="text-right">Written</TableHead>
-								<TableHead className="text-right">Refused</TableHead>
-								<TableHead>State</TableHead>
-								<TableHead />
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{loads.data.loads.map((l) => (
-								<TableRow key={l.id}>
-									<TableCell className="text-muted-foreground text-sm">
-										{when(l.created_at)}
-									</TableCell>
-									<TableCell>
-										<Link
-											className="font-mono"
-											to={modelPaths.load(graph, l.id)}
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>When</TableHead>
+							<TableHead>File or source</TableHead>
+							<TableHead>Into</TableHead>
+							<TableHead>How</TableHead>
+							<TableHead>By</TableHead>
+							<TableHead className="text-right">Written</TableHead>
+							<TableHead className="text-right">Refused</TableHead>
+							<TableHead>State</TableHead>
+							<TableHead />
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{loads.data.loads.map((l) => (
+							<TableRow key={l.id}>
+								<TableCell className="text-muted-foreground text-sm">
+									{when(l.created_at)}
+								</TableCell>
+								<TableCell>
+									<Link className="font-mono" to={modelPaths.load(graph, l.id)}>
+										{l.source}
+									</Link>
+								</TableCell>
+								<TableCell>
+									{l.model} › {l.type}
+								</TableCell>
+								<TableCell className="text-muted-foreground">
+									{HOW[l.how]}
+								</TableCell>
+								<TableCell>{l.by ?? "—"}</TableCell>
+								<TableCell className="text-right">
+									{l.how === "undo"
+										? l.removed.toLocaleString()
+										: l.written.toLocaleString()}
+								</TableCell>
+								<TableCell
+									className={`text-right ${l.refused ? "text-warning" : "text-muted-foreground"}`}
+								>
+									{l.refused.toLocaleString()}
+								</TableCell>
+								<TableCell>
+									<LoadStateText load={l} />
+								</TableCell>
+								<TableCell className="text-right">
+									{l.refused > 0 && FROM_A_SOURCE.has(l.how) && (
+										<Button
+											size="xs"
+											variant="ghost"
+											onClick={() =>
+												void download(
+													graph,
+													l.id,
+													"refusals.csv",
+													`${l.source}-refused.csv`,
+												)
+											}
 										>
-											{l.source}
-										</Link>
-									</TableCell>
-									<TableCell>
-										{l.model} › {l.type}
-									</TableCell>
-									<TableCell className="text-muted-foreground">
-										{HOW[l.how]}
-									</TableCell>
-									<TableCell>{l.by ?? "—"}</TableCell>
-									<TableCell className="text-right">
-										{l.how === "undo"
-											? l.removed.toLocaleString()
-											: l.written.toLocaleString()}
-									</TableCell>
-									<TableCell
-										className={`text-right ${l.refused ? "text-warning" : "text-muted-foreground"}`}
-									>
-										{l.refused.toLocaleString()}
-									</TableCell>
-									<TableCell>
-										<LoadStateText load={l} />
-									</TableCell>
-									<TableCell className="text-right">
-										{l.refused > 0 && FROM_A_SOURCE.has(l.how) && (
-											<Button
-												size="xs"
-												variant="ghost"
-												onClick={() =>
-													void download(
-														graph,
-														l.id,
-														"refusals.csv",
-														`${l.source}-refused.csv`,
-													)
-												}
-											>
-												<Download /> Refused rows
-											</Button>
-										)}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+											<Download /> Refused rows
+										</Button>
+									)}
+								</TableCell>
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
 			)}
 			{loads.data && (after.length > 0 || loads.data.next) && (
 				<div className="flex justify-end gap-2">

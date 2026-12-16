@@ -127,31 +127,29 @@ export function HandPreview({
 				/>
 			</MetricGrid>
 			{preview.refusals.length > 0 && (
-				<div className="border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Record</TableHead>
-								<TableHead>Why it is refused</TableHead>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Record</TableHead>
+							<TableHead>Why it is refused</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{preview.refusals.map((r) => (
+							<TableRow key={`${r.row}:${r.code}:${r.property ?? ""}`}>
+								<TableCell className="font-mono font-semibold">
+									{r.record_key ?? "—"}
+								</TableCell>
+								<TableCell>
+									<span className="inline-flex items-center gap-1.5">
+										<StatusDot tone="warning" size="xs" />
+										{r.message}
+									</span>
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{preview.refusals.map((r) => (
-								<TableRow key={`${r.row}:${r.code}:${r.property ?? ""}`}>
-									<TableCell className="font-mono font-semibold">
-										{r.record_key ?? "—"}
-									</TableCell>
-									<TableCell>
-										<span className="inline-flex items-center gap-1.5">
-											<StatusDot tone="warning" size="xs" />
-											{r.message}
-										</span>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</div>
 	);

@@ -225,56 +225,54 @@ export function EventsPage() {
 							/>
 						) : (
 							<>
-								<div className="border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Time</TableHead>
-												<TableHead>Kind</TableHead>
-												<TableHead>To</TableHead>
-												<TableHead>Carried</TableHead>
-												<TableHead />
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{events.data.events.map((e) => (
-												<TableRow
-													key={e.id}
-													data-state={open === e.id ? "selected" : undefined}
-													className="cursor-pointer"
-													onClick={() => set("event", e.id)}
-												>
-													<TableCell className="whitespace-nowrap tabular-nums">
-														<button
-															type="button"
-															className="text-muted-foreground text-sm hover:underline"
-															onClick={() => set("event", e.id)}
-														>
-															{clock(e.created_at)}
-														</button>
-													</TableCell>
-													<TableCell>
-														<StepKind
-															kind={e.kind}
-															refused={e.state === "refused"}
-														/>
-													</TableCell>
-													<TableCell className="whitespace-nowrap font-mono">
-														{e.destination ?? "—"}
-													</TableCell>
-													<TableCell className="w-full max-w-0 truncate">
-														{carried(e)}
-													</TableCell>
-													<TableCell
-														className={`whitespace-nowrap ${TONE[e.state]}`}
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Time</TableHead>
+											<TableHead>Kind</TableHead>
+											<TableHead>To</TableHead>
+											<TableHead>Carried</TableHead>
+											<TableHead />
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{events.data.events.map((e) => (
+											<TableRow
+												key={e.id}
+												data-state={open === e.id ? "selected" : undefined}
+												className="cursor-pointer"
+												onClick={() => set("event", e.id)}
+											>
+												<TableCell className="whitespace-nowrap tabular-nums">
+													<button
+														type="button"
+														className="text-muted-foreground text-sm hover:underline"
+														onClick={() => set("event", e.id)}
 													>
-														{STATES.find((s) => s.value === e.state)?.label}
-													</TableCell>
-												</TableRow>
-											))}
-										</TableBody>
-									</Table>
-								</div>
+														{clock(e.created_at)}
+													</button>
+												</TableCell>
+												<TableCell>
+													<StepKind
+														kind={e.kind}
+														refused={e.state === "refused"}
+													/>
+												</TableCell>
+												<TableCell className="whitespace-nowrap font-mono">
+													{e.destination ?? "—"}
+												</TableCell>
+												<TableCell className="w-full max-w-0 truncate">
+													{carried(e)}
+												</TableCell>
+												<TableCell
+													className={`whitespace-nowrap ${TONE[e.state]}`}
+												>
+													{STATES.find((s) => s.value === e.state)?.label}
+												</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
 								<Pager
 									page={filters.page}
 									total={events.data.total}

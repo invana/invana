@@ -155,105 +155,100 @@ export function FixDialog({
 						)}
 						{!onPreview && shape && records.length === keys.length && (
 							<>
-								<div className="border">
-									<Table>
-										<TableHeader>
-											<TableRow>
-												<TableHead>Property</TableHead>
-												<TableHead>Range</TableHead>
-												<TableHead>
-													{many ? "Now, across them" : "Now"}
-												</TableHead>
-												<TableHead>New value</TableHead>
-												<TableHead>
-													<span className="sr-only">Clear</span>
-												</TableHead>
-											</TableRow>
-										</TableHeader>
-										<TableBody>
-											{shape.properties.map((p) => {
-												const value = edits[p.name];
-												const cleared = p.name in edits && value === CLEARED;
-												return (
-													<TableRow
-														key={p.name}
-														className={p.name in edits ? "bg-accent" : ""}
-													>
-														<TableCell className="font-semibold">
-															{p.name}
-															{p.key ? (
-																<span className="font-normal text-muted-foreground text-sm">
-																	{" "}
-																	key
-																</span>
-															) : null}
-														</TableCell>
-														<TableCell className="text-muted-foreground">
-															{p.range}
-														</TableCell>
-														<TableCell className="font-mono">
-															{now(p.name)}
-														</TableCell>
-														<TableCell>
-															{p.key ? (
-																<span className="text-muted-foreground text-sm">
-																	The key stays; to rename, add a record and
-																	merge
-																</span>
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Property</TableHead>
+											<TableHead>Range</TableHead>
+											<TableHead>{many ? "Now, across them" : "Now"}</TableHead>
+											<TableHead>New value</TableHead>
+											<TableHead>
+												<span className="sr-only">Clear</span>
+											</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{shape.properties.map((p) => {
+											const value = edits[p.name];
+											const cleared = p.name in edits && value === CLEARED;
+											return (
+												<TableRow
+													key={p.name}
+													className={p.name in edits ? "bg-accent" : ""}
+												>
+													<TableCell className="font-semibold">
+														{p.name}
+														{p.key ? (
+															<span className="font-normal text-muted-foreground text-sm">
+																{" "}
+																key
+															</span>
+														) : null}
+													</TableCell>
+													<TableCell className="text-muted-foreground">
+														{p.range}
+													</TableCell>
+													<TableCell className="font-mono">
+														{now(p.name)}
+													</TableCell>
+													<TableCell>
+														{p.key ? (
+															<span className="text-muted-foreground text-sm">
+																The key stays; to rename, add a record and merge
+															</span>
+														) : (
+															<FormField.ObjectField
+																control={form.control}
+																name="fix"
+																fields={[
+																	{
+																		name: p.name,
+																		type: "text",
+																		label: `New ${p.name}`,
+																		hideLabel: true,
+																		placeholder: cleared
+																			? "Cleared"
+																			: "Leave as it is",
+																		disabled: cleared,
+																	},
+																]}
+																labelPosition="top"
+																columns={1}
+																onFieldChange={(name, v) =>
+																	set(name, String(v))
+																}
+															/>
+														)}
+													</TableCell>
+													<TableCell>
+														{!p.key &&
+															(cleared ? (
+																<Button
+																	size="xs"
+																	variant="ghost"
+																	onClick={() => set(p.name, "")}
+																>
+																	Keep
+																</Button>
 															) : (
-																<FormField.ObjectField
-																	control={form.control}
-																	name="fix"
-																	fields={[
-																		{
-																			name: p.name,
-																			type: "text",
-																			label: `New ${p.name}`,
-																			hideLabel: true,
-																			placeholder: cleared
-																				? "Cleared"
-																				: "Leave as it is",
-																			disabled: cleared,
-																		},
-																	]}
-																	labelPosition="top"
-																	columns={1}
-																	onFieldChange={(name, v) =>
-																		set(name, String(v))
-																	}
-																/>
-															)}
-														</TableCell>
-														<TableCell>
-															{!p.key &&
-																(cleared ? (
-																	<Button
-																		size="xs"
-																		variant="ghost"
-																		onClick={() => set(p.name, "")}
-																	>
-																		Keep
-																	</Button>
-																) : (
-																	<Button
-																		size="xs"
-																		variant="ghost"
-																		aria-label={`Clear ${p.name}`}
-																		onClick={() => {
-																			set(p.name, CLEARED);
-																			form.setValue(`fix.${p.name}`, "");
-																		}}
-																	>
-																		Clear
-																	</Button>
-																))}
-														</TableCell>
-													</TableRow>
-												);
-											})}
-										</TableBody>
-									</Table>
-								</div>
+																<Button
+																	size="xs"
+																	variant="ghost"
+																	aria-label={`Clear ${p.name}`}
+																	onClick={() => {
+																		set(p.name, CLEARED);
+																		form.setValue(`fix.${p.name}`, "");
+																	}}
+																>
+																	Clear
+																</Button>
+															))}
+													</TableCell>
+												</TableRow>
+											);
+										})}
+									</TableBody>
+								</Table>
 								<p className="text-muted-foreground text-sm">
 									Only the fields you type are written
 									{many ? ", on every record" : ""}. Clear removes the value; a

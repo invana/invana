@@ -78,40 +78,36 @@ export function Drift({ graph, model }: { graph: string; model?: string }) {
 					description="The models and the database agree."
 				/>
 			) : (
-				<div className="rounded-control border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Finding</TableHead>
-								{model === undefined && <TableHead>Model</TableHead>}
-								<TableHead>Where</TableHead>
-								<TableHead>What</TableHead>
-								<TableHead />
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead>Finding</TableHead>
+							{model === undefined && <TableHead>Model</TableHead>}
+							<TableHead>Where</TableHead>
+							<TableHead>What</TableHead>
+							<TableHead />
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{findings.map((f) => (
+							<TableRow key={`${f.kind}:${f.model ?? ""}:${f.where}`}>
+								<TableCell>
+									<Badge tone={KIND[f.kind].tone}>{KIND[f.kind].text}</Badge>
+								</TableCell>
+								{model === undefined && (
+									<TableCell className="text-muted-foreground">
+										{f.model ?? "—"}
+									</TableCell>
+								)}
+								<TableCell className="font-semibold">{f.where}</TableCell>
+								<TableCell>{f.message}</TableCell>
+								<TableCell className="text-right">
+									{FindingAction && <FindingAction graph={graph} finding={f} />}
+								</TableCell>
 							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{findings.map((f) => (
-								<TableRow key={`${f.kind}:${f.model ?? ""}:${f.where}`}>
-									<TableCell>
-										<Badge tone={KIND[f.kind].tone}>{KIND[f.kind].text}</Badge>
-									</TableCell>
-									{model === undefined && (
-										<TableCell className="text-muted-foreground">
-											{f.model ?? "—"}
-										</TableCell>
-									)}
-									<TableCell className="font-semibold">{f.where}</TableCell>
-									<TableCell>{f.message}</TableCell>
-									<TableCell className="text-right">
-										{FindingAction && (
-											<FindingAction graph={graph} finding={f} />
-										)}
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</div>
+						))}
+					</TableBody>
+				</Table>
 			)}
 		</div>
 	);

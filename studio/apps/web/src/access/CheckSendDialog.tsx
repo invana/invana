@@ -116,7 +116,7 @@ export function CheckSendDialog({
 				) : !m ? (
 					<Loading />
 				) : (
-					<div className="overflow-x-auto border">
+					<div className="overflow-x-auto">
 						<Table className="table-fixed [&_td]:whitespace-normal">
 							<TableHeader>
 								<TableRow>

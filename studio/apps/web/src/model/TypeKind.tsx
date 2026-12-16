@@ -138,7 +138,7 @@ export function InheritedProperties({
 			<h2 id="inherited-title" className="font-semibold">
 				Inherited · {node.inherited.length}
 			</h2>
-			<div className="overflow-x-auto rounded-control border">
+			<div className="overflow-x-auto">
 				<Table>
 					<TableHeader>
 						<TableRow>

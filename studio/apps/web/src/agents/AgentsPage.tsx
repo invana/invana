@@ -85,93 +85,89 @@ export function AgentsPage() {
 						/>
 					) : (
 						<>
-							<div className="border">
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Agent</TableHead>
-											<TableHead>Access policy</TableHead>
-											<TableHead>LLM</TableHead>
-											<TableHead>Runs · 30 d</TableHead>
-											<TableHead>Last run</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{agents.data.map((a) => (
-											<TableRow key={a.id}>
-												<TableCell>
-													<Link
-														to={agentPaths.agent(a.id)}
-														className="font-semibold hover:underline"
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Agent</TableHead>
+										<TableHead>Access policy</TableHead>
+										<TableHead>LLM</TableHead>
+										<TableHead>Runs · 30 d</TableHead>
+										<TableHead>Last run</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{agents.data.map((a) => (
+										<TableRow key={a.id}>
+											<TableCell>
+												<Link
+													to={agentPaths.agent(a.id)}
+													className="font-semibold hover:underline"
+												>
+													{a.name}
+												</Link>
+												{a.builtin_key && (
+													<Badge
+														variant="soft"
+														size="sm"
+														tone="info"
+														className="ml-2"
 													>
-														{a.name}
-													</Link>
-													{a.builtin_key && (
-														<Badge
-															variant="soft"
-															size="sm"
-															tone="info"
-															className="ml-2"
-														>
-															built in
-														</Badge>
-													)}
-													{a.created_at >= dayStart && (
-														<Badge
-															variant="soft"
-															size="sm"
-															tone="info"
-															className="ml-2"
-														>
-															new
-														</Badge>
-													)}
-													{a.builtin_key ? (
-														<div className="text-muted-foreground text-sm">
-															{BUILTINS[a.builtin_key as BuiltinKey]?.does}
-														</div>
-													) : a.created_at >= dayStart ? (
-														<div className="text-muted-foreground text-sm">
-															added {ago(a.created_at)}
-														</div>
-													) : null}
-													{a.refused_runs_since > 0 && a.sends_since && (
-														<div className="text-sm text-warning">
-															moved to {a.connection ?? "its LLM"} at{" "}
-															{when(a.sends_since)} · {a.refused_runs_since}{" "}
-															refused since
-														</div>
-													)}
-												</TableCell>
-												<TableCell>
-													<JobChip
-														job={a.job}
-														onOpen={
-															a.job
-																? () =>
-																		navigate(
-																			accessPaths.policy(
-																				a.job?.policy_id ?? "",
-																			),
-																		)
-																: undefined
-														}
-													/>
-												</TableCell>
-												<TableCell className="font-mono">
-													{llmLabel(a.connection, a.llm)}
-												</TableCell>
-												<TableCell className="tabular-nums">
-													{a.runs.toLocaleString()}
-												</TableCell>
-												<TableCell className="text-muted-foreground text-sm">
-													{a.last_run_at ? ago(a.last_run_at) : "never"}
-												</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-							</div>
+														built in
+													</Badge>
+												)}
+												{a.created_at >= dayStart && (
+													<Badge
+														variant="soft"
+														size="sm"
+														tone="info"
+														className="ml-2"
+													>
+														new
+													</Badge>
+												)}
+												{a.builtin_key ? (
+													<div className="text-muted-foreground text-sm">
+														{BUILTINS[a.builtin_key as BuiltinKey]?.does}
+													</div>
+												) : a.created_at >= dayStart ? (
+													<div className="text-muted-foreground text-sm">
+														added {ago(a.created_at)}
+													</div>
+												) : null}
+												{a.refused_runs_since > 0 && a.sends_since && (
+													<div className="text-sm text-warning">
+														moved to {a.connection ?? "its LLM"} at{" "}
+														{when(a.sends_since)} · {a.refused_runs_since}{" "}
+														refused since
+													</div>
+												)}
+											</TableCell>
+											<TableCell>
+												<JobChip
+													job={a.job}
+													onOpen={
+														a.job
+															? () =>
+																	navigate(
+																		accessPaths.policy(a.job?.policy_id ?? ""),
+																	)
+															: undefined
+													}
+												/>
+											</TableCell>
+											<TableCell className="font-mono">
+												{llmLabel(a.connection, a.llm)}
+											</TableCell>
+											<TableCell className="tabular-nums">
+												{a.runs.toLocaleString()}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{a.last_run_at ? ago(a.last_run_at) : "never"}
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
 							{(builtins > 0 || blind.length > 0 || moved) && (
 								<Note icon={<Info />}>
 									{builtins > 0 && (

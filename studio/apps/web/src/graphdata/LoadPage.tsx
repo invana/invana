@@ -174,55 +174,53 @@ function Changes({ graph, load }: { graph: string; load: LoadView }) {
 	if (!page.data) return <Loading />;
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="border">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Record</TableHead>
-							<TableHead>Change</TableHead>
-							<TableHead>Property</TableHead>
-							<TableHead>Before</TableHead>
-							<TableHead>After</TableHead>
-							<TableHead>Since</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{page.data.changes.map((c) => (
-							<TableRow key={c.id}>
-								<TableCell className="font-mono font-semibold">
-									{c.record_key}
-								</TableCell>
-								<TableCell>
-									<Badge
-										tone={c.kind === "created" ? "success" : "info"}
-										variant="soft"
-										size="xs"
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Record</TableHead>
+						<TableHead>Change</TableHead>
+						<TableHead>Property</TableHead>
+						<TableHead>Before</TableHead>
+						<TableHead>After</TableHead>
+						<TableHead>Since</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{page.data.changes.map((c) => (
+						<TableRow key={c.id}>
+							<TableCell className="font-mono font-semibold">
+								{c.record_key}
+							</TableCell>
+							<TableCell>
+								<Badge
+									tone={c.kind === "created" ? "success" : "info"}
+									variant="soft"
+									size="xs"
+								>
+									{c.kind}
+								</Badge>
+							</TableCell>
+							<TableCell>{c.property}</TableCell>
+							<TableCell className="font-mono text-muted-foreground">
+								{shown(c.before)}
+							</TableCell>
+							<TableCell className="font-mono">{shown(c.after)}</TableCell>
+							<TableCell className="text-sm">
+								{c.since ? (
+									<Link
+										className="text-warning"
+										to={modelPaths.load(graph, c.since.id)}
 									>
-										{c.kind}
-									</Badge>
-								</TableCell>
-								<TableCell>{c.property}</TableCell>
-								<TableCell className="font-mono text-muted-foreground">
-									{shown(c.before)}
-								</TableCell>
-								<TableCell className="font-mono">{shown(c.after)}</TableCell>
-								<TableCell className="text-sm">
-									{c.since ? (
-										<Link
-											className="text-warning"
-											to={modelPaths.load(graph, c.since.id)}
-										>
-											{c.since.source} · {when(c.since.at)}
-										</Link>
-									) : (
-										<span className="text-muted-foreground">—</span>
-									)}
-								</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</div>
+										{c.since.source} · {when(c.since.at)}
+									</Link>
+								) : (
+									<span className="text-muted-foreground">—</span>
+								)}
+							</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
 			<div className="flex justify-end gap-2">
 				<Button
 					size="sm"
@@ -257,30 +255,26 @@ function Refused({ graph, load }: { graph: string; load: LoadView }) {
 	if (!page.data) return <Loading />;
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="border">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Row</TableHead>
-							<TableHead>Record</TableHead>
-							<TableHead>Why it is refused</TableHead>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Row</TableHead>
+						<TableHead>Record</TableHead>
+						<TableHead>Why it is refused</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{page.data.refusals.map((r) => (
+						<TableRow key={r.id}>
+							<TableCell className="font-mono text-muted-foreground">
+								{r.row.toLocaleString()}
+							</TableCell>
+							<TableCell className="font-mono">{r.record_key ?? "—"}</TableCell>
+							<TableCell>{r.message}</TableCell>
 						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{page.data.refusals.map((r) => (
-							<TableRow key={r.id}>
-								<TableCell className="font-mono text-muted-foreground">
-									{r.row.toLocaleString()}
-								</TableCell>
-								<TableCell className="font-mono">
-									{r.record_key ?? "—"}
-								</TableCell>
-								<TableCell>{r.message}</TableCell>
-							</TableRow>
-						))}
-					</TableBody>
-				</Table>
-			</div>
+					))}
+				</TableBody>
+			</Table>
 			<div className="flex justify-end gap-2">
 				<Button
 					size="sm"
@@ -316,26 +310,24 @@ function Columns({ load }: { load: LoadView }) {
 	if (load.mapping.source) fed.set(load.mapping.source, "the source's key");
 	if (load.mapping.target) fed.set(load.mapping.target, "the target's key");
 	return (
-		<div className="border">
-			<Table>
-				<TableHeader>
-					<TableRow>
-						<TableHead>Column</TableHead>
-						<TableHead>Loaded into</TableHead>
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead>Column</TableHead>
+					<TableHead>Loaded into</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{load.columns.map((c) => (
+					<TableRow key={c}>
+						<TableCell className="font-mono">{c}</TableCell>
+						<TableCell className={fed.get(c) ? "" : "text-muted-foreground"}>
+							{fed.get(c) ?? "Not loaded"}
+						</TableCell>
 					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{load.columns.map((c) => (
-						<TableRow key={c}>
-							<TableCell className="font-mono">{c}</TableCell>
-							<TableCell className={fed.get(c) ? "" : "text-muted-foreground"}>
-								{fed.get(c) ?? "Not loaded"}
-							</TableCell>
-						</TableRow>
-					))}
-				</TableBody>
-			</Table>
-		</div>
+				))}
+			</TableBody>
+		</Table>
 	);
 }
 

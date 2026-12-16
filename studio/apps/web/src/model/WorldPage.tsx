@@ -219,7 +219,7 @@ function FilteredOn({ graph, world }: { graph: string; world: WorldInfo }) {
 					Nothing is filtered: every type it shows reads whole.
 				</p>
 			) : (
-				<div className="overflow-x-auto border">
+				<div className="overflow-x-auto">
 					<Table>
 						<TableHeader>
 							<TableRow>

@@ -443,7 +443,7 @@ function NameAndAttach({
 			</div>
 			<section className="flex flex-col gap-2">
 				<h2 className="font-semibold">Summary</h2>
-				<div className="overflow-x-auto border">
+				<div className="overflow-x-auto">
 					<Table>
 						<TableHeader>
 							<TableRow>

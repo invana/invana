@@ -49,52 +49,50 @@ function Rules({
 	tone?: "warning";
 }) {
 	return (
-		<div className="border">
-			<Table>
-				<TableHeader>
-					<TableRow>
-						<TableHead>Type</TableHead>
-						<TableHead>Rule</TableHead>
-						<TableHead>Property</TableHead>
-						<TableHead className="text-right">Nodes</TableHead>
-						<TableHead>Checked</TableHead>
-						<TableHead />
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead>Type</TableHead>
+					<TableHead>Rule</TableHead>
+					<TableHead>Property</TableHead>
+					<TableHead className="text-right">Nodes</TableHead>
+					<TableHead>Checked</TableHead>
+					<TableHead />
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{rows.map((c) => (
+					<TableRow key={`${c.model}.${c.type}.${c.property}.${c.rule}`}>
+						<TableCell>
+							<span className="flex items-center gap-2">
+								<span
+									aria-hidden
+									className="size-2 rounded-full"
+									style={{ background: dataVar(hueOf(c.model)) }}
+								/>
+								<b>{c.type}</b>
+								<span className="text-muted-foreground">{c.model}</span>
+							</span>
+						</TableCell>
+						<TableCell>{ruleText(c)}</TableCell>
+						<TableCell className="font-mono">{c.property}</TableCell>
+						<TableCell
+							className={`text-right ${tone === "warning" ? "font-semibold text-warning" : ""}`}
+						>
+							{c.breaking.toLocaleString()}
+						</TableCell>
+						<TableCell className="text-muted-foreground">
+							{when(c.checked_at)}
+						</TableCell>
+						<TableCell className="text-right">
+							<Link to={modelPaths.records(graph, c.model, c.type)}>
+								Open records
+							</Link>
+						</TableCell>
 					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{rows.map((c) => (
-						<TableRow key={`${c.model}.${c.type}.${c.property}.${c.rule}`}>
-							<TableCell>
-								<span className="flex items-center gap-2">
-									<span
-										aria-hidden
-										className="size-2 rounded-full"
-										style={{ background: dataVar(hueOf(c.model)) }}
-									/>
-									<b>{c.type}</b>
-									<span className="text-muted-foreground">{c.model}</span>
-								</span>
-							</TableCell>
-							<TableCell>{ruleText(c)}</TableCell>
-							<TableCell className="font-mono">{c.property}</TableCell>
-							<TableCell
-								className={`text-right ${tone === "warning" ? "font-semibold text-warning" : ""}`}
-							>
-								{c.breaking.toLocaleString()}
-							</TableCell>
-							<TableCell className="text-muted-foreground">
-								{when(c.checked_at)}
-							</TableCell>
-							<TableCell className="text-right">
-								<Link to={modelPaths.records(graph, c.model, c.type)}>
-									Open records
-								</Link>
-							</TableCell>
-						</TableRow>
-					))}
-				</TableBody>
-			</Table>
-		</div>
+				))}
+			</TableBody>
+		</Table>
 	);
 }
 

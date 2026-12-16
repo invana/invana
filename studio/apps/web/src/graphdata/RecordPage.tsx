@@ -116,49 +116,47 @@ export function RecordPage() {
 						<TabsTrigger value="history">History</TabsTrigger>
 					</TabsList>
 					<TabsContent value="values" className="flex flex-col gap-2">
-						<div className="border">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Property</TableHead>
-										<TableHead>Value</TableHead>
-										<TableHead>Range</TableHead>
-										<TableHead>Written by</TableHead>
-										<TableHead>When</TableHead>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Property</TableHead>
+									<TableHead>Value</TableHead>
+									<TableHead>Range</TableHead>
+									<TableHead>Written by</TableHead>
+									<TableHead>When</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{data.values.map((v) => (
+									<TableRow key={v.property}>
+										<TableCell className="font-semibold">
+											{v.property}
+										</TableCell>
+										<TableCell className="font-mono">
+											{shown(v.value)}
+										</TableCell>
+										<TableCell className="text-muted-foreground">
+											{v.range}
+										</TableCell>
+										<TableCell className="text-sm">
+											{v.written_by ? (
+												<Link to={modelPaths.load(graph, v.written_by.id)}>
+													{v.written_by.source}
+													{v.written_by.by ? ` · ${v.written_by.by}` : ""}
+												</Link>
+											) : (
+												<span className="text-muted-foreground">
+													Not by a load
+												</span>
+											)}
+										</TableCell>
+										<TableCell className="text-muted-foreground text-sm">
+											{when(v.written_by?.at)}
+										</TableCell>
 									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{data.values.map((v) => (
-										<TableRow key={v.property}>
-											<TableCell className="font-semibold">
-												{v.property}
-											</TableCell>
-											<TableCell className="font-mono">
-												{shown(v.value)}
-											</TableCell>
-											<TableCell className="text-muted-foreground">
-												{v.range}
-											</TableCell>
-											<TableCell className="text-sm">
-												{v.written_by ? (
-													<Link to={modelPaths.load(graph, v.written_by.id)}>
-														{v.written_by.source}
-														{v.written_by.by ? ` · ${v.written_by.by}` : ""}
-													</Link>
-												) : (
-													<span className="text-muted-foreground">
-														Not by a load
-													</span>
-												)}
-											</TableCell>
-											<TableCell className="text-muted-foreground text-sm">
-												{when(v.written_by?.at)}
-											</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
-						</div>
+								))}
+							</TableBody>
+						</Table>
 						<p className="text-muted-foreground text-sm">
 							Every value keeps the load that last wrote it. A property the
 							model does not declare is never shown.

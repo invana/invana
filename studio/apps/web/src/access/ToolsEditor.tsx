@@ -455,7 +455,7 @@ function InvanaTools({
 			}
 			hint="Allow until this policy names one"
 		>
-			<div className="overflow-x-auto border">
+			<div className="overflow-x-auto">
 				<Table>
 					<TableHeader>
 						<TableRow>

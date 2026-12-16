@@ -435,7 +435,7 @@ function ModelSection({
 					{model} has no published version, so it has no fields to list.
 				</p>
 			) : (
-				<div className="overflow-x-auto border">
+				<div className="overflow-x-auto">
 					<Table>
 						<TableHeader>
 							<TableRow>
@@ -680,7 +680,7 @@ export function ModelFieldsPanel({
 					{model} has no published version, so it has no fields to list.
 				</p>
 			) : (
-				<div className="overflow-x-auto border">
+				<div className="overflow-x-auto">
 					<Table>
 						<TableHeader>
 							<TableRow>

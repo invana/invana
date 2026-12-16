@@ -203,64 +203,59 @@ export function RunsView({ agent }: { agent?: string }) {
 				/>
 			) : (
 				<>
-					<div className="border">
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Started</TableHead>
-									{!agent && <TableHead>Agent</TableHead>}
-									<TableHead>From</TableHead>
-									<TableHead>Sent to</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead className="text-right">Steps</TableHead>
-									<TableHead className="text-right">Tokens</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{runs.data.runs.map((r) => (
-									<TableRow key={r.id}>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Started</TableHead>
+								{!agent && <TableHead>Agent</TableHead>}
+								<TableHead>From</TableHead>
+								<TableHead>Sent to</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead className="text-right">Steps</TableHead>
+								<TableHead className="text-right">Tokens</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{runs.data.runs.map((r) => (
+								<TableRow key={r.id}>
+									<TableCell>
+										<Link to={agentPaths.run(r.id)} className="hover:underline">
+											{started(r.created_at)}
+										</Link>
+									</TableCell>
+									{!agent && (
 										<TableCell>
-											<Link
-												to={agentPaths.run(r.id)}
-												className="hover:underline"
-											>
-												{started(r.created_at)}
-											</Link>
-										</TableCell>
-										{!agent && (
-											<TableCell>
-												<span className="inline-flex items-center gap-1.5 font-mono">
-													<Bot
-														className="size-3 text-muted-foreground"
-														aria-hidden
-													/>
-													{r.agent_id ? r.agent : "agent deleted"}
-													<span className="font-sans text-muted-foreground text-xs">
-														agent
-													</span>
+											<span className="inline-flex items-center gap-1.5 font-mono">
+												<Bot
+													className="size-3 text-muted-foreground"
+													aria-hidden
+												/>
+												{r.agent_id ? r.agent : "agent deleted"}
+												<span className="font-sans text-muted-foreground text-xs">
+													agent
 												</span>
-											</TableCell>
-										)}
-										<TableCell className="max-w-96 truncate">
-											{runFrom(r)}
+											</span>
 										</TableCell>
-										<TableCell className="font-mono">
-											{r.destination ?? "—"}
-										</TableCell>
-										<TableCell>
-											<RunState run={r} />
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{r.steps}
-										</TableCell>
-										<TableCell className="text-right tabular-nums">
-											{r.state === "running" ? "—" : r.tokens.toLocaleString()}
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-					</div>
+									)}
+									<TableCell className="max-w-96 truncate">
+										{runFrom(r)}
+									</TableCell>
+									<TableCell className="font-mono">
+										{r.destination ?? "—"}
+									</TableCell>
+									<TableCell>
+										<RunState run={r} />
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{r.steps}
+									</TableCell>
+									<TableCell className="text-right tabular-nums">
+										{r.state === "running" ? "—" : r.tokens.toLocaleString()}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
 					<Pager
 						page={filters.page}
 						total={runs.data.total}

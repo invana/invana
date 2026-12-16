@@ -238,68 +238,63 @@ export function CheckRaiseDialog({
 					) : impact.isError ? (
 						<ErrorAlert error={impact.error} onRetry={() => impact.refetch()} />
 					) : (
-						<div className="border">
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Destination</TableHead>
-										<TableHead className="whitespace-nowrap">
-											Agents that send there
-										</TableHead>
-										<TableHead>Gain</TableHead>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Destination</TableHead>
+									<TableHead className="whitespace-nowrap">
+										Agents that send there
+									</TableHead>
+									<TableHead>Gain</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{impact.data.map((g, i) => (
+									<TableRow key={`${g.destination_id}-${g.agent_id}`}>
+										<TableCell
+											className={
+												impact.data[i - 1]?.destination_id === g.destination_id
+													? "invisible"
+													: undefined
+											}
+										>
+											<ResourceChip
+												icon={<Server className="size-3" aria-hidden />}
+												name={g.destination}
+												kind={g.kind === "mcp" ? "MCP server" : "LLM provider"}
+												tag={{
+													label: g.private ? "Private" : "Cloud",
+													tone: g.private ? "success" : "warning",
+												}}
+											/>
+										</TableCell>
+										<TableCell>
+											<span className="whitespace-nowrap font-mono">
+												{g.agent}
+											</span>
+										</TableCell>
+										<TableCell
+											className={
+												g.nothing
+													? "text-muted-foreground text-sm"
+													: !g.private && g.agent_id !== agent
+														? "text-sm text-warning"
+														: "text-sm"
+											}
+										>
+											{gained(g, filesOnly)}
+										</TableCell>
 									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{impact.data.map((g, i) => (
-										<TableRow key={`${g.destination_id}-${g.agent_id}`}>
-											<TableCell
-												className={
-													impact.data[i - 1]?.destination_id ===
-													g.destination_id
-														? "invisible"
-														: undefined
-												}
-											>
-												<ResourceChip
-													icon={<Server className="size-3" aria-hidden />}
-													name={g.destination}
-													kind={
-														g.kind === "mcp" ? "MCP server" : "LLM provider"
-													}
-													tag={{
-														label: g.private ? "Private" : "Cloud",
-														tone: g.private ? "success" : "warning",
-													}}
-												/>
-											</TableCell>
-											<TableCell>
-												<span className="whitespace-nowrap font-mono">
-													{g.agent}
-												</span>
-											</TableCell>
-											<TableCell
-												className={
-													g.nothing
-														? "text-muted-foreground text-sm"
-														: !g.private && g.agent_id !== agent
-															? "text-sm text-warning"
-															: "text-sm"
-												}
-											>
-												{gained(g, filesOnly)}
-											</TableCell>
-										</TableRow>
-									))}
-									{impact.data.length === 0 && (
-										<TableRow>
-											<TableCell colSpan={3} className="text-muted-foreground">
-												Nothing is attached to it yet.
-											</TableCell>
-										</TableRow>
-									)}
-								</TableBody>
-							</Table>
-						</div>
+								))}
+								{impact.data.length === 0 && (
+									<TableRow>
+										<TableCell colSpan={3} className="text-muted-foreground">
+											Nothing is attached to it yet.
+										</TableCell>
+									</TableRow>
+								)}
+							</TableBody>
+						</Table>
 					)}
 				</div>
 				{leaks.length > 0 && (

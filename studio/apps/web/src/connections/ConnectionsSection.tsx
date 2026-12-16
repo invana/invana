@@ -140,62 +140,56 @@ export function ConnectionsSection({ go }: { go: (path: string) => void }) {
 			</div>
 
 			<TooltipProvider>
-				<div className="border border-border">
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead className={ONE_LINE}>Connection</TableHead>
-								<TableHead className={ONE_LINE}>Kind</TableHead>
-								<TableHead className={ONE_LINE}>Holds</TableHead>
+				<Table>
+					<TableHeader>
+						<TableRow>
+							<TableHead className={ONE_LINE}>Connection</TableHead>
+							<TableHead className={ONE_LINE}>Kind</TableHead>
+							<TableHead className={ONE_LINE}>Holds</TableHead>
 
-								<TableHead className={`${ONE_LINE} text-right`}>
-									Calls
-								</TableHead>
-								<TableHead className={`${ONE_LINE} text-right`}>
-									Failed
-								</TableHead>
-								<TableHead className={`${ONE_LINE} text-right`}>p95</TableHead>
-								<TableHead className={`${ONE_LINE} text-center`}>
-									Most used by
-								</TableHead>
-								<TableHead className={ONE_LINE}>Last used</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{groups.map(({ category, rows }) => (
-								<Fragment key={category}>
-									<TableRow className="bg-secondary hover:bg-secondary">
-										<TableCell colSpan={columns}>
-											<span className="font-semibold text-xs uppercase tracking-wider">
-												{CATEGORIES[category]}
-											</span>
-										</TableCell>
-									</TableRow>
-									{rows.map((c) => (
-										<Row
-											key={c.id}
-											connection={c}
-											kind={title(c.kind)}
-											icon={connectorIcon(c.kind, connector(c.kind)?.icon)}
-											usage={used(c.id) ?? null}
-											onOpen={() => go(`connections/${c.id}`)}
-										/>
-									))}
-								</Fragment>
-							))}
-							{shown.length === 0 && (
-								<TableRow>
-									<TableCell
-										colSpan={columns}
-										className="text-center text-muted-foreground"
-									>
-										No connection matches “{filter}”.
+							<TableHead className={`${ONE_LINE} text-right`}>Calls</TableHead>
+							<TableHead className={`${ONE_LINE} text-right`}>Failed</TableHead>
+							<TableHead className={`${ONE_LINE} text-right`}>p95</TableHead>
+							<TableHead className={`${ONE_LINE} text-center`}>
+								Most used by
+							</TableHead>
+							<TableHead className={ONE_LINE}>Last used</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{groups.map(({ category, rows }) => (
+							<Fragment key={category}>
+								<TableRow className="bg-secondary hover:bg-secondary">
+									<TableCell colSpan={columns}>
+										<span className="font-semibold text-xs uppercase tracking-wider">
+											{CATEGORIES[category]}
+										</span>
 									</TableCell>
 								</TableRow>
-							)}
-						</TableBody>
-					</Table>
-				</div>
+								{rows.map((c) => (
+									<Row
+										key={c.id}
+										connection={c}
+										kind={title(c.kind)}
+										icon={connectorIcon(c.kind, connector(c.kind)?.icon)}
+										usage={used(c.id) ?? null}
+										onOpen={() => go(`connections/${c.id}`)}
+									/>
+								))}
+							</Fragment>
+						))}
+						{shown.length === 0 && (
+							<TableRow>
+								<TableCell
+									colSpan={columns}
+									className="text-center text-muted-foreground"
+								>
+									No connection matches “{filter}”.
+								</TableCell>
+							</TableRow>
+						)}
+					</TableBody>
+				</Table>
 			</TooltipProvider>
 		</div>
 	);

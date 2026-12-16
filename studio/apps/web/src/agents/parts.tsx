@@ -184,74 +184,70 @@ export function LlmTable({
 	const showGets = job !== undefined;
 	return (
 		<RadioGroup value={value} onValueChange={onChange} aria-label={label}>
-			<div className="border">
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead className="w-8" />
-							<TableHead>LLM</TableHead>
-							{showGets && <TableHead>Where</TableHead>}
-							<TableHead>
-								{showGets
-									? "Its cap"
-									: "Its cap: the most that may be sent there"}
-							</TableHead>
-							{showGets && (
-								<TableHead>What this agent would get there</TableHead>
-							)}
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{offered.map((c) => {
-							const key = choiceKey(c);
-							const id = `llm-${key}`;
-							return (
-								<TableRow
-									key={key}
-									data-state={value === key ? "selected" : undefined}
-								>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead className="w-8" />
+						<TableHead>LLM</TableHead>
+						{showGets && <TableHead>Where</TableHead>}
+						<TableHead>
+							{showGets
+								? "Its cap"
+								: "Its cap: the most that may be sent there"}
+						</TableHead>
+						{showGets && <TableHead>What this agent would get there</TableHead>}
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{offered.map((c) => {
+						const key = choiceKey(c);
+						const id = `llm-${key}`;
+						return (
+							<TableRow
+								key={key}
+								data-state={value === key ? "selected" : undefined}
+							>
+								<TableCell>
+									<RadioGroupItem id={id} value={key} />
+								</TableCell>
+								<TableCell>
+									<label htmlFor={id}>
+										<Named
+											icon={<Sparkles aria-hidden />}
+											name={llmLabel(c.connection, c.llm)}
+											kind={c.default ? "LLM · your default" : "LLM"}
+										/>
+									</label>
+								</TableCell>
+								{showGets && (
 									<TableCell>
-										<RadioGroupItem id={id} value={key} />
+										<PlaceTag isPrivate={c.private} />
 									</TableCell>
-									<TableCell>
-										<label htmlFor={id}>
-											<Named
-												icon={<Sparkles aria-hidden />}
-												name={llmLabel(c.connection, c.llm)}
-												kind={c.default ? "LLM · your default" : "LLM"}
-											/>
-										</label>
-									</TableCell>
-									{showGets && (
-										<TableCell>
-											<PlaceTag isPrivate={c.private} />
-										</TableCell>
-									)}
-									<TableCell>
-										{c.cap ? (
-											<PolicyName name={c.cap} />
-										) : (
-											<span className="inline-flex items-center gap-2">
-												<SeesNothingTag />
-												<span className="text-muted-foreground text-sm">
-													no cap yet: nothing may be sent
-												</span>
+								)}
+								<TableCell>
+									{c.cap ? (
+										<PolicyName name={c.cap} />
+									) : (
+										<span className="inline-flex items-center gap-2">
+											<SeesNothingTag />
+											<span className="text-muted-foreground text-sm">
+												no cap yet: nothing may be sent
 											</span>
-										)}
-									</TableCell>
-									{showGets && (
-										<TableCell
-											className={`text-sm ${job ? getsTone(c.gets) : "text-destructive"}`}
-										>
-											{job ? gets(c, job.name) : "nothing: it has no job"}
-										</TableCell>
+										</span>
 									)}
-								</TableRow>
-							);
-						})}
-					</TableBody>
-				</Table>
-			</div>
+								</TableCell>
+								{showGets && (
+									<TableCell
+										className={`text-sm ${job ? getsTone(c.gets) : "text-destructive"}`}
+									>
+										{job ? gets(c, job.name) : "nothing: it has no job"}
+									</TableCell>
+								)}
+							</TableRow>
+						);
+					})}
+				</TableBody>
+			</Table>
 			{footnote && offered.length < choices.length && (
 				<p className="text-muted-foreground text-sm">
 					Only LLMs that take tools are listed.
