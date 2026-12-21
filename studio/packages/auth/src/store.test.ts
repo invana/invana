@@ -72,6 +72,38 @@ describe("createAuth", () => {
 		);
 	});
 
+	it("keeps the session when a refresh gets no answer or a 5xx", async () => {
+		const answers: (() => Promise<Response>)[] = [
+			async () =>
+				Response.json({
+					access_token: "token",
+					token_type: "bearer",
+					expires_in: 900,
+					user,
+				}),
+			async () => new Response(null, { status: 502 }),
+			async () => {
+				throw new TypeError("Failed to fetch");
+			},
+		];
+		let auth: ReturnType<typeof createAuth> | undefined;
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: () => (answers.shift() as () => Promise<Response>)(),
+			getAccessToken: () => auth?.getAccessToken() ?? null,
+			refresh: () => auth?.refresh() ?? Promise.resolve(false),
+		});
+		auth = createAuth(api);
+		await auth.signIn("ada", "right-password");
+
+		expect(await auth.refresh()).toBe(false);
+		expect(await auth.refresh()).toBe(false);
+		expect(auth.store.getState()).toMatchObject({
+			status: "signed-in",
+			accessToken: "token",
+		});
+	});
+
 	it("sends one refresh when two are asked for at once, as React's StrictMode does on load", async () => {
 		const seen: string[] = [];
 		const auth = setUp(seen);

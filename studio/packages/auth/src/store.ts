@@ -7,6 +7,10 @@
  * share it: the engine rotates the cookie on every refresh and treats a second
  * use of the old one as theft, so two at once would sign the user out.
  *
+ * Only the engine ends a session: a refresh it answers `401` signs the user out.
+ * A refresh with no answer or any other failure keeps the session as it is
+ * (still `loading` on a reload), so an engine that is down never signs anyone out.
+ *
  *   const auth = createAuth(api);
  *   await auth.signIn("ada", "…");   // null, or the message to show
  *   auth.store.getState().user;
@@ -31,7 +35,7 @@ export interface Auth {
 	store: StoreApi<SessionState>;
 	/** The token to send, or null when signed out. */
 	getAccessToken: () => string | null;
-	/** Renew the session from the refresh cookie; resolves to whether it worked. */
+	/** Renew the session from the refresh cookie; resolves to whether it worked, and only a `401` signs out. */
 	refresh: () => Promise<boolean>;
 	/** Sign in; resolves to null, or the message to show. */
 	signIn: (username: string, password: string) => Promise<string | null>;
@@ -63,11 +67,12 @@ export function createAuth(api: ApiClient): Auth {
 		refresh() {
 			refreshing ??= api
 				.POST("/api/auth/refresh")
-				.then(({ data }) => {
+				.then(({ data, response }) => {
 					if (data) signedIn(data);
-					else signedOut();
+					else if (response.status === 401) signedOut();
 					return data !== undefined;
 				})
+				.catch(() => false)
 				.finally(() => {
 					refreshing = null;
 				});

@@ -3,9 +3,11 @@
  *
  * The `h1` is the page's name, never the canvas toolbar's. The lead line holds counts from the
  * engine's numbers, worded with `count`; a page naming two scopes says which one it means. A short
- * lead (scope and counts) sits on the title row with `inline`; a sentence goes under the title.
+ * lead (scope and counts) sits on the title row with `inline`; a sentence goes under the title. While the engine
+ * can't be reached, `Stale` sits after the badges.
  */
 import type { ReactNode } from "react";
+import { StaleBadge } from "./Disconnected";
 
 /** "1 node type", "12 node types": one wording of a count, for every page. */
 export function count(n: number, noun: string, plural = `${noun}s`): string {
@@ -36,6 +38,7 @@ export function PageTitle({
 				<div className="flex min-w-0 flex-wrap items-center gap-2.5">
 					<h1 className="truncate text-[22px] font-semibold">{title}</h1>
 					{badges}
+					<StaleBadge />
 					{inline && hasLead && (
 						<div className="min-w-0 truncate text-muted-foreground">{lead}</div>
 					)}

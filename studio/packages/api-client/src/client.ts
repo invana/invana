@@ -4,9 +4,11 @@
  * Each request carries the current access token and the browser's cookies. A
  * 401 triggers one refresh — concurrent 401s share it — and the request is
  * retried once with the new token. Calls to `/api/auth/*` are never retried,
- * so a failed sign-in or refresh is returned as it is.
+ * so a failed sign-in or refresh is returned as it is. A call that gets no
+ * answer, or a `5xx`, is told to `onFailure`; what it means (one broken call or
+ * an engine that is down) is the caller's to find out.
  *
- *   const api = createApiClient({ baseUrl, getAccessToken, refresh });
+ *   const api = createApiClient({ baseUrl, getAccessToken, refresh, onFailure });
  *   const { data, error } = await api.GET("/api/auth/me");
  */
 import createClient, { type Client } from "openapi-fetch";
@@ -21,6 +23,8 @@ export interface ApiClientOptions {
 	getAccessToken: () => string | null;
 	/** Renew the access token; resolves to whether it worked. */
 	refresh: () => Promise<boolean>;
+	/** Told of every call that got no answer or a `5xx`; not of one the caller aborted. */
+	onFailure?: () => void;
 	/** The network; the browser's `fetch` unless a test passes its own. */
 	fetch?: (request: Request) => Promise<Response>;
 }
@@ -44,11 +48,20 @@ export function createApiClient<P extends {} = paths>(
 		return refreshing;
 	};
 
-	const send = (request: Request): Promise<Response> => {
+	const send = async (request: Request): Promise<Response> => {
 		const headers = new Headers(request.headers);
 		const token = options.getAccessToken();
 		if (token) headers.set("Authorization", `Bearer ${token}`);
-		return network(new Request(request, { headers, credentials: "include" }));
+		try {
+			const response = await network(
+				new Request(request, { headers, credentials: "include" }),
+			);
+			if (response.status >= 500) options.onFailure?.();
+			return response;
+		} catch (error) {
+			if (!request.signal.aborted) options.onFailure?.();
+			throw error;
+		}
 	};
 
 	const sessionFetch = async (request: Request): Promise<Response> => {
