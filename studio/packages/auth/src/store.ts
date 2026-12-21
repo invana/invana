@@ -11,6 +11,10 @@
  * A refresh with no answer or any other failure keeps the session as it is
  * (still `loading` on a reload), so an engine that is down never signs anyone out.
  *
+ * Signing out ends the session here at once, whether or not the engine answers. The refresh cookie is the
+ * engine's to revoke (page scripts cannot clear it), so until it has, a revoke is kept pending in storage and
+ * the next `refresh()` sends it instead of restoring the session.
+ *
  *   const auth = createAuth(api);
  *   await auth.signIn("ada", "…");   // null, or the message to show
  *   auth.store.getState().user;
@@ -39,13 +43,22 @@ export interface Auth {
 	refresh: () => Promise<boolean>;
 	/** Sign in; resolves to null, or the message to show. */
 	signIn: (username: string, password: string) => Promise<string | null>;
-	/** End the session here and on the engine. */
+	/** End the session here at once, and on the engine now or, if it can't be reached, on the next load. */
 	signOut: () => Promise<void>;
 	/** Show a changed user, such as a new display name, without signing in again. */
 	setUser: (user: User) => void;
 }
 
-export function createAuth(api: ApiClient): Auth {
+/** Where a sign-out the engine has not revoked yet is remembered, across reloads. */
+const LOGOUT_PENDING = "invana.logout-pending";
+
+/** What `createAuth` keeps a pending sign-out in: the browser's `localStorage` unless a test passes its own. */
+export type PendingStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function createAuth(
+	api: ApiClient,
+	storage: PendingStore | undefined = globalThis.localStorage,
+): Auth {
 	const store = createStore<SessionState>(() => ({
 		status: "loading",
 		user: null,
@@ -61,21 +74,37 @@ export function createAuth(api: ApiClient): Auth {
 		store.setState({ status: "signed-out", user: null, accessToken: null });
 	let refreshing: Promise<boolean> | null = null;
 
+	/** Ask the engine to revoke the refresh cookie; whether it did. Clears the pending mark when it did. */
+	const revoke = () =>
+		api.POST("/api/auth/logout").then(
+			({ response }) => {
+				if (response.ok) storage?.removeItem(LOGOUT_PENDING);
+				return response.ok;
+			},
+			() => false,
+		);
+
 	return {
 		store,
 		getAccessToken: () => store.getState().accessToken,
 		refresh() {
-			refreshing ??= api
-				.POST("/api/auth/refresh")
-				.then(({ data, response }) => {
-					if (data) signedIn(data);
-					else if (response.status === 401) signedOut();
-					return data !== undefined;
-				})
-				.catch(() => false)
-				.finally(() => {
-					refreshing = null;
-				});
+			refreshing ??= (
+				storage?.getItem(LOGOUT_PENDING)
+					? revoke().then(() => {
+							signedOut();
+							return false;
+						})
+					: api
+							.POST("/api/auth/refresh")
+							.then(({ data, response }) => {
+								if (data) signedIn(data);
+								else if (response.status === 401) signedOut();
+								return data !== undefined;
+							})
+							.catch(() => false)
+			).finally(() => {
+				refreshing = null;
+			});
 			return refreshing;
 		},
 		async signIn(username, password) {
@@ -83,6 +112,7 @@ export function createAuth(api: ApiClient): Auth {
 				body: { username, password },
 			});
 			if (data) {
+				storage?.removeItem(LOGOUT_PENDING);
 				signedIn(data);
 				return null;
 			}
@@ -90,8 +120,9 @@ export function createAuth(api: ApiClient): Auth {
 		},
 		setUser: (user) => store.setState({ user }),
 		async signOut() {
-			await api.POST("/api/auth/logout");
+			storage?.setItem(LOGOUT_PENDING, "1");
 			signedOut();
+			await revoke();
 		},
 	};
 }

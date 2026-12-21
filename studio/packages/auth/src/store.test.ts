@@ -104,6 +104,40 @@ describe("createAuth", () => {
 		});
 	});
 
+	it("signs out at once when the engine can't be reached, and revokes on the next load instead of restoring", async () => {
+		const seen: string[] = [];
+		const kept = new Map<string, string>();
+		const storage = {
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => void kept.set(key, value),
+			removeItem: (key: string) => void kept.delete(key),
+		};
+		let down = true;
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: async (request: Request) => {
+				if (down) throw new TypeError("Failed to fetch");
+				seen.push(new URL(request.url).pathname);
+				return new Response(null, { status: 204 });
+			},
+			getAccessToken: () => null,
+			refresh: async () => false,
+		});
+		const auth = createAuth(api, storage);
+		auth.store.setState({ status: "signed-in", user, accessToken: "token" });
+
+		await auth.signOut();
+		expect(auth.store.getState().status).toBe("signed-out");
+
+		down = false;
+		const reloaded = createAuth(api, storage);
+		expect(await reloaded.refresh()).toBe(false);
+
+		expect(seen).toEqual(["/api/auth/logout"]);
+		expect(reloaded.store.getState().status).toBe("signed-out");
+		expect(kept.size).toBe(0);
+	});
+
 	it("sends one refresh when two are asked for at once, as React's StrictMode does on load", async () => {
 		const seen: string[] = [];
 		const auth = setUp(seen);
