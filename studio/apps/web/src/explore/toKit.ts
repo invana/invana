@@ -552,11 +552,11 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 					icon: "more",
 					variant: "ghost",
 					menu: true,
-					options: [BOARD_MENU.fork, BOARD_MENU.rename, BOARD_MENU.delete],
+					options: [BOARD_MENU.rename, BOARD_MENU.fork, BOARD_MENU.delete],
 					optionLabels: {
 						[BOARD_MENU.fork]: "Fork",
 						[BOARD_MENU.rename]: "Rename",
-						[BOARD_MENU.delete]: "Delete board",
+						[BOARD_MENU.delete]: "Delete…",
 					},
 				},
 			],

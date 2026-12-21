@@ -31,6 +31,7 @@ import { RecordsIndex, RecordsPage } from "@/graphdata/RecordsPage";
 import { useLoadsTreeView, useRecordsTreeView } from "@/graphdata/tree";
 import { ConformancePage } from "@/model/ConformancePage";
 import { DatabasePage } from "@/model/DatabasePage";
+import { DraftedPage } from "@/model/DraftedPage";
 import { GlobalModelPage } from "@/model/GlobalModelPage";
 import { HealthOverviewPage } from "@/model/HealthOverviewPage";
 import { HistoryPage } from "@/model/HistoryPage";
@@ -193,7 +194,7 @@ const shellPages: RouteObject[] = [
 			},
 			{
 				path: "database",
-				handle: crumb("Database"),
+				handle: crumb("Health", "Database"),
 				element: <DatabasePage />,
 			},
 			{
@@ -203,17 +204,17 @@ const shellPages: RouteObject[] = [
 			},
 			{
 				path: "conformance",
-				handle: crumb("Conformance"),
+				handle: crumb("Health", "Conformance"),
 				element: <ConformancePage />,
 			},
 			{
 				path: "usage",
-				handle: crumb("Usage"),
+				handle: crumb("Health", "Usage"),
 				element: <UsagePage />,
 			},
 			{
 				path: "performance",
-				handle: crumb("Performance"),
+				handle: crumb("Health", "Performance"),
 				element: <PerformancePage />,
 			},
 			{
@@ -227,6 +228,13 @@ const shellPages: RouteObject[] = [
 					crumb: (p) => ["Models", p.model ?? ""],
 				} satisfies ShellHandle,
 				element: <ModelPage />,
+			},
+			{
+				path: "models/:model/drafted",
+				handle: {
+					crumb: (p) => ["Models", p.model ?? "", "Drafted from the data"],
+				} satisfies ShellHandle,
+				element: <DraftedPage />,
 			},
 			{
 				path: "models/:model/types/:type",
@@ -271,13 +279,14 @@ const shellPages: RouteObject[] = [
 				children: [
 					{
 						index: true,
-						handle: crumb("Loads"),
+						handle: crumb("Loads", "All loads"),
 						element: <LoadsPage />,
 					},
 					{
 						path: ":id",
 						handle: {
-							crumb: () => ["Loads", "A load"],
+							// LoadPage names the load's id by its source.
+							crumb: (p) => ["Loads", p.id ?? ""],
 						} satisfies ShellHandle,
 						element: <LoadPage />,
 					},

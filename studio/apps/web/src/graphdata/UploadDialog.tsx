@@ -41,14 +41,15 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { useEffect, useState } from "react";
+import { useAuth } from "@invana-studio/auth";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { ProblemAlert } from "@/app/ProblemAlert";
 import { useConnections, useDatasets } from "@/connections/queries";
 import { modelPaths } from "@/model/paths";
-import { useModel, useModels } from "@/model/queries";
+import { useGraph, useModel, useModels } from "@/model/queries";
 import { useSettingsRoute } from "@/settings/route";
-import { shown } from "./format";
+import { counted, shown } from "./format";
 import { LoadWarnings } from "./LoadWarnings";
 import {
 	discardLoad,
@@ -61,6 +62,7 @@ import {
 	useRunLoad,
 	useUpload,
 } from "./queries";
+import { COLUMN_CODES, RANGE_WORDS, reasonOf, sized } from "./words";
 
 type Step = "source" | "into" | "columns" | "preview";
 const STEPS: { id: Step; label: string }[] = [
@@ -84,6 +86,71 @@ function trail(at: Step): StageTrailStep[] {
 	}));
 }
 
+/** A section of the preview, headed in small capitals as the boards head them. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<section className="flex min-w-0 flex-col gap-2 overflow-x-auto">
+			<h3 className="font-semibold text-muted-foreground text-xs tracking-wider">
+				{title}
+			</h3>
+			{children}
+		</section>
+	);
+}
+
+/** One row of the preview's columns: a column, or a point's two columns together. */
+interface ColumnRow {
+	column: string;
+	/** The column whose property select it shows; null for a point or an edge's end. */
+	select: string | null;
+	property: string | null;
+	range: string | null;
+	sample: unknown;
+	refused: Record<string, number>;
+}
+
+/** The preview's columns as rows, a point's latitude and longitude as one. */
+function columnRows(preview: LoadPreview, load: LoadView): ColumnRow[] {
+	const points = Object.entries(load.mapping.points);
+	const rows: ColumnRow[] = [];
+	for (const c of preview.columns) {
+		const point = points.find(([, pair]) => pair.includes(c.column));
+		if (point && point[1][1] === c.column) continue; // the longitude joins its latitude's row
+		const end =
+			c.column === load.mapping.source || c.column === load.mapping.target;
+		if (point) {
+			const lon = preview.columns.find((o) => o.column === point[1][1]);
+			const refused = { ...c.refused };
+			for (const [code, n] of Object.entries(lon?.refused ?? {}))
+				refused[code] = (refused[code] ?? 0) + n;
+			rows.push({
+				column: `${point[1][0]}, ${point[1][1]}`,
+				select: null,
+				property: point[0],
+				range: "point",
+				sample:
+					lon && c.sample.length
+						? `${shown(c.sample[0])}, ${shown(lon.sample[0])}`
+						: c.sample[0],
+				refused,
+			});
+		} else
+			rows.push({
+				column: c.column,
+				select: end ? null : c.column,
+				property: end
+					? c.column === load.mapping.source
+						? "the source's key"
+						: "the target's key"
+					: c.property,
+				range: c.range,
+				sample: c.sample[0],
+				refused: c.refused,
+			});
+	}
+	return rows;
+}
+
 export function UploadDialog({
 	graph,
 	into,
@@ -99,6 +166,8 @@ export function UploadDialog({
 }) {
 	const navigate = useNavigate();
 	const settings = useSettingsRoute();
+	const { user } = useAuth();
+	const connection = useGraph(graph).data?.connection_name;
 	const [step, setStep] = useState<Step>("source");
 	const [way, setWay] = useState<Way>(from);
 	const [file, setFile] = useState<File | null>(null);
@@ -124,6 +193,7 @@ export function UploadDialog({
 	];
 	const shape = types.find((t) => t.name === target.type);
 	const isEdge = !!version?.edge_types.some((t) => t.name === target.type);
+	const key = shape?.properties.find((p) => p.key)?.name;
 	const upload = useUpload(graph);
 	const fromDataset = useLoadFromDataset(graph);
 	const remap = useMapLoad(graph);
@@ -164,10 +234,20 @@ export function UploadDialog({
 		if (way === "dataset") fromDataset.mutate({ ...to, source: dataset }, made);
 	};
 	const sending = upload.isPending || fromDataset.isPending;
+	/** Save a mapping to the draft; on the preview, preview it again. */
 	const save = (mapping: Mapping) => {
 		if (!load) return;
-		setPreview(null);
-		remap.mutate({ id: load.id, mapping }, { onSuccess: setLoad });
+		const again = step === "preview";
+		remap.mutate(
+			{ id: load.id, mapping },
+			{
+				onSuccess: (mapped) => {
+					setLoad(mapped);
+					if (again) check.mutate(mapped.id, { onSuccess: setPreview });
+					else setPreview(null);
+				},
+			},
+		);
 	};
 	const setColumn = (column: string, property: string) =>
 		load &&
@@ -231,7 +311,9 @@ export function UploadDialog({
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && close()}>
-			<DialogContent className="gap-4 sm:max-w-4xl">
+			<DialogContent
+				className={`gap-4 ${step === "preview" ? "sm:max-w-[min(1440px,96vw)]" : "sm:max-w-4xl"}`}
+			>
 				<Form {...form}>
 					<DialogHeader>
 						<DialogTitle>
@@ -239,11 +321,20 @@ export function UploadDialog({
 							{target.type ? ` into ${target.model} › ${target.type}` : ""}
 						</DialogTitle>
 						<DialogDescription>
-							{way === "file" && file
-								? `${file.name} · ${(file.size / 1024).toFixed(0)} KB${load ? ` · ${load.columns.length} columns` : ""}`
-								: way === "dataset" && dataset.dataset
-									? `${dataset.connection} · ${dataset.dataset}${load ? ` · ${load.columns.length} columns` : ""}`
-									: "A file, or a connection's dataset; every row is checked against the model before anything is written."}
+							{step === "preview" && preview && load
+								? [
+										load.source,
+										counted(preview.rows, "row"),
+										load.file_bytes === null ? null : sized(load.file_bytes),
+										key ? `matched to records by the key ${key}` : null,
+									]
+										.filter(Boolean)
+										.join(" · ")
+								: way === "file" && file
+									? `${file.name} · ${sized(file.size)}${load ? ` · ${counted(load.columns.length, "column")}` : ""}`
+									: way === "dataset" && dataset.dataset
+										? `${dataset.connection} · ${dataset.dataset}${load ? ` · ${load.columns.length} columns` : ""}`
+										: "A file, or a connection's dataset; every row is checked against the model before anything is written."}
 						</DialogDescription>
 					</DialogHeader>
 					<StageTrail steps={trail(step)} aria-label="Steps" />
@@ -499,101 +590,171 @@ export function UploadDialog({
 							</div>
 						)}
 
-						{step === "preview" && preview && (
-							<div className="flex flex-col gap-3">
-								<MetricGrid columns={4}>
-									<MetricTile
-										label="To create"
-										value={preview.created.toLocaleString()}
-									/>
-									<MetricTile
-										label="To update"
-										value={preview.updated.toLocaleString()}
-										caption={`${preview.values_changed.toLocaleString()} values`}
-									/>
-									<MetricTile
-										label="Unchanged"
-										value={preview.unchanged.toLocaleString()}
-									/>
-									<MetricTile
-										label="Refused"
-										value={preview.refused.toLocaleString()}
-										tone={preview.refused ? "warning" : undefined}
-										flagged={preview.refused > 0}
-									/>
-								</MetricGrid>
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Column</TableHead>
-											<TableHead>Property</TableHead>
-											<TableHead>First value</TableHead>
-											<TableHead>Fits</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{preview.columns.map((c) => {
-											const refused = Object.keys(c.refused).length > 0;
-											return (
-												<TableRow key={c.column}>
-													<TableCell className="font-mono">
-														{c.column}
-													</TableCell>
-													<TableCell
-														className={
-															c.property ? "" : "text-muted-foreground"
-														}
-													>
-														{c.property ?? "Not loaded"}
-														{c.range ? ` · ${c.range}` : ""}
-													</TableCell>
-													<TableCell className="font-mono">
-														{shown(c.sample[0])}
-													</TableCell>
-													<TableCell>
-														<span className="inline-flex items-center gap-1.5">
-															<StatusDot
-																tone={refused ? "warning" : "success"}
-																size="xs"
-															/>
-															{refused
-																? Object.entries(c.refused)
-																		.map(([code, n]) => `${n} ${code}`)
-																		.join(", ")
-																: `${c.fits.toLocaleString()} rows`}
-														</span>
-													</TableCell>
-												</TableRow>
-											);
-										})}
-									</TableBody>
-								</Table>
-								{preview.refusals.length > 0 && (
+						{step === "preview" && preview && load && (
+							<div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+								<Section
+									title={`COLUMNS · ${preview.columns_mapped.toLocaleString()} OF ${load.columns.length.toLocaleString()} MAPPED`}
+								>
 									<Table>
 										<TableHeader>
 											<TableRow>
-												<TableHead>Row</TableHead>
-												<TableHead>Key</TableHead>
-												<TableHead>Why it is refused</TableHead>
+												<TableHead>
+													{way === "file"
+														? "Column in the file"
+														: "Column in the dataset"}
+												</TableHead>
+												<TableHead>Property</TableHead>
+												<TableHead>Range</TableHead>
+												<TableHead>First value</TableHead>
+												<TableHead>Fits</TableHead>
 											</TableRow>
 										</TableHeader>
 										<TableBody>
-											{preview.refusals.slice(0, 20).map((r) => (
-												<TableRow
-													key={`${r.row}:${r.code}:${r.property ?? ""}`}
-												>
-													<TableCell className="font-mono">
-														{r.row.toLocaleString()}
-													</TableCell>
-													<TableCell className="font-mono">
-														{r.record_key ?? "—"}
-													</TableCell>
-													<TableCell>{r.message}</TableCell>
-												</TableRow>
-											))}
+											{columnRows(preview, load).map((c) => {
+												const refused = Object.entries(c.refused);
+												const unmapped = !c.property;
+												return (
+													<TableRow key={c.column}>
+														<TableCell className="font-mono">
+															{c.column}
+														</TableCell>
+														<TableCell className="min-w-40">
+															{c.select ? (
+																<FormField.ObjectField
+																	control={form.control}
+																	name="cols"
+																	fields={[
+																		{
+																			name: `c${columns.indexOf(c.select)}`,
+																			type: "select",
+																			label: `Property for ${c.column}`,
+																			hideLabel: true,
+																			options: choices(properties),
+																		},
+																	]}
+																	labelPosition="top"
+																	columns={1}
+																	onFieldChange={(_name, v) =>
+																		c.select && setColumn(c.select, pick(v))
+																	}
+																/>
+															) : (
+																<span className="text-muted-foreground">
+																	{c.property}
+																</span>
+															)}
+														</TableCell>
+														<TableCell className="font-mono text-muted-foreground">
+															{c.range ?? "—"}
+														</TableCell>
+														<TableCell className="max-w-48 truncate font-mono">
+															{shown(c.sample)}
+														</TableCell>
+														<TableCell>
+															<span
+																className={`inline-flex items-center gap-1.5 ${refused.length ? "text-warning" : "text-muted-foreground"}`}
+															>
+																<StatusDot
+																	tone={
+																		unmapped
+																			? "muted"
+																			: refused.length
+																				? "warning"
+																				: "success"
+																	}
+																	size="xs"
+																/>
+																{unmapped
+																	? shape?.properties.some(
+																			(p) => p.name === c.column,
+																		)
+																		? "not loaded"
+																		: "no property in the model"
+																	: refused.length
+																		? refused
+																				.map(
+																					([code, n]) =>
+																						`${counted(n, "row")} ${code === "value.range" && c.range ? `not ${RANGE_WORDS[c.range] ?? `a ${c.range}`}` : (COLUMN_CODES[code] ?? code)}`,
+																				)
+																				.join(", ")
+																		: "every row"}
+															</span>
+														</TableCell>
+													</TableRow>
+												);
+											})}
 										</TableBody>
 									</Table>
-								)}
+								</Section>
+
+								<Section title="PREVIEW">
+									<MetricGrid columns={3}>
+										<MetricTile
+											label="To write"
+											value={preview.written.toLocaleString()}
+											caption={`${preview.created.toLocaleString()} new · ${preview.updated.toLocaleString()} updated`}
+										/>
+										<MetricTile
+											label="Refused"
+											value={preview.refused.toLocaleString()}
+											caption={
+												preview.refused
+													? "kept out, with a reason each"
+													: "nothing kept out"
+											}
+											tone={preview.refused ? "warning" : undefined}
+											flagged={preview.refused > 0}
+										/>
+										<MetricTile
+											label="Values changed"
+											value={preview.values_changed.toLocaleString()}
+											caption="the rest already hold these values"
+										/>
+									</MetricGrid>
+									{preview.refusals.length > 0 && (
+										<>
+											<Table>
+												<TableHeader>
+													<TableRow>
+														<TableHead>Row</TableHead>
+														<TableHead>{key ?? "Key"}</TableHead>
+														<TableHead>Why it is refused</TableHead>
+													</TableRow>
+												</TableHeader>
+												<TableBody>
+													{preview.refusals.map((r) => (
+														<TableRow
+															key={`${r.row}:${r.code}:${r.property ?? ""}`}
+														>
+															<TableCell className="font-mono text-muted-foreground">
+																{r.row.toLocaleString()}
+															</TableCell>
+															<TableCell className="font-mono">
+																{r.record_key ?? "—"}
+															</TableCell>
+															<TableCell>{r.message}</TableCell>
+														</TableRow>
+													))}
+												</TableBody>
+											</Table>
+											<span className="text-muted-foreground text-sm">
+												{[
+													`${preview.refusals.length.toLocaleString()} of ${counted(preview.refused, "refused row")} shown`,
+													...preview.refused_by.map(
+														(r) =>
+															`${r.rows.toLocaleString()} ${reasonOf(
+																r,
+																(name) =>
+																	shape?.properties.find((p) => p.name === name)
+																		?.range,
+																key,
+															)}`,
+													),
+												].join(" · ")}
+											</span>
+										</>
+									)}
+								</Section>
 							</div>
 						)}
 					</DialogBody>
@@ -610,8 +771,15 @@ export function UploadDialog({
 					)}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">
-							Runs as you, through the connection's record tools; Undo load
-							reverses it.
+							Runs as {user?.display_name ?? "you"} through{" "}
+							{preview
+								? [
+										...(preview.created ? ["create_records"] : []),
+										...(preview.updated ? ["update_records"] : []),
+									].join(" and ") || "the record tools"
+								: "the record tools"}
+							{connection ? ` on ${connection}` : ""}. Every value keeps this
+							load as its source; Undo load reverses it.
 						</span>
 						{step === "source" && way === "dataset" && (
 							<Button

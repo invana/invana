@@ -49,7 +49,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
-from invana.backend.access.identity.models import Principal
+from invana.backend.access.identity.models import Principal, User
 from invana.backend.core.db import Base, Database, HasId
 from invana.backend.core.logging import get_logger
 
@@ -86,12 +86,14 @@ class AccessAction(StrEnum):
     PROPOSAL_REJECTED = "proposal_rejected"
     MODEL_CREATED = "model_created"
     MODEL_DELETED = "model_deleted"
+    MODEL_HUE_CHANGED = "model_hue_changed"
     DRAFT_STARTED = "draft_started"
     DRAFT_DISCARDED = "draft_discarded"
     MODEL_PUBLISHED = "model_published"
     STITCH_DECLARED = "stitch_declared"
     STITCH_CHANGED = "stitch_changed"
     STITCH_REMOVED = "stitch_removed"
+    TYPE_ICON_CHANGED = "type_icon_changed"
     LOAD_SETTLED = "load_settled"
     LOAD_UNDONE = "load_undone"
     GRAPH_DELETED = "graph_deleted"
@@ -111,6 +113,7 @@ GOVERNANCE_ACTIONS = frozenset(
     {
         AccessAction.MODEL_CREATED,
         AccessAction.MODEL_DELETED,
+        AccessAction.MODEL_HUE_CHANGED,
         AccessAction.DRAFT_STARTED,
         AccessAction.DRAFT_DISCARDED,
         AccessAction.MODEL_PUBLISHED,
@@ -119,6 +122,7 @@ GOVERNANCE_ACTIONS = frozenset(
         AccessAction.STITCH_DECLARED,
         AccessAction.STITCH_CHANGED,
         AccessAction.STITCH_REMOVED,
+        AccessAction.TYPE_ICON_CHANGED,
         AccessAction.LOAD_SETTLED,
         AccessAction.LOAD_UNDONE,
         AccessAction.WORLD_CHANGED,
@@ -592,7 +596,10 @@ async def add_governance_event(
     on no Graph (a proposal's policy or agent step) counts in no day.
 
     For work with no request, such as a load settling, as well. A model that is gone by now passes no ``model_id``.
+    Left out, ``username`` is read from ``user_id``, so the event names its person as a request's would.
     """
+    if username is None and user_id is not None:
+        username = await session.scalar(select(User.username).where(User.id == user_id))
     session.add(
         AccessEvent(
             action=action,

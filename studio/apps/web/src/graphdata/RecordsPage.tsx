@@ -3,9 +3,12 @@
  * default World: a column per property the type declares and the Source (the
  * load that last stamped it); search by the key or the first text property; a
  * `property = value` filter; previous and next by key. The total is the
- * engine's, with when it counted. Load into this type opens Upload; Add by hand
- * opens its forms. Picking rows shows the selection bar: Fix values on them, or
- * Merge them (2 to 10) into one.
+ * engine's, with when it counted, beside the filters. Load into this type opens
+ * Upload; with no records, the empty state offers Upload a file and Add by
+ * hand. Picking rows shows the selection bar: Fix values on them, or Merge
+ * them (2 to 10) into one. A cell is one line: a long value ends in … and
+ * reads whole in its tooltip. A record opens with the page's keys, so it can
+ * step to the previous and next. The status bar says the type and its total.
  *
  * `/g/:graph/model/records` with no type opens the first one there is.
  */
@@ -20,28 +23,40 @@ import {
 } from "@invana/forms";
 import { dataVar } from "@invana/styling/color";
 import { type ColumnDef, DataTable } from "@invana/tables";
-import { Badge, Button, EmptyState, SearchInput } from "@invana/ui";
+import {
+	Badge,
+	Button,
+	EmptyState,
+	FilterChip,
+	linkVariants,
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+	SearchInput,
+} from "@invana/ui";
 import {
 	ChevronLeft,
 	ChevronRight,
+	Filter,
 	Merge,
 	Pencil,
 	Sparkles,
 	Upload,
-	X,
 } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
+import { clock, when as whenAt } from "@/app/ago";
 import { count, PageTitle } from "@/app/PageTitle";
+import { usePageStatus } from "@/app/StatusBar";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
-import { hueOf } from "@/model/board";
+import { useHues } from "@/model/hues";
 import { isNotFound } from "@/model/isNotFound";
 import { modelPaths } from "@/model/paths";
-import { useModel } from "@/model/queries";
+import { useGraph, useModel } from "@/model/queries";
 import { DeprecatedNote } from "@/model/standing";
 import { AddDialog } from "./AddDialog";
 import { FixDialog } from "./FixDialog";
-import { shown, when } from "./format";
+import { counted, shown, when } from "./format";
 import { MergeDialog } from "./MergeDialog";
 import {
 	type RecordPage as Page,
@@ -113,8 +128,19 @@ export function RecordsIndex() {
 	);
 }
 
+/** When the engine counted, as the count line says it: `at 10:02` today, else the day. */
+const countedAt = (iso: string) =>
+	whenAt(iso).startsWith("Today ") ? `at ${clock(iso)}` : whenAt(iso);
+
+/** What a record page is handed by the list it was opened from, to step through it. */
+export interface RecordListState {
+	keys: string[];
+}
+
 export function RecordsPage() {
 	const { graph = "", model = "", type = "" } = useParams();
+	const hue = useHues(graph);
+	const graphInfo = useGraph(graph).data;
 	const modelQuery = useModel(graph, model);
 	const info = modelQuery.data;
 	const shape = info?.active_version?.node_types.find((t) => t.name === type);
@@ -143,6 +169,7 @@ export function RecordsPage() {
 	const adding = form.watch("filter") as { property: string; value: string };
 	const [uploading, setUploading] = useState(false);
 	const [addingRecords, setAddingRecords] = useState(false);
+	const [filtering, setFiltering] = useState(false);
 	const [picked, setPicked] = useState<string[]>([]);
 	const [fixing, setFixing] = useState(false);
 	const [merging, setMerging] = useState(false);
@@ -174,7 +201,15 @@ export function RecordsPage() {
 			: []),
 	];
 	const key = properties.find((p) => p.key);
+	// The properties the engine's search reads, as it names them.
+	const searched = records.data?.searched ?? [];
+	const findBy = `Find by ${searched.length ? searched.join(" or ") : (key?.name ?? "key")}`;
 	const data = records.data;
+	usePageStatus(data ? `${type} · ${counted(data.total, "record")}` : null);
+	const listState: RecordListState = {
+		keys: data?.records.map((r) => String(r.key)) ?? [],
+	};
+	const filtersText = where.map((w) => w.replace(":", " = ")).join(" · ");
 	const restart = () => setPage({});
 	const toggle = (k: string) =>
 		setPicked(
@@ -196,15 +231,22 @@ export function RecordsPage() {
 		...properties.map(
 			(p): ColumnDef<Row> => ({
 				id: p.name,
-				header: `${p.name}${p.key ? " ↑" : ""}`,
+				header: () => (
+					<span className="whitespace-nowrap">
+						{p.name}
+						{p.key ? " ↑" : ""}
+					</span>
+				),
 				cell: ({ row }) => {
 					const value = row.original.values[p.name];
-					const none = value === undefined || value === null;
+					const none = value === undefined || value === null || value === "";
 					const text = shown(value);
 					return (
 						<span
+							title={none ? undefined : text}
 							className={[
-								numeric(p.range) ? "block text-right" : "",
+								"block max-w-60 truncate whitespace-nowrap",
+								numeric(p.range) ? "text-right" : "",
 								none ? "text-muted-foreground" : "",
 							].join(" ")}
 						>
@@ -217,6 +259,7 @@ export function RecordsPage() {
 										type,
 										String(row.original.key),
 									)}
+									state={listState}
 								>
 									{text}
 								</Link>
@@ -235,7 +278,7 @@ export function RecordsPage() {
 				const source = row.original.source;
 				return source ? (
 					<Link
-						className="text-muted-foreground text-sm"
+						className="whitespace-nowrap text-muted-foreground text-sm"
 						to={modelPaths.load(graph, source.id)}
 					>
 						{source.source} · {when(source.at)}
@@ -280,33 +323,37 @@ export function RecordsPage() {
 						<span
 							aria-hidden
 							className="size-3 shrink-0 rounded-full"
-							style={{ background: dataVar(hueOf(model)) }}
+							style={{ background: dataVar(hue(model)) }}
 						/>
 						{type}
 					</span>
 				}
+				badges={
+					<Badge variant="outline" size="sm">
+						{[
+							`${model}${info?.active ? ` v${info.active}` : ""}`,
+							graph,
+							graphInfo?.connection_kind,
+						]
+							.filter(Boolean)
+							.join(" · ")}
+					</Badge>
+				}
+				inline
 				lead={[
-					`${model}${info?.active ? ` v${info.active}` : ""}`,
 					shape.description,
 					`key ${key?.name} · ${count(properties.length, "property", "properties")}`,
-					data
-						? `${data.total.toLocaleString()} ${type} records in the default World, counted by the engine at ${when(data.counted_at)}`
-						: null,
 				]
 					.filter(Boolean)
 					.join(" · ")}
 				actions={
 					<>
-						<Link className="text-sm" to={modelPaths.model(graph, model)}>
+						<Link
+							className={`${linkVariants()} text-sm`}
+							to={modelPaths.model(graph, model)}
+						>
 							The type in Model
 						</Link>
-						<Button
-							size="sm"
-							variant="outline"
-							onClick={() => setAddingRecords(true)}
-						>
-							<Pencil /> Add by hand
-						</Button>
 						<Button
 							size="sm"
 							variant="outline"
@@ -323,8 +370,8 @@ export function RecordsPage() {
 				<div className="w-72">
 					<SearchInput
 						inputSize="sm"
-						aria-label={`Find by ${key?.name ?? "key"}`}
-						placeholder={`Find by ${key?.name ?? "key"}`}
+						aria-label={findBy}
+						placeholder={findBy}
 						value={q}
 						onChange={(next) => {
 							setQ(next);
@@ -338,51 +385,62 @@ export function RecordsPage() {
 						<Sparkles className="size-3" /> Filters from the assistant
 					</Badge>
 				)}
-				{where.map((pair) => (
-					<Badge key={pair} variant="outline" className="gap-1">
-						{pair.replace(":", " = ")}
-						<button
-							type="button"
-							aria-label={`Remove the filter ${pair.replace(":", " = ")}`}
-							onClick={() => {
+				{where.map((pair) => {
+					const [property, ...rest] = pair.split(":");
+					return (
+						<FilterChip
+							key={pair}
+							label={property}
+							value={`= ${rest.join(":")}`}
+							active
+							removeLabel={`Remove the filter ${pair.replace(":", " = ")}`}
+							onRemove={() => {
 								setWhere(where.filter((w) => w !== pair));
 								restart();
 							}}
-						>
-							<X className="size-3" />
-						</button>
-					</Badge>
-				))}
-				<Form {...form}>
-					<form
-						className="flex items-start gap-1"
-						onSubmit={form.handleSubmit(() => {
-							if (!adding.property) return;
-							setWhere([...where, `${adding.property}:${adding.value}`]);
-							form.reset();
-							restart();
-						})}
-					>
-						<div className="w-[26rem]">
-							<FormField.ObjectField
-								control={form.control}
-								name="filter"
-								fields={filterFields}
-								labelPosition="top"
-								columns={2}
-							/>
-						</div>
-						{adding.property && (
-							<Button size="sm" type="submit" variant="ghost">
-								Add
-							</Button>
-						)}
-					</form>
-				</Form>
+						/>
+					);
+				})}
+				<Popover open={filtering} onOpenChange={setFiltering}>
+					<PopoverTrigger asChild>
+						<Button size="sm" variant="ghost">
+							<Filter /> Filter by a property
+						</Button>
+					</PopoverTrigger>
+					<PopoverContent align="start" className="w-80">
+						<Form {...form}>
+							<form
+								className="flex flex-col gap-2"
+								onSubmit={form.handleSubmit(() => {
+									if (!adding.property) return;
+									setWhere([...where, `${adding.property}:${adding.value}`]);
+									form.reset();
+									setFiltering(false);
+									restart();
+								})}
+							>
+								<FormField.ObjectField
+									control={form.control}
+									name="filter"
+									fields={filterFields}
+									labelPosition="top"
+									columns={1}
+								/>
+								{adding.property && (
+									<Button size="sm" type="submit" className="self-end">
+										Add
+									</Button>
+								)}
+							</form>
+						</Form>
+					</PopoverContent>
+				</Popover>
 				<span className="grow" />
 				{data && (
 					<span className="text-muted-foreground text-sm">
-						{data.records.length.toLocaleString()} shown · in key order
+						{data.records.length.toLocaleString()} of{" "}
+						{counted(data.total, `${type} record`)} · in key order · counted by
+						the engine {countedAt(data.counted_at)}
 					</span>
 				)}
 			</div>
@@ -400,7 +458,23 @@ export function RecordsPage() {
 					description={
 						q || where.length
 							? "Clear the search or a filter."
-							: `Load a file into ${type} and they show here.`
+							: `Load a file or a dataset into ${type}, or type records by hand. Every write is checked against ${model}${info?.active ? ` v${info.active}` : ""} and can be undone.`
+					}
+					actions={
+						q || where.length ? undefined : (
+							<>
+								<Button size="sm" onClick={() => setUploading(true)}>
+									<Upload /> Upload a file
+								</Button>
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => setAddingRecords(true)}
+								>
+									<Pencil /> Add by hand
+								</Button>
+							</>
+						)
 					}
 				/>
 			)}
@@ -417,6 +491,10 @@ export function RecordsPage() {
 							<>
 								<span className="truncate font-mono text-muted-foreground text-sm">
 									{picked.join(" · ")}
+								</span>
+								<span className="grow" />
+								<span className="text-muted-foreground text-sm">
+									Fix and Merge are write tools: Modellers and Admins
 								</span>
 								<Button
 									size="sm"
@@ -444,8 +522,17 @@ export function RecordsPage() {
 					}}
 				/>
 			)}
-			{data && (
+			{data && data.records.length > 0 && (
 				<div className="flex items-center justify-end gap-2">
+					<span className="text-muted-foreground text-sm">
+						{/* Keyset pages: only the first, with no previous, knows where it starts. */}
+						{data.previous === null || data.previous === undefined
+							? `1–${data.records.length.toLocaleString()}`
+							: data.records.length.toLocaleString()}{" "}
+						of {data.total.toLocaleString()}
+						{filtersText ? ` · ${filtersText}` : ""}
+					</span>
+					<span className="grow" />
 					<Button
 						size="sm"
 						variant="outline"

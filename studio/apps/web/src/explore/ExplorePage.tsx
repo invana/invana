@@ -52,7 +52,7 @@ import { useCrumbName } from "@/app/crumbNames";
 import { ProblemAlert } from "@/app/ProblemAlert";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
-import { hueOf } from "@/model/board";
+import { useHues } from "@/model/hues";
 import { modelPaths } from "@/model/paths";
 import { useGlobalModel } from "@/model/queries";
 import { WorldDialog } from "@/model/WorldDialog";
@@ -129,9 +129,9 @@ function useTypeKeys(graph: string): Map<string, string> {
 	}, [models]);
 }
 
-/** A model's colour, resolved from its data token, as the canvas takes it. */
-function colourOf(model: string): string | undefined {
-	const n = readCssColor(dataVar(hueOf(model)));
+/** A hue's colour, resolved from its data token, as the canvas takes it. */
+function colourOfHue(hue: number): string | undefined {
+	const n = readCssColor(dataVar(hue));
 	return n === undefined ? undefined : `#${n.toString(16).padStart(6, "0")}`;
 }
 
@@ -154,6 +154,7 @@ interface Asking {
 
 export function ExplorePage() {
 	const { graph = "", board: routed } = useParams();
+	const hue = useHues(graph);
 	const [search] = useSearchParams();
 	const navigate = useNavigate();
 	const client = useQueryClient();
@@ -505,7 +506,7 @@ export function ExplorePage() {
 						reading: !!reads[i]?.isFetching,
 						now,
 						keys,
-						colourOf,
+						colourOf: (model: string) => colourOfHue(hue(model)),
 						marks: marks[id] ?? {},
 						world: definition,
 						story: playing === id && storyFocus ? storyFocus : undefined,
@@ -541,6 +542,13 @@ export function ExplorePage() {
 			/>
 		);
 
+	const removingPanel = removing
+		? boards
+				.find((b) => b?.id === removing.board)
+				?.spec.rows.flatMap((r) => r.panels)
+				.find((x) => x.id === removing.panel)
+		: undefined;
+	const removingTitle = removingPanel?.title || removingPanel?.kind || "panel";
 	return (
 		<div className="flex h-full min-h-0 flex-col">
 			<h1 className="sr-only">Explore</h1>
@@ -707,7 +715,7 @@ export function ExplorePage() {
 						remove.reset();
 					}
 				}}
-				title="Remove this panel?"
+				title={`Remove the ${removingTitle} from this board?`}
 				description="The board keeps its other panels."
 				label="Remove"
 				pending={remove.isPending}
@@ -732,9 +740,9 @@ export function ExplorePage() {
 						drop.reset();
 					}
 				}}
-				title={`Delete board “${deleting?.title ?? ""}”?`}
-				description="Its panels and story go with it; nothing in the Graph changes."
-				label="Delete board"
+				title={`Delete board ${deleting?.title ?? ""}?`}
+				description="Its panels and story are part of it, so they go with it."
+				label="Delete"
 				pending={drop.isPending}
 				error={drop.error ? <ProblemAlert error={drop.error} /> : undefined}
 				onConfirm={() => {

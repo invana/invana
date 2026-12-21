@@ -48,6 +48,7 @@ from invana.backend.graphdata.log import ChangeRow, RefusalRow, load_changes, lo
 from invana.backend.graphdata.merge import MergePreview, merge_records
 from invana.backend.graphdata.records import (
     EdgeTypeCount,
+    ModelCounts,
     Record,
     RecordEvent,
     RecordPage,
@@ -56,6 +57,7 @@ from invana.backend.graphdata.records import (
     edge_type_counts,
     get_record,
     list_records,
+    model_counts,
     preview_world,
     record_counts,
     record_history,
@@ -440,6 +442,17 @@ async def record_totals(
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         return await record_counts(_acting(request, session, principal), g, world=world)
+
+
+@router.get("/models/{model}/counts")
+async def model_totals(
+    graph: str, model: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> ModelCounts:
+    """A model's numbers for its page, counted together in the default World: its records per type and in all
+    (nodes and edges), when they were counted, its active stitches and the Worlds that see it."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        return await model_counts(_acting(request, session, principal), g, model)
 
 
 @router.post("/worlds/preview")

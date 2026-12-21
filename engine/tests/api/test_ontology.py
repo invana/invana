@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
@@ -87,6 +88,8 @@ def test_a_linkml_export_imports_back_to_the_same_types(client: TestClient, owne
     )
 
     exported = client.get(f"{graph}/models/AirRoutes/export?format=linkml", headers=owner)
+    one = client.get(f"{graph}/models/AirRoutes/export?format=linkml&type=airport", headers=owner)
+    no_type = client.get(f"{graph}/models/AirRoutes/export?format=linkml&type=nope", headers=owner)
     file = {"format": "linkml", "content": exported.text, "name": "AirRoutesCopy"}
     dry = client.post(f"{graph}/models/import", json=file | {"dry_run": True}, headers=owner)
     imported = client.post(f"{graph}/models/import", json=file, headers=owner)
@@ -94,6 +97,9 @@ def test_a_linkml_export_imports_back_to_the_same_types(client: TestClient, owne
 
     assert exported.headers["content-type"].startswith("application/yaml")
     assert 'filename="AirRoutes-v1.yaml"' in exported.headers["content-disposition"]
+    assert list(yaml.safe_load(one.text)["classes"]) == ["airport"]  # a type's page: its class alone
+    assert 'filename="AirRoutes-airport-v1.yaml"' in one.headers["content-disposition"]
+    assert no_type.status_code == 404
     assert (dry.status_code, dry.json()["model"], dry.json()["draft"]["name"]) == (200, None, "AirRoutesCopy")
     assert imported.status_code == 201
     assert _types(imported.json()["model"]["draft_version"]) == _types(original["draft_version"])
@@ -223,9 +229,13 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
             f"{graph}/models/draft-from-data", json={"name": "Ports", "labels": ["Port", "Country"]}, headers=owner
         ).json()
         published = client.post(f"{graph}/models/Ports/publish", json={"note": "test"}, headers=owner)
+        kept = client.get(f"{graph}/models/Ports/drafted", headers=owner).json()
+        client.post(f"{graph}/models/from-starter/airroutes", headers=owner)
+        not_drafted = client.get(f"{graph}/models/AirRoutes/drafted", headers=owner)
         dropped = client.post(f"{graph}/models/Ports/drop", json={"name": "any_index"}, headers=owner)
         driver.execute_query("MATCH (p:Port {code: 'DXB'}) SET p.runways = 'two'")
     findings = client.get(f"{graph}/database", headers=owner).json()["findings"]
+    checked = client.get(f"{graph}/global-model", headers=owner).json()
 
     port = next(t for t in drafted["model"]["draft_version"]["node_types"] if t["name"] == "Port")
     ranges = {p["name"]: (p["range"], p["key"]) for p in port["properties"]}
@@ -233,15 +243,41 @@ def test_a_model_drafted_from_the_data_infers_its_types_and_drift_finds_a_value_
     assert (unknown.status_code, unknown.json()["code"]) == (422, "validation_failed")
     assert ranges == {"code": ("string", True), "lat": ("float", False), "runways": ("int", False)}
     assert edges == {("IN", "Port", "Country"), ("ROUTE", "Port", "Port")}
-    assert {"where": "Port.lat", "reason": "float: the 2 sampled values are whole and fractional numbers."} in drafted[
-        "reasons"
+    record = drafted["drafted"]
+    assert {k: record[k] for k in ("labels", "relationship_types", "nodes_read", "choices_count", "look_count")} == {
+        "labels": 2,
+        "relationship_types": 2,
+        "nodes_read": 4,
+        "choices_count": 8,
+        "look_count": 0,
+    }
+    assert [(t["name"], t["properties"], t["key"]) for t in record["node_types"]] == [
+        ("Port", 3, "code"),
+        ("Country", 1, "code"),
     ]
+    assert {
+        "source": "Port.lat",
+        "became": "lat · float",
+        "why": "the 2 sampled values are whole and fractional numbers",
+        "look": False,
+    } in record["choices"]
+    assert {
+        "source": "Port.code",
+        "became": "code · key",
+        "why": "distinct in all 2 sampled nodes, never empty",
+        "look": False,
+    } in record["choices"]
+    assert kept == record  # kept on v1 after it is published
+    assert not_drafted.status_code == 404
     assert published.status_code == 200
     assert (dropped.status_code, dropped.json()["code"]) == (422, "validation_failed")  # Invana never drops
     assert {(f["kind"], f["where"]) for f in findings if f["kind"] == "range.unfit"} == {
         ("range.unfit", "Port.runways")
     }
     assert not [f for f in findings if "_inv_" in f["where"]]  # provenance is neither drafted nor drift
+    assert drafted["model"]["hue"] == 1
+    # drift, run by the publish and again here, stores the labels no model declares
+    assert checked["undeclared"] == [{"label": "airport", "count": 3}] and checked["undeclared_checked_at"]
 
 
 def _ports_and_hubs(client: TestClient, owner: dict[str, str]) -> str:
@@ -278,19 +314,22 @@ def test_stitches_are_checked_against_the_data_and_a_publish_that_drops_an_end_r
     suggested = client.get(f"{graph}/stitches/suggestions", headers=owner).json()
     anchor = client.post(f"{graph}/stitches", json=ANCHOR, headers=owner)
     serves = client.post(f"{graph}/stitches", json={**SERVES, "type": "SERVES"}, headers=owner)
+    hues = {m["name"]: m["hue"] for m in client.get(f"{graph}/models", headers=owner).json()}
     board = client.get(f"{graph}/global-model", headers=owner).json()["stitches"]
     client.post(f"{graph}/models/Hubs/draft", headers=owner)
     counted = client.get(graph, headers=owner).json()
     hubs = client.get(f"{graph}/models/Hubs", headers=owner).json()
     hub_key = hubs["draft_version"]["node_types"][0]["key"]
     client.delete(f"{graph}/models/Hubs/draft/node-types/{hub_key}", headers=owner)
-    warned = client.get(f"{graph}/models/Hubs/draft/check", headers=owner).json()["prechecks"]
+    hubs_check = client.get(f"{graph}/models/Hubs/draft/check", headers=owner).json()
+    warned = hubs_check["prechecks"]
     client.post(f"{graph}/models/Hubs/publish", json={"note": "test"}, headers=owner)
     after = client.get(f"{graph}/stitches", headers=owner).json()
 
     assert check == {"matched": 1, "from_sampled": 2, "to_sampled": 2, "holds": None}
     assert [({s["from_type"], s["to_type"]}, s["matched"]) for s in suggested] == [({"Port", "Hub"}, 1)]
     assert (anchor.status_code, serves.status_code) == (201, 201)
+    assert hues == {"Ports": 1, "Hubs": 2}  # a model a hue of its own, in the order they were made
     assert serves.json()["name"] == "SERVES"
     assert len(board) == 2
     assert {k: counted[k] for k in ("models", "node_types", "edge_types", "stitches", "drafts")} == {
@@ -301,7 +340,65 @@ def test_stitches_are_checked_against_the_data_and_a_publish_that_drops_an_end_r
         "drafts": 1,
     }
     assert [w["rule"] for w in warned if w["rule"] == "stitch"] == ["stitch", "stitch"]
+    stitch_check = next(c for c in hubs_check["checks"] if c["code"] == "stitches.ends")
+    assert (stitch_check["outcome"], stitch_check["detail"]) == ("warns", "0 of 2")
+    assert hubs_check["breaking"] == {"breaking": True, "why": "Breaking: it removes Hub."}
     assert [s["state"] for s in after] == ["removed", "removed"]
+
+
+def test_a_stitch_is_counted_when_declared_and_the_global_model_lists_a_removed_one_with_its_gone_end(
+    client: TestClient, owner: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, owner)
+    anchor = client.post(f"{graph}/stitches", json=ANCHOR, headers=owner).json()
+    serves = client.post(f"{graph}/stitches", json={**SERVES, "type": "SERVES"}, headers=owner).json()
+    active = client.get(f"{graph}/global-model", headers=owner).json()["stitches"]
+    client.post(f"{graph}/models/Hubs/draft", headers=owner)
+    hub_key = client.get(f"{graph}/models/Hubs", headers=owner).json()["draft_version"]["node_types"][0]["key"]
+    client.delete(f"{graph}/models/Hubs/draft/node-types/{hub_key}", headers=owner)
+    client.post(f"{graph}/models/Hubs/publish", json={"note": "test"}, headers=owner)
+    removed = client.get(f"{graph}/global-model", headers=owner).json()["stitches"]
+
+    assert (serves["crossings"], bool(serves["counted_at"])) == (1, True)
+    assert (anchor["crossings"], bool(anchor["counted_at"])) == (1, True)  # LHR is a Port and a Hub; DXB is not
+    assert [(s["state"], s["gone"]) for s in active] == [("active", None)] * 2
+    assert [(s["state"], s["gone"]) for s in removed] == [("removed", "to")] * 2
+
+
+def test_a_draft_check_lists_every_check_and_a_range_the_data_does_not_fit_is_breaking(
+    client: TestClient, owner: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, owner)
+    client.post(f"{graph}/models/Ports/draft", headers=owner)
+    port = client.get(f"{graph}/models/Ports", headers=owner).json()["draft_version"]["node_types"][0]
+    unchanged = client.get(f"{graph}/models/Ports/draft/check", headers=owner).json()
+    properties = [p | {"range": "int"} if p["name"] == "code" else p for p in port["properties"]]
+    client.patch(f"{graph}/models/Ports/draft/node-types/{port['key']}", json={"properties": properties}, headers=owner)
+    changed = client.get(f"{graph}/models/Ports/draft/check", headers=owner).json()
+
+    assert [(c["code"], c["outcome"], c["detail"]) for c in unchanged["checks"]] == [
+        ("names.unique", "passed", None),
+        ("edges.ends", "passed", None),
+        ("types.key", "passed", None),
+        ("types.shape", "passed", None),
+        ("stitches.ends", "passed", "none end here"),
+        ("worlds.reads", "passed", None),
+        ("ranges.fit", "passed", "no range changes"),
+        ("rules.hold", "passed", None),
+    ]
+    assert unchanged["breaking"] == {
+        "breaking": False,
+        "why": "Not breaking: nothing removed, and no range changes.",
+    }
+    ranges = next(c for c in changed["checks"] if c["code"] == "ranges.fit")
+    assert (ranges["outcome"], ranges["detail"]) == ("warns", "every value read (2)")
+    assert [(c["where"], c["check"], c["refuses"]) for c in changed["prechecks"] if c["rule"] == "range"] == [
+        ("Port.code", "ranges.fit", False)
+    ]
+    assert changed["breaking"] == {
+        "breaking": True,
+        "why": "Breaking: the data does not fit the new range of Port.code.",
+    }
 
 
 def test_a_stitch_inside_one_model_to_a_missing_type_or_not_in_the_data_is_refused(
@@ -353,6 +450,7 @@ def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
         headers=owner,
     )
     world = client.get(f"{graph}/worlds/ports-only", headers=owner).json()
+    default = client.get(f"{graph}/worlds/default", headers=owner).json()
     listed = client.get(f"{graph}/worlds", headers=owner).json()
     refused = client.delete(f"{graph}/models/Hubs", headers=owner)  # the World still sees it
     after = client.get(f"{graph}/worlds/ports-only", headers=owner).json()
@@ -373,7 +471,10 @@ def test_a_world_hides_a_type_of_a_model_drafted_from_the_data_and_its_stitch(
         "hidden_edge_types": 0,
         "hidden_stitches": 1,
     }
-    assert [w["name"] for w in listed["worlds"]] == ["ports-only"]
+    assert [w["name"] for w in listed["worlds"]] == ["ports-only"]  # the default World is not stored
+    assert (default["name"], default["id"], default["updated_at"]) == ("default", None, None)
+    assert (default["models"], default["hidden"], default["conditions"]) == (["Hubs", "Ports"], [], {})
+    assert (default["counts"]["node_types"], default["counts"]["hidden_node_types"]) == (2, 0)  # it sees every type
     assert (refused.status_code, refused.json()["blocked_by"][0]["name"]) == (409, "ports-only")
     assert (after["models"], after["hidden"]) == (world["models"], world["hidden"])
 
@@ -393,7 +494,224 @@ def test_a_world_that_hides_outside_its_models_or_repeats_a_name_is_refused(
         )
     ]
     again = client.post(f"{graph}/worlds", json={"name": "ports"}, headers=owner)
+    kept = client.delete(f"{graph}/worlds/default", headers=owner)  # answered, but not stored
 
     assert [(r.status_code, r.json()["code"]) for r in refused] == [(422, "world.invalid")] * 3
+    assert kept.status_code == 404
     assert "does not see Hubs" in refused[0].json()["detail"]
     assert again.status_code == 409
+
+
+def test_a_draft_started_from_an_older_version_copies_it_and_each_version_names_who_made_and_published_it(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    graph = _graph(client, owner, "tinkergraph", GREMLIN)
+    client.patch("/api/auth/me", json={"display_name": "Grace H."}, headers=owner)
+    client.post(f"{graph}/models", json={"name": "Fleet"}, headers=owner)
+    client.post(
+        f"{graph}/models/Fleet/draft/node-types",
+        json={"name": "Aircraft", "properties": [{"name": "tail", "key": True}]},
+        headers=owner,
+    )
+    client.post(f"{graph}/models/Fleet/publish", json={"note": "v1"}, headers=owner)
+    client.post(f"{graph}/models/Fleet/draft", headers=owner)
+    client.post(
+        f"{graph}/models/Fleet/draft/node-types",
+        json={"name": "Engine", "properties": [{"name": "serial", "key": True}]},
+        headers=owner,
+    )
+    client.post(f"{graph}/models/Fleet/publish", json={"note": "v2"}, headers=owner)
+
+    restored = client.post(f"{graph}/models/Fleet/draft?from=1", headers=owner)
+    versions = client.get(f"{graph}/models/Fleet/versions", headers=owner).json()
+
+    assert restored.status_code == 201, restored.text
+    assert [t["name"] for t in restored.json()["draft_version"]["node_types"]] == ["Aircraft"]
+    assert restored.json()["staged"] == 1  # against the active v2: Engine removed
+    assert [(v["number"], v["created_by_name"], v["published_by_name"]) for v in versions] == [
+        (3, "Grace H.", None),
+        (2, "Grace H.", "Grace H."),
+        (1, "Grace H.", "Grace H."),
+    ]
+
+
+def test_a_draft_from_a_missing_version_or_beside_a_draft_is_refused(client: TestClient, owner: dict[str, str]) -> None:
+    graph = _graph(client, owner, "tinkergraph", GREMLIN)
+    client.post(f"{graph}/models", json={"name": "Fleet"}, headers=owner)
+    client.post(
+        f"{graph}/models/Fleet/draft/node-types",
+        json={"name": "Aircraft", "properties": [{"name": "tail", "key": True}]},
+        headers=owner,
+    )
+    client.post(f"{graph}/models/Fleet/publish", json={"note": "v1"}, headers=owner)
+
+    missing = client.post(f"{graph}/models/Fleet/draft?from=9", headers=owner)
+    client.post(f"{graph}/models/Fleet/draft", headers=owner)
+    beside = client.post(f"{graph}/models/Fleet/draft?from=1", headers=owner)
+
+    assert (missing.status_code, missing.json()["code"]) == (404, "not_found")
+    assert (beside.status_code, beside.json()["code"]) == (409, "conflict")
+
+
+def test_suggestions_for_one_model_include_a_model_that_has_only_a_draft(
+    client: TestClient, owner: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, owner)
+    with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+        driver.execute_query("CREATE (:Terminal {code: 'DXB'})")
+    client.post(f"{graph}/models/draft-from-data", json={"name": "Terminals", "labels": ["Terminal"]}, headers=owner)
+
+    every = client.get(f"{graph}/stitches/suggestions", headers=owner).json()
+    terminals = client.get(f"{graph}/stitches/suggestions?model=Terminals", headers=owner).json()
+    unknown = client.get(f"{graph}/stitches/suggestions?model=Nope", headers=owner)
+
+    pairs = [({s["from_model"], s["to_model"]}, s["matched"]) for s in every]
+    assert sorted(pairs, key=lambda p: sorted(p[0])) == [({"Hubs", "Ports"}, 1), ({"Ports", "Terminals"}, 1)]
+    assert [({s["from_type"], s["to_type"]}, s["matched"]) for s in terminals] == [({"Port", "Terminal"}, 1)]
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "not_found")
+
+
+def test_a_node_types_delete_impact_lists_its_edges_rules_worlds_and_records_and_changes_nothing(
+    client: TestClient, owner: dict[str, str], neo4j_airports: None
+) -> None:
+    graph = _ports_and_hubs(client, owner)
+    client.post(
+        f"{graph}/worlds",
+        json={"name": "no-ports", "models": ["Ports"], "hidden": [{"model": "Ports", "type": "Port"}]},
+        headers=owner,
+    )
+    client.post(f"{graph}/models/Ports/draft", headers=owner)
+    port = client.get(f"{graph}/models/Ports", headers=owner).json()["draft_version"]["node_types"][0]
+    client.post(
+        f"{graph}/models/Ports/draft/edge-types",
+        json={"name": "NEXT", "source": "Port", "target": "Port"},
+        headers=owner,
+    )
+    before = client.get(f"{graph}/models/Ports", headers=owner).json()
+
+    impact = client.get(f"{graph}/models/Ports/draft/node-types/{port['key']}/delete-impact", headers=owner)
+    unknown = client.get(
+        f"{graph}/models/Ports/draft/node-types/00000000-0000-0000-0000-000000000000/delete-impact", headers=owner
+    )
+
+    assert impact.status_code == 200, impact.text
+    assert impact.json() == {
+        "type": "Port",
+        "edge_types": [{"name": "NEXT", "source": "Port", "target": "Port"}],
+        "constraints": [{"property": "code", "rule": "key"}, {"property": "code", "rule": "required"}],
+        "worlds": [{"name": "no-ports", "how": "hides it"}],
+        "records": 2,
+    }
+    assert client.get(f"{graph}/models/Ports", headers=owner).json() == before
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "not_found")
+
+
+def _fleet(client: TestClient, owner: dict[str, str]) -> tuple[str, dict]:
+    """A Graph with the model Fleet at v1: Aircraft, and an edge type from it to itself."""
+    graph = _graph(client, owner, "tinkergraph", GREMLIN)
+    client.post(f"{graph}/models", json={"name": "Fleet"}, headers=owner)
+    client.post(
+        f"{graph}/models/Fleet/draft/node-types",
+        json={"name": "Aircraft", "properties": [{"name": "tail", "key": True}]},
+        headers=owner,
+    )
+    client.post(
+        f"{graph}/models/Fleet/draft/edge-types",
+        json={"name": "FOLLOWS", "source": "Aircraft", "target": "Aircraft"},
+        headers=owner,
+    )
+    v1 = client.post(f"{graph}/models/Fleet/publish", json={"note": "v1"}, headers=owner).json()
+    return graph, v1["active_version"]
+
+
+def test_a_type_icon_applies_at_once_and_carries_to_the_next_version_and_across_a_rename(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    graph, v1 = _fleet(client, owner)
+    key = v1["node_types"][0]["key"]
+
+    put = client.put(f"{graph}/models/Fleet/types/{key}/icon", json={"icon": "plane"}, headers=owner)
+    again = client.put(f"{graph}/models/Fleet/types/{key}/icon", json={"icon": "plane"}, headers=owner)
+    model = client.get(f"{graph}/models/Fleet", headers=owner).json()
+    lens = client.get(f"{graph}/worlds/default", headers=owner).json()["lens"]["models"][0]["active_version"]
+    client.post(f"{graph}/models/Fleet/draft", headers=owner)
+    client.patch(f"{graph}/models/Fleet/draft/node-types/{key}", json={"name": "Plane"}, headers=owner)
+    v2 = client.post(f"{graph}/models/Fleet/publish", json={"note": "renamed"}, headers=owner).json()
+    board = client.get(f"{graph}/global-model", headers=owner).json()["models"][0]["active_version"]
+    cleared = client.delete(f"{graph}/models/Fleet/types/{key}/icon", headers=owner)
+    after = client.get(f"{graph}/models/Fleet/versions/2", headers=owner).json()
+    history = client.get(f"{graph}/history", headers=owner).json()["events"]
+
+    assert put.status_code == 200, put.text
+    assert put.json() == {"key": key, "icon": "plane"} and again.status_code == 200
+    assert model["staged"] == 0 and model["draft"] is None  # no draft, no version
+    assert [t["icon"] for t in model["active_version"]["node_types"]] == ["plane"]
+    assert [t["icon"] for t in lens["node_types"]] == ["plane"]
+    assert v2["active"] == 2 and [(t["name"], t["icon"]) for t in v2["active_version"]["node_types"]] == [
+        ("Plane", "plane")
+    ]
+    assert [(t["name"], t["icon"]) for t in board["node_types"]] == [("Plane", "plane")]
+    assert cleared.status_code == 204
+    assert [t["icon"] for t in after["node_types"]] == [None]
+    icons = [e["detail"] for e in history if e["action"] == "type_icon_changed"]
+    assert [(d["model"], d["type"], d["before"], d["after"]) for d in icons] == [
+        ("Fleet", "Plane", "plane", None),
+        ("Fleet", "Aircraft", None, "plane"),
+    ]  # newest first; setting the same icon again records nothing
+
+
+def test_a_type_icon_outside_the_set_on_an_edge_type_or_in_another_users_graph_is_refused(
+    client: TestClient, owner: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    graph, v1 = _fleet(client, owner)
+    node, edge = v1["node_types"][0]["key"], v1["edge_types"][0]["key"]
+    other = _bearer(client, add_user("ada"))
+
+    unknown = client.put(f"{graph}/models/Fleet/types/{node}/icon", json={"icon": "rocket"}, headers=owner)
+    hexagon = client.put(f"{graph}/models/Fleet/types/{node}/icon", json={"icon": "hexagon"}, headers=owner)
+    on_edge = client.put(f"{graph}/models/Fleet/types/{edge}/icon", json={"icon": "route"}, headers=owner)
+    not_theirs = client.put(f"{graph}/models/Fleet/types/{node}/icon", json={"icon": "plane"}, headers=other)
+
+    assert (unknown.status_code, unknown.json()["code"]) == (422, "type.icon_unknown")
+    assert hexagon.json()["code"] == "type.icon_unknown"  # the hexagon is what no icon draws
+    assert (on_edge.status_code, on_edge.json()["code"]) == (404, "not_found")
+    assert (not_theirs.status_code, not_theirs.json()["code"]) == (404, "not_found")
+    assert client.get(f"{graph}/models/Fleet", headers=owner).json()["active_version"]["node_types"][0]["icon"] is None
+
+
+def test_a_models_colour_is_picked_at_creation_and_changed_at_once_without_a_version(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    graph, _ = _fleet(client, owner)  # Fleet holds the first free slot, 1
+    made = client.post(f"{graph}/models", json={"name": "Crew", "hue": 1}, headers=owner).json()
+    free = client.post(f"{graph}/models", json={"name": "Ports"}, headers=owner).json()
+
+    changed = client.patch(f"{graph}/models/Fleet", json={"hue": 5}, headers=owner)
+    again = client.patch(f"{graph}/models/Fleet", json={"hue": 5}, headers=owner)
+    board = {m["name"]: m["hue"] for m in client.get(f"{graph}/global-model", headers=owner).json()["models"]}
+    lens = client.get(f"{graph}/worlds/default", headers=owner).json()["lens"]["models"]
+    history = client.get(f"{graph}/history", headers=owner).json()["events"]
+
+    assert (made["hue"], free["hue"]) == (1, 2)  # two models may share a slot; absent, the free one
+    assert changed.status_code == 200, changed.text
+    assert (changed.json()["hue"], changed.json()["active"], changed.json()["draft"]) == (5, 1, None)
+    assert again.status_code == 200 and board == {"Crew": 1, "Fleet": 5, "Ports": 2}
+    assert [m["hue"] for m in lens if m["name"] == "Fleet"] == [5]
+    assert [e["detail"] for e in history if e["action"] == "model_hue_changed"] == [
+        {"graph": "airways", "model": "Fleet", "before": 1, "after": 5}
+    ]  # changing it to the slot it holds records nothing
+
+
+def test_a_models_colour_outside_the_eight_or_in_another_users_graph_is_refused(
+    client: TestClient, owner: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    graph, _ = _fleet(client, owner)
+    other = _bearer(client, add_user("ada"))
+
+    zero = client.patch(f"{graph}/models/Fleet", json={"hue": 0}, headers=owner)
+    nine = client.post(f"{graph}/models", json={"name": "Crew", "hue": 9}, headers=owner)
+    not_theirs = client.patch(f"{graph}/models/Fleet", json={"hue": 3}, headers=other)
+
+    assert (zero.status_code, nine.status_code) == (422, 422)
+    assert (not_theirs.status_code, not_theirs.json()["code"]) == (404, "not_found")
+    assert client.get(f"{graph}/models/Fleet", headers=owner).json()["hue"] == 1

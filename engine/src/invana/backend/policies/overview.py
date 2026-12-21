@@ -50,6 +50,7 @@ from invana.backend.policies.models import (
     StepKind,
     StepState,
 )
+from invana.backend.policies.starter import ensure_starter
 from invana.backend.policies.store import PolicyIn, check_tabs, own_policy, visible
 
 BLOCKED_OVER = timedelta(hours=24)
@@ -384,6 +385,21 @@ def map_model(policy: Policy, graph: Graph, models: list[tuple[Model, Content]],
         field_count=len(given),
         fields=given[:SHOWN],
     )
+
+
+async def policy_counts(session: AsyncSession, owner_id: uuid.UUID) -> tuple[int, dict[uuid.UUID, int]]:
+    """The policies ``owner_id`` may read that cover their Graphs, in one grouped query: the built-in count, which
+    covers every Graph, and per Graph id the person's own with a model in it. A Graph is covered by the sum, the same
+    count as ``Overview.graphs``."""
+    await ensure_starter(session)  # the built-in exists from the first read, as the overview makes it
+    builtin = 1
+    own = await session.execute(
+        select(PolicyModel.graph_id, func.count(PolicyModel.policy_id.distinct()))
+        .join(AccessPolicy, AccessPolicy.id == PolicyModel.policy_id)
+        .where(AccessPolicy.owner_id == owner_id, AccessPolicy.builtin.is_(False))
+        .group_by(PolicyModel.graph_id)
+    )
+    return builtin, {graph_id: n for graph_id, n in own.all()}  # noqa: C416 - a Result has keys(), so dict() misreads
 
 
 async def overview(session: AsyncSession, principal: Principal, graph: Graph | None = None) -> Overview:

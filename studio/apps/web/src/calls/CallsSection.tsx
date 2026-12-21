@@ -119,7 +119,8 @@ const COLUMNS: ColumnDef<Call>[] = [
 	},
 ];
 
-export function CallsSection() {
+/** `header`: off when Settings › Activity draws the one header above its switch. */
+export function CallsSection({ header = true }: { header?: boolean }) {
 	const settings = useSettingsRoute();
 	const connections = useConnections();
 	const connectors = useConnectors();
@@ -188,7 +189,7 @@ export function CallsSection() {
 
 	return (
 		<div className="space-y-4">
-			<SectionHeader title="Tool calls" />
+			{header && <SectionHeader title="Tool calls" />}
 			<p className="text-muted-foreground">
 				The calls you made to your connections' tools, and those the assistant
 				made for you, newest first.

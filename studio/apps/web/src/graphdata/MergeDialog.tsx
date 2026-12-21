@@ -38,11 +38,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { useAuth } from "@invana-studio/auth";
 import { useCallback, useId, useState } from "react";
 import { useNavigate } from "react-router";
 import { ProblemAlert } from "@/app/ProblemAlert";
 import { modelPaths } from "@/model/paths";
-import { useModel } from "@/model/queries";
+import { useGraph, useModel } from "@/model/queries";
 import { counted, shown } from "./format";
 import { Settling } from "./HandSteps";
 import {
@@ -55,6 +56,7 @@ import {
 	useRecordsByKey,
 	useRunLoad,
 } from "./queries";
+import { nameProperty } from "./words";
 
 function heldValue(record: RecordInfo, property: string): unknown {
 	return record.values.find((v) => v.property === property)?.value;
@@ -76,15 +78,18 @@ export function MergeDialog({
 }) {
 	const navigate = useNavigate();
 	const id = useId();
-	const shape = useModel(graph, model).data?.active_version?.node_types.find(
-		(t) => t.name === type,
-	);
+	const { user } = useAuth();
+	const connection = useGraph(graph).data?.connection_name;
+	const version = useModel(graph, model).data?.active_version;
+	const shape = version?.node_types.find((t) => t.name === type);
+	/** The type's first `string` property after the key: what names a record. */
+	const nameProp = nameProperty(shape?.properties ?? [])?.name;
 	const reads = useRecordsByKey(graph, model, type, keys);
 	const records = reads.flatMap((r) => (r.data ? [r.data] : []));
 	const [survivor, setSurvivor] = useState(keys[0]);
 	const [keep, setKeep] = useState<Record<string, string>>({});
 	const form = useForm<FieldValues>({
-		defaultValues: { hand: { note: "" }, merge: { survivor: keys[0] } },
+		defaultValues: { hand: { note: "" } },
 	});
 	const note = (form.watch("hand.note") as string) ?? "";
 	const [draft, setDraft] = useState<LoadView | null>(null);
@@ -124,6 +129,16 @@ export function MergeDialog({
 		});
 		return String((held ?? ordered[0])?.key ?? survivor);
 	};
+	/** What the survivor holds after the merge for `property`, said by whose value it is. */
+	const after = (property: string): string => {
+		const from = picked(property);
+		if (from === survivor) return `${survivor}’s value`;
+		const own = ordered.find((r) => String(r.key) === survivor);
+		const held = own ? heldValue(own, property) : undefined;
+		return held === undefined || held === null || held === ""
+			? `${from}’s value, ${survivor} has none`
+			: `${from}’s value`;
+	};
 	const previewIt = () =>
 		make.mutate(
 			{
@@ -152,8 +167,11 @@ export function MergeDialog({
 							Merge {others.join(", ")} into {survivor}
 						</DialogTitle>
 						<DialogDescription>
-							{type} · {model} · {survivor} keeps its key; the others are
-							removed and their edges move to it
+							{type} · {model}
+							{version ? ` v${version.number}` : ""} · {survivor} keeps its key;{" "}
+							{others.join(", ")} {others.length === 1 ? "is" : "are"} removed
+							and {others.length === 1 ? "its" : "their"} edges move to{" "}
+							{survivor}
 						</DialogDescription>
 					</DialogHeader>
 					<StageTrail
@@ -172,32 +190,60 @@ export function MergeDialog({
 						]}
 					/>
 
-					<div className="flex min-h-0 flex-col gap-4 overflow-auto">
+					<div className="flex min-h-0 flex-col gap-4 overflow-auto [&>*]:shrink-0">
 						{!preview && (records.length < keys.length || !shape) && (
 							<Spinner />
 						)}
 						{!preview && shape && records.length === keys.length && (
 							<>
-								<FormField.ObjectField
-									control={form.control}
-									name="merge"
-									fields={[
-										{
-											name: "survivor",
-											type: "radio",
-											label: "Keeps its key",
-											orientation: "horizontal",
-											options: keys.map((k) => ({ label: k, value: k })),
-										},
-									]}
-									labelPosition="top"
-									columns={1}
-									onFieldChange={(_name, next) => {
-										setSurvivor(String(next));
-										setKeep({});
-									}}
-								/>
+								<fieldset className="flex flex-col gap-2">
+									<legend className="mb-2 font-semibold text-muted-foreground text-xs tracking-wider">
+										KEEPS ITS KEY
+									</legend>
+									<RadioGroup
+										value={survivor}
+										onValueChange={(next) => {
+											setSurvivor(next);
+											setKeep({});
+										}}
+										aria-label="Keeps its key"
+										className="flex flex-wrap gap-2"
+									>
+										{records.map((r) => {
+											const k = String(r.key);
+											const named = nameProp
+												? heldValue(r, nameProp)
+												: undefined;
+											return (
+												<label
+													key={k}
+													htmlFor={`${id}-survivor-${k}`}
+													className={`flex items-center gap-2 border px-3 py-2 ${survivor === k ? "border-primary bg-primary/10" : ""}`}
+												>
+													<RadioGroupItem
+														value={k}
+														id={`${id}-survivor-${k}`}
+													/>
+													<span className="font-mono font-semibold">{k}</span>
+													<span className="text-muted-foreground text-sm">
+														{[
+															named === undefined || named === null
+																? null
+																: shown(named),
+															counted(r.counts.edges, "edge"),
+														]
+															.filter(Boolean)
+															.join(" · ")}
+													</span>
+												</label>
+											);
+										})}
+									</RadioGroup>
+								</fieldset>
 
+								<h3 className="font-semibold text-muted-foreground text-xs tracking-wider">
+									PICK THE VALUE {survivor} KEEPS · ONE PER ROW
+								</h3>
 								<Table>
 									<TableHeader>
 										<TableRow>
@@ -210,6 +256,7 @@ export function MergeDialog({
 														: " · removed"}
 												</TableHead>
 											))}
+											<TableHead>After the merge</TableHead>
 										</TableRow>
 									</TableHeader>
 									<TableBody>
@@ -235,6 +282,11 @@ export function MergeDialog({
 																{values[i]}
 															</TableCell>
 														))}
+														<TableCell className="text-muted-foreground text-sm">
+															{p.key
+																? `${survivor}: the survivor's key`
+																: "Same in all"}
+														</TableCell>
 													</TableRow>
 												);
 											return (
@@ -259,7 +311,7 @@ export function MergeDialog({
 																<TableCell key={k}>
 																	<label
 																		htmlFor={cell}
-																		className={`flex items-center gap-2 border px-2 py-1 ${picked(p.name) === k ? "border-primary bg-accent" : ""}`}
+																		className={`flex items-center gap-2 border px-2 py-1 ${picked(p.name) === k ? "border-primary bg-primary/10" : ""}`}
 																	>
 																		<RadioGroupItem value={k} id={cell} />
 																		<span className="font-mono">
@@ -269,10 +321,32 @@ export function MergeDialog({
 																</TableCell>
 															);
 														})}
+														<TableCell
+															className={`text-sm ${picked(p.name) === survivor ? "text-muted-foreground" : "text-info"}`}
+														>
+															{after(p.name)}
+														</TableCell>
 													</TableRow>
 												</RadioGroup>
 											);
 										})}
+										<TableRow>
+											<TableCell className="font-semibold">
+												Edges{" "}
+												<span className="font-normal text-muted-foreground text-sm">
+													counted by the engine
+												</span>
+											</TableCell>
+											{ordered.map((r) => (
+												<TableCell key={String(r.key)} className="font-mono">
+													{r.counts.edges.toLocaleString()}
+												</TableCell>
+											))}
+											<TableCell className="text-muted-foreground text-sm">
+												{others.join(", ")}’s move to {survivor}; see the
+												preview
+											</TableCell>
+										</TableRow>
 									</TableBody>
 								</Table>
 								<p className="text-muted-foreground text-sm">
@@ -318,7 +392,8 @@ export function MergeDialog({
 												.join(" · ")}
 										</span>
 										<span className="text-muted-foreground text-sm">
-											A merge moves only {model}'s own edge types.
+											A merge moves only {model}’s own edge types. Remove those
+											edges, or wait for merging across models.
 										</span>
 									</div>
 								)}
@@ -344,33 +419,56 @@ export function MergeDialog({
 										caption={`${survivor} had them, or they would join it to itself`}
 									/>
 								</MetricGrid>
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Property</TableHead>
-											<TableHead>{survivor} after the merge</TableHead>
-											<TableHead>From</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{preview.values.map((v) => (
-											<TableRow
-												key={v.property}
-												className={v.changed ? "bg-accent" : ""}
-											>
-												<TableCell className="font-semibold">
-													{v.property}
-												</TableCell>
-												<TableCell className="font-mono">
-													{shown(v.value)}
-												</TableCell>
-												<TableCell className="font-mono text-muted-foreground">
-													{String(v.taken_from)}
-												</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
+								{preview.edges.length > 0 && (
+									<section className="flex flex-col gap-2">
+										<h3 className="font-semibold text-muted-foreground text-xs tracking-wider">
+											EDGES, BY TYPE · COUNTED BY THE ENGINE
+										</h3>
+										<Table>
+											<TableHeader>
+												<TableRow>
+													<TableHead>
+														Edge type on {others.join(", ")}
+													</TableHead>
+													<TableHead className="text-right">
+														Moved to {survivor}
+													</TableHead>
+													<TableHead className="text-right">Dropped</TableHead>
+													<TableHead>Why dropped</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{preview.edges.map((e) => (
+													<TableRow key={`${e.type}:${e.direction}`}>
+														<TableCell>
+															{e.type} ·{" "}
+															{e.direction === "out" ? "out to" : "in from"}{" "}
+															{e.other}
+														</TableCell>
+														<TableCell className="text-right font-mono">
+															{e.moved.toLocaleString()}
+														</TableCell>
+														<TableCell className="text-right font-mono">
+															{e.dropped.toLocaleString()}
+														</TableCell>
+														<TableCell className="text-muted-foreground text-sm">
+															{[
+																e.duplicates
+																	? `${survivor} has ${e.duplicates.toLocaleString()} already`
+																	: null,
+																e.self_loops
+																	? `${e.self_loops.toLocaleString()} would join ${survivor} to itself`
+																	: null,
+															]
+																.filter(Boolean)
+																.join("; ") || "—"}
+														</TableCell>
+													</TableRow>
+												))}
+											</TableBody>
+										</Table>
+									</section>
+								)}
 							</div>
 						)}
 					</div>
@@ -378,8 +476,10 @@ export function MergeDialog({
 					{error && <ProblemAlert error={error} />}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">
-							Runs as you, through create_records, update_records and
-							delete_records. Undo load brings the merged records and their
+							Runs as {user?.display_name ?? "you"} through create_records,
+							update_records and delete_records
+							{connection ? ` on ${connection}` : ""}. Undo load brings{" "}
+							{others.join(", ")} and {others.length === 1 ? "its" : "their"}{" "}
 							edges back.
 						</span>
 						{writing && (

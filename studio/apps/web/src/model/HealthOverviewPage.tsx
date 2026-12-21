@@ -4,7 +4,8 @@
  * 30 days (each opening its page), and 90-day trends of drift, breaking nodes
  * and p95. The tree picks a model (`?model=`); with none picked it is the
  * whole Graph. Every number is the engine's, from `…/activity`, the Graph and
- * its models; **Check again** runs drift.
+ * its models, and the tiles' captions from its conformance, usage (or the
+ * model's performance); **Check again** runs drift.
  */
 import { LineChart } from "@invana/charts";
 import { Button, MetricGrid, MetricTile } from "@invana/ui";
@@ -19,8 +20,11 @@ import { modelPaths } from "./paths";
 import {
 	type Activity,
 	useActivity,
+	useConformance,
 	useDrift,
 	useGraph,
+	useGraphUsage,
+	useModelPerformance,
 	useModels,
 } from "./queries";
 
@@ -81,6 +85,11 @@ export function HealthOverviewPage() {
 	const year = useActivity(graph, YEAR, model);
 	const month = useActivity(graph, 30, model);
 	const check = useDrift(graph, false);
+	// Graph-wide counts for the tile captions; a model's own come from its Performance.
+	const conformance = useConformance(graph, !model).data;
+	const usage = useGraphUsage(graph, 30, !model).data;
+	const perf = useModelPerformance(graph, model ?? "", 30).data;
+	const slow = model ? perf?.slow : usage?.slow;
 
 	const drift = model ? picked?.drift : info?.drift;
 	const checked = info?.drift_checked_at;
@@ -118,9 +127,18 @@ export function HealthOverviewPage() {
 						label="Nodes breaking a rule"
 						value={breaking == null ? "—" : breaking.toLocaleString()}
 						caption={
-							<Link to={modelPaths.conformance(graph)}>
-								{breaking == null ? "Not checked yet" : "Open Conformance"}
-							</Link>
+							breaking == null ? (
+								<Link to={modelPaths.conformance(graph)}>Not checked yet</Link>
+							) : (
+								<>
+									{!model && conformance
+										? `in ${count(conformance.breaking_types, "type")} · `
+										: ""}
+									<Link to={modelPaths.conformance(graph)}>
+										Open Conformance
+									</Link>
+								</>
+							)
 						}
 						tone={breaking ? "warning" : undefined}
 						flagged={!!breaking}
@@ -139,9 +157,12 @@ export function HealthOverviewPage() {
 						label="p95, 30 days"
 						value={ms(last.p95_ms)}
 						caption={
-							<Link to={modelPaths.performance(graph, model)}>
-								Open Performance
-							</Link>
+							<>
+								{slow == null ? "" : `${count(slow, "slow shape")} · `}
+								<Link to={modelPaths.performance(graph, model)}>
+									Open Performance
+								</Link>
+							</>
 						}
 					/>
 				</MetricGrid>
@@ -203,11 +224,10 @@ export function HealthOverviewPage() {
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
 			<PageTitle
 				title="Health"
-				lead={[
-					graph,
-					model ?? "every model",
-					`drift checked ${when(checked)}`,
-				].join(" · ")}
+				inline
+				lead={[graph, model ?? "every model", `checked ${when(checked)}`].join(
+					" · ",
+				)}
 				actions={
 					<>
 						{model && (

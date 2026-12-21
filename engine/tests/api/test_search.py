@@ -12,8 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.test_boards import SPEC
-from tests.api.test_ontology import _bearer
-from tests.api.test_queryplan import _stitched
+from tests.api.test_graphdata import AIRPORT, GRAPH
+from tests.api.test_ontology import _bearer, _fleet, _graph
+from tests.api.test_queryplan import DATABASES, _stitched
+from tests.api.test_storage import bucket  # noqa: F401 - the fixture
+from tests.backend.graphdata.test_loads import AIRPORTS, _model, air  # noqa: F401 - the fixture
 from tests.conftest import Account
 
 
@@ -43,7 +46,11 @@ def test_search_opens_on_recent_work_and_finds_a_type_ignoring_case(client: Test
             ("type", "Port", f"{name} › Model › Ports"),
         ]
         assert empty["recent"][0]["place"]["board"] == board["id"]
-        assert [(s["kind"], s["title"]) for s in empty["suggested"]] == []
+        assert [(s["kind"], s["title"]) for s in empty["suggested"]] == [
+            ("upload_data", "Upload data"),
+            ("new_graph", "New Graph"),
+        ]
+        assert (empty["suggested"][0]["place"]["section"], empty["suggested"][1]["place"]) == ("loads", None)
         assert [(r["kind"], r["name"]) for r in found["results"]] == [
             ("type", "Port"),
             ("board", "Ports and hubs"),
@@ -117,3 +124,49 @@ def test_a_preview_is_refused_a_ref_it_cannot_reach_and_another_persons_graph(
         theirs = client.get(f"{graph}/preview", params={"kind": "graph"}, headers=other)
 
         assert [r.status_code for r in (missing, no_refs, theirs)] == [404, 404, 404]
+
+
+def test_a_graph_with_no_published_model_is_only_offered_a_new_graph(client: TestClient, owner: dict[str, str]) -> None:
+    graph = _graph(client, owner, "neo4j", DATABASES["neo4j"], name="fresh")
+    suggested = client.get("/api/me/search", params={"graph": "fresh"}, headers=owner).json()["suggested"]
+
+    assert [(s["kind"], s["title"], s["place"]) for s in suggested] == [("new_graph", "New Graph", None)]
+    assert graph
+
+
+@pytest.mark.usefixtures("bucket", "air")
+def test_upload_data_is_offered_until_the_graph_has_a_load(client: TestClient, owner: dict[str, str]) -> None:
+    _model(client, owner)
+
+    def kinds() -> list[str]:
+        found = client.get("/api/me/search", params={"graph": "air"}, headers=owner).json()
+        return [s["kind"] for s in found["suggested"]]
+
+    offered = kinds()
+    made = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner)
+
+    assert made.is_success, made.text
+    assert offered == ["upload_data", "new_graph"]
+    assert kinds() == ["new_graph"]
+
+
+def test_a_type_found_or_recent_carries_its_icon_and_any_other_item_none(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    graph, v1 = _fleet(client, owner)  # Fleet: the node type Aircraft and the edge type FOLLOWS
+    name = graph.rsplit("/", 1)[-1]
+    aircraft = v1["node_types"][0]["key"]
+    client.put(f"{graph}/models/Fleet/types/{aircraft}/icon", json={"icon": "plane"}, headers=owner)
+    place = {"area": "model", "section": "type", "model": "Fleet", "type": "Aircraft"}
+    assert client.put(f"{graph}/place", json=place, headers=owner).status_code == 204
+
+    recent = client.get("/api/me/search", params={"graph": name}, headers=owner).json()["recent"]
+    found = client.get("/api/me/search", params={"q": "f", "graph": name}, headers=owner).json()["results"]
+
+    assert [(i["kind"], i["name"], i["icon"]) for i in recent] == [("type", "Aircraft", "plane")]
+    assert {(r["kind"], r["name"], r["icon"]) for r in found} >= {
+        ("type", "FOLLOWS", None),  # an edge type has none
+        ("model", "Fleet", None),
+    }
+    aircraft_hit = client.get("/api/me/search", params={"q": "aircraft"}, headers=owner).json()["results"]
+    assert [(r["kind"], r["icon"]) for r in aircraft_hit] == [("type", "plane")]

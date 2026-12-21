@@ -23,6 +23,7 @@ import {
 	type SearchPaletteGroup,
 	type SearchPaletteRow,
 	SearchPreview,
+	SearchScope,
 } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
 import {
@@ -37,20 +38,23 @@ import {
 	Database,
 	Download,
 	FileText,
+	Flag,
 	Gauge,
 	Globe,
 	Layers,
 	LayoutGrid,
 	List,
 	Network,
+	Plus,
 	Search as SearchIcon,
 	Send,
 	Settings,
 	Table2,
-	TriangleAlert,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { useConnectorTitle } from "@/connections/queries";
+import { TypeIconGlyph } from "@/model/TypeIcon";
 import { extraSections } from "@/settings/extraSections";
 import { useSettingsRoute } from "@/settings/route";
 import { useSettingsSections } from "@/settings/SettingsSections";
@@ -98,11 +102,30 @@ const SECTION_ICONS: Record<string, React.ElementType> = {
 	usage: Gauge,
 	performance: Gauge,
 	draft: Send,
-	load_failed: TriangleAlert,
+	load_failed: Flag,
+	upload_data: Download,
+	new_graph: Plus,
 };
 
+/** A node type's own icon (the hexagon when none is set), one component per name so rows keep their identity. */
+const TYPE_GLYPHS = new Map<string, React.ElementType>();
+function typeGlyph(icon: string | null | undefined): React.ElementType {
+	const name = icon ?? "";
+	let glyph = TYPE_GLYPHS.get(name);
+	if (!glyph) {
+		glyph = ({ className }: { className?: string }) => (
+			<TypeIconGlyph icon={icon} className={className} />
+		);
+		TYPE_GLYPHS.set(name, glyph);
+	}
+	return glyph;
+}
+
 const iconOf = (e: Entry) =>
-	(e.section && SECTION_ICONS[e.section]) || KIND_ICONS[e.kind] || Circle;
+	(e.section && SECTION_ICONS[e.section]) ||
+	(e.kind === "type" && e.item ? typeGlyph(e.item.icon) : undefined) ||
+	KIND_ICONS[e.kind] ||
+	Circle;
 
 /** ``value`` once it has stopped changing for ``ms``. */
 function useSettled<T>(value: T, ms: number): T {
@@ -212,11 +235,8 @@ export function Search() {
 			return {
 				cards,
 				top: null,
+				suggested: (data?.suggested ?? []).map(fromSuggestion),
 				groups: [
-					{
-						heading: graph ? `Suggested for ${graph}` : "Suggested",
-						entries: (data?.suggested ?? []).map(fromSuggestion),
-					},
 					{ heading: "Pinned", entries: (data?.pinned ?? []).map(fromItem) },
 					{
 						heading: "Recent",
@@ -239,21 +259,25 @@ export function Search() {
 			const label = FILTERS.find((f) => f.value === filter)?.label ?? "";
 			return {
 				cards: [],
+				suggested: [] as Entry[],
 				top: null,
 				groups: [{ heading: `${label} · most recent first`, entries }],
 			};
 		}
-		return { cards: [], ...grouped(entries) };
-	}, [recentMode, data, pathname, graph, filter, statics, q]);
+		return { cards: [], suggested: [] as Entry[], ...grouped(entries) };
+	}, [recentMode, data, pathname, filter, statics, q]);
 
 	const everything = useMemo(
 		() => [
 			...layout.cards,
+			...layout.suggested,
 			...(layout.top ? [layout.top] : []),
 			...layout.groups.flatMap((g) => g.entries),
 		],
 		[layout],
 	);
+	// The row the palette lights and the one the preview reads are the same: the last one moved to while it is
+	// still listed, else the first (typing replaces the rows, so the old highlight is gone).
 	const highlighted =
 		everything.find((e) => e.value.toLowerCase() === active.toLowerCase()) ??
 		everything[0];
@@ -361,9 +385,25 @@ export function Search() {
 				filter={filter}
 				onFilterChange={(v) => setFilter(v as Filter)}
 				cards={layout.cards.map(rowOf)}
+				cardsAside={
+					layout.cards.length > 1 ? "1–4 while nothing is typed" : undefined
+				}
+				scope={graph ? <SearchScope label={`In ${graph}`} /> : undefined}
+				suggested={
+					layout.suggested.length
+						? {
+								heading: graph ? `Suggested for ${graph}` : "Suggested",
+								items: layout.suggested.map((e) => ({
+									value: e.value,
+									title: e.name,
+									icon: iconOf(e),
+								})),
+							}
+						: undefined
+				}
 				groups={groups}
 				empty={found.isFetching ? undefined : "Nothing by that name."}
-				value={active}
+				value={highlighted?.value ?? ""}
 				onValueChange={setActive}
 				onSelect={select}
 				onPin={pinHighlighted}
@@ -390,7 +430,13 @@ function Preview({
 }) {
 	const item = entry.item;
 	const read = usePreview(entry);
+	const titleOf = useConnectorTitle();
 	const facts = read.data?.facts ?? [];
+	/** The engine names the connection by its kind ("neo4j"); the reader sees the connector's title ("Neo4j"). */
+	const shown = (label: string, value: string | null | undefined) =>
+		label === "Database" && value
+			? value.replace(/^[^ ·]+/, (kind) => titleOf(kind))
+			: value;
 	const lines = read.data?.lines ?? [];
 	return (
 		<SearchPreview
@@ -414,7 +460,9 @@ function Preview({
 				<PropertyList labelWidth="auto">
 					{facts.map((f) => (
 						<PropertyRow key={f.label} label={f.label}>
-							{[f.value, f.at ? ago(f.at) : null].filter(Boolean).join(" · ")}
+							{[shown(f.label, f.value), f.at ? ago(f.at) : null]
+								.filter(Boolean)
+								.join(" · ")}
 						</PropertyRow>
 					))}
 					{item?.opened_at && (

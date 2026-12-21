@@ -699,6 +699,118 @@
 				}
 			}
 		},
+		"/api/access/events": {
+			"get": {
+				"tags": ["access"],
+				"summary": "Events",
+				"description": "Every event of the caller's own, tool calls included, newest first, a page at a time.",
+				"operationId": "events_api_access_events_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "action",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AccessAction"
+									}
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Action"
+						}
+					},
+					{
+						"name": "outcome",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"$ref": "#/components/schemas/Outcome"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Outcome"
+						}
+					},
+					{
+						"name": "until",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string",
+									"format": "uuid"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Until"
+						}
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 0,
+							"default": 0,
+							"title": "Offset"
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"maximum": 200,
+							"minimum": 1,
+							"default": 50,
+							"title": "Limit"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AccessEventsOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/access/tool-calls": {
 			"get": {
 				"tags": ["access"],
@@ -3369,7 +3481,7 @@
 			"patch": {
 				"tags": ["ontology"],
 				"summary": "Update",
-				"description": "Rename a model or change its description.",
+				"description": "Rename a model, change its description, or change its colour (recorded, outside the versions).",
 				"operationId": "update_api_graphs__graph__models__model__patch",
 				"security": [
 					{
@@ -3535,7 +3647,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "Export",
-				"description": "A version as a file in ``format``: the one asked for, else the active one, else the draft.",
+				"description": "A version as a file in ``format``: the one asked for, else the active one, else the draft; ``type`` narrows\nLinkML to one node or edge type, as a type's page shows it.",
 				"operationId": "export_api_graphs__graph__models__model__export_get",
 				"security": [
 					{
@@ -3593,6 +3705,22 @@
 							"$ref": "#/components/schemas/Syntax",
 							"default": "turtle"
 						}
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Type"
+						}
 					}
 				],
 				"responses": {
@@ -3601,6 +3729,61 @@
 						"content": {
 							"application/json": {
 								"schema": {}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/drafted": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Drafted",
+				"description": "What drafting the model from the data read and chose, kept on its v1 after it is published.",
+				"operationId": "drafted_api_graphs__graph__models__model__drafted_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Drafted"
+								}
 							}
 						}
 					},
@@ -3961,11 +4144,142 @@
 				}
 			}
 		},
+		"/api/graphs/{graph}/models/{model}/types/{key}/icon": {
+			"put": {
+				"tags": ["ontology"],
+				"summary": "Put Type Icon",
+				"description": "Set a node type's icon. It is kept outside the draft and every version: it applies at once.",
+				"operationId": "put_type_icon_api_graphs__graph__models__model__types__key__icon_put",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TypeIconIn"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TypeIconOut"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": ["ontology"],
+				"summary": "Delete Type Icon",
+				"description": "Clear a node type's icon, so it draws the hexagon.",
+				"operationId": "delete_type_icon_api_graphs__graph__models__model__types__key__icon_delete",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/graphs/{graph}/models/{model}/draft": {
 			"post": {
 				"tags": ["ontology"],
 				"summary": "Draft",
-				"description": "Start a draft as a copy of the active version.",
+				"description": "Start a draft as a copy of the active version, or of version ``from``; it stages against the active either\nway.",
 				"operationId": "draft_api_graphs__graph__models__model__draft_post",
 				"security": [
 					{
@@ -3990,6 +4304,24 @@
 							"type": "string",
 							"title": "Model"
 						}
+					},
+					{
+						"name": "from",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "a version number to copy in place of the active",
+							"title": "From"
+						},
+						"description": "a version number to copy in place of the active"
 					}
 				],
 				"responses": {
@@ -4048,6 +4380,71 @@
 				"responses": {
 					"204": {
 						"description": "Successful Response"
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/draft/node-types/{key}/delete-impact": {
+			"get": {
+				"tags": ["ontology"],
+				"summary": "Node Delete Impact",
+				"description": "What goes with a node type deleted from the draft: the draft's edge types joining it, its key and rules, the\nWorlds that hide or filter it, and its records as the model's counts read them; nothing changes.",
+				"operationId": "node_delete_impact_api_graphs__graph__models__model__draft_node_types__key__delete_impact_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					},
+					{
+						"name": "key",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"title": "Key"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TypeDeleteImpact"
+								}
+							}
+						}
 					},
 					"422": {
 						"description": "Validation Error",
@@ -5458,7 +5855,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "Stitch Suggestions",
-				"description": "Anchors the data suggests: key properties in two models whose sampled values overlap.",
+				"description": "Anchors the data suggests: key properties in two models whose sampled values overlap; ``model`` keeps the\nones with a side in it. A model never published is read by its draft's types.",
 				"operationId": "stitch_suggestions_api_graphs__graph__stitches_suggestions_get",
 				"security": [
 					{
@@ -5473,6 +5870,22 @@
 						"schema": {
 							"type": "string",
 							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Model"
 						}
 					}
 				],
@@ -5781,7 +6194,7 @@
 			"get": {
 				"tags": ["ontology"],
 				"summary": "World",
-				"description": "A World with its Lens and the fields each type is filtered on.",
+				"description": "A World with its Lens and the fields each type is filtered on; ``default`` answers the default World.",
 				"operationId": "world_api_graphs__graph__worlds__world__get",
 				"security": [
 					{
@@ -8044,6 +8457,61 @@
 										"$ref": "#/components/schemas/TypeCount"
 									},
 									"title": "Response Record Totals Api Graphs  Graph  Records Counts Get"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/graphs/{graph}/models/{model}/counts": {
+			"get": {
+				"tags": ["graph data"],
+				"summary": "Model Totals",
+				"description": "A model's numbers for its page, counted together in the default World: its records per type and in all\n(nodes and edges), when they were counted, its active stitches and the Worlds that see it.",
+				"operationId": "model_totals_api_graphs__graph__models__model__counts_get",
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				],
+				"parameters": [
+					{
+						"name": "graph",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Graph"
+						}
+					},
+					{
+						"name": "model",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"title": "Model"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ModelCounts"
 								}
 							}
 						}
@@ -13971,12 +14439,14 @@
 					"proposal_rejected",
 					"model_created",
 					"model_deleted",
+					"model_hue_changed",
 					"draft_started",
 					"draft_discarded",
 					"model_published",
 					"stitch_declared",
 					"stitch_changed",
 					"stitch_removed",
+					"type_icon_changed",
 					"load_settled",
 					"load_undone",
 					"graph_deleted",
@@ -15637,6 +16107,22 @@
 				"title": "BoardSummary",
 				"description": "A board in a list."
 			},
+			"Breaking": {
+				"properties": {
+					"breaking": {
+						"type": "boolean",
+						"title": "Breaking"
+					},
+					"why": {
+						"type": "string",
+						"title": "Why"
+					}
+				},
+				"type": "object",
+				"required": ["breaking", "why"],
+				"title": "Breaking",
+				"description": "Whether publishing the draft breaks what reads the active version, and why, in words."
+			},
 			"ByKind": {
 				"properties": {
 					"llm": {
@@ -15933,6 +16419,48 @@
 				"title": "ChangesPage",
 				"description": "A page of a load's changes, in write order."
 			},
+			"Check": {
+				"properties": {
+					"code": {
+						"type": "string",
+						"enum": [
+							"names.unique",
+							"edges.ends",
+							"types.key",
+							"types.shape",
+							"stitches.ends",
+							"worlds.reads",
+							"ranges.fit",
+							"rules.hold"
+						],
+						"title": "Code"
+					},
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"outcome": {
+						"type": "string",
+						"enum": ["passed", "refused", "warns"],
+						"title": "Outcome"
+					},
+					"detail": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Detail"
+					}
+				},
+				"type": "object",
+				"required": ["code", "label", "outcome"],
+				"title": "Check",
+				"description": "One check the draft went through: passed, refused (it cannot be published) or warns (publish goes ahead)."
+			},
 			"CheckOut": {
 				"properties": {
 					"agent": {
@@ -16038,6 +16566,31 @@
 				],
 				"title": "CheckOut",
 				"description": "What ``agent`` gets at ``destination`` in ``graph``."
+			},
+			"Choice": {
+				"properties": {
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"became": {
+						"type": "string",
+						"title": "Became"
+					},
+					"why": {
+						"type": "string",
+						"title": "Why"
+					},
+					"look": {
+						"type": "boolean",
+						"title": "Look",
+						"default": false
+					}
+				},
+				"type": "object",
+				"required": ["source", "became", "why"],
+				"title": "Choice",
+				"description": "One choice drafting made from the data, and why."
 			},
 			"ColumnFit": {
 				"properties": {
@@ -16986,6 +17539,41 @@
 				"title": "Covers",
 				"description": "What a policy covers: its models with their field counts, the paths it opens and the tools it does not deny."
 			},
+			"DatabaseHeld": {
+				"properties": {
+					"nodes": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "number"
+							}
+						],
+						"title": "Nodes"
+					},
+					"edges": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "number"
+							}
+						],
+						"title": "Edges"
+					},
+					"read_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Read At"
+					}
+				},
+				"type": "object",
+				"required": ["nodes", "edges", "read_at"],
+				"title": "DatabaseHeld",
+				"description": "What the Graph's database held when last read; it stays when the Graph goes."
+			},
 			"Dataset": {
 				"properties": {
 					"name": {
@@ -17223,6 +17811,16 @@
 						"title": "Undoable",
 						"default": false
 					},
+					"database": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/DatabaseHeld"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"can_delete": {
 						"type": "boolean",
 						"title": "Can Delete",
@@ -17383,12 +17981,151 @@
 						},
 						"type": "array",
 						"title": "Prechecks"
+					},
+					"checks": {
+						"items": {
+							"$ref": "#/components/schemas/Check"
+						},
+						"type": "array",
+						"title": "Checks"
+					},
+					"breaking": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Breaking"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
-				"required": ["number", "staged", "issues", "indexes", "prechecks"],
+				"required": [
+					"number",
+					"staged",
+					"issues",
+					"indexes",
+					"prechecks",
+					"checks",
+					"breaking"
+				],
 				"title": "DraftCheck",
 				"description": "Everything a person sees before publishing a draft."
+			},
+			"Drafted": {
+				"properties": {
+					"labels": {
+						"type": "integer",
+						"title": "Labels"
+					},
+					"relationship_types": {
+						"type": "integer",
+						"title": "Relationship Types"
+					},
+					"nodes_read": {
+						"type": "integer",
+						"title": "Nodes Read"
+					},
+					"sample_per_label": {
+						"type": "integer",
+						"title": "Sample Per Label"
+					},
+					"node_types": {
+						"items": {
+							"$ref": "#/components/schemas/DraftedType"
+						},
+						"type": "array",
+						"title": "Node Types"
+					},
+					"edge_types": {
+						"items": {
+							"$ref": "#/components/schemas/DraftedEdge"
+						},
+						"type": "array",
+						"title": "Edge Types"
+					},
+					"choices": {
+						"items": {
+							"$ref": "#/components/schemas/Choice"
+						},
+						"type": "array",
+						"title": "Choices"
+					},
+					"choices_count": {
+						"type": "integer",
+						"title": "Choices Count",
+						"description": "How many choices drafting made.",
+						"readOnly": true
+					},
+					"look_count": {
+						"type": "integer",
+						"title": "Look Count",
+						"description": "How many of them a person should look at.",
+						"readOnly": true
+					}
+				},
+				"type": "object",
+				"required": [
+					"labels",
+					"relationship_types",
+					"nodes_read",
+					"sample_per_label",
+					"node_types",
+					"edge_types",
+					"choices",
+					"choices_count",
+					"look_count"
+				],
+				"title": "Drafted",
+				"description": "What drafting a model from the data read and chose, kept on its v1."
+			},
+			"DraftedEdge": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					}
+				},
+				"type": "object",
+				"required": ["name", "source", "target"],
+				"title": "DraftedEdge",
+				"description": "An edge type as drafted."
+			},
+			"DraftedType": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"properties": {
+						"type": "integer",
+						"title": "Properties"
+					},
+					"key": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Key"
+					}
+				},
+				"type": "object",
+				"required": ["name", "properties", "key"],
+				"title": "DraftedType",
+				"description": "A node type as drafted."
 			},
 			"DriftOut": {
 				"properties": {
@@ -19101,18 +19838,14 @@
 					"model": {
 						"$ref": "#/components/schemas/ModelOut"
 					},
-					"reasons": {
-						"items": {
-							"$ref": "#/components/schemas/Reason"
-						},
-						"type": "array",
-						"title": "Reasons"
+					"drafted": {
+						"$ref": "#/components/schemas/Drafted"
 					}
 				},
 				"type": "object",
-				"required": ["model", "reasons"],
+				"required": ["model", "drafted"],
 				"title": "FromDataOut",
-				"description": "The model drafted from the data, and why each choice was made."
+				"description": "The model drafted from the data, and its drafted record: what was read and why each choice was made."
 			},
 			"Gain": {
 				"properties": {
@@ -19298,6 +20031,32 @@
 						},
 						"type": "array",
 						"title": "Stitches"
+					},
+					"undeclared": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/components/schemas/UndeclaredLabel"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Undeclared"
+					},
+					"undeclared_checked_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Undeclared Checked At"
 					}
 				},
 				"type": "object",
@@ -19415,9 +20174,78 @@
 						"type": "integer",
 						"title": "Drafts"
 					},
+					"staged": {
+						"type": "integer",
+						"title": "Staged"
+					},
 					"loads": {
 						"type": "integer",
 						"title": "Loads"
+					},
+					"policies": {
+						"type": "integer",
+						"title": "Policies"
+					},
+					"connector_title": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Connector Title"
+					},
+					"last_check": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StoredCheck"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"database_nodes": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Database Nodes"
+					},
+					"database_edges": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "number"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Database Edges"
+					},
+					"database_read_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Database Read At"
 					},
 					"worlds": {
 						"type": "integer",
@@ -19493,7 +20321,14 @@
 					"edge_types",
 					"stitches",
 					"drafts",
+					"staged",
 					"loads",
+					"policies",
+					"connector_title",
+					"last_check",
+					"database_nodes",
+					"database_edges",
+					"database_read_at",
 					"worlds",
 					"drift",
 					"drift_checked_at",
@@ -19562,6 +20397,14 @@
 						"type": "integer",
 						"title": "Days"
 					},
+					"runs": {
+						"type": "integer",
+						"title": "Runs"
+					},
+					"slow": {
+						"type": "integer",
+						"title": "Slow"
+					},
 					"models": {
 						"items": {
 							"$ref": "#/components/schemas/ModelRuns"
@@ -19571,7 +20414,7 @@
 					}
 				},
 				"type": "object",
-				"required": ["days", "models"],
+				"required": ["days", "runs", "slow", "models"],
 				"title": "GraphUsage",
 				"description": "Each model's ``ok`` runs over the last ``days``: the Health tree's counts."
 			},
@@ -19890,6 +20733,17 @@
 						],
 						"title": "Username"
 					},
+					"name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Name"
+					},
 					"via": {
 						"anyOf": [
 							{
@@ -19917,6 +20771,7 @@
 					"occurred_at",
 					"action",
 					"username",
+					"name",
 					"via",
 					"status",
 					"detail"
@@ -20422,10 +21277,26 @@
 					"message": {
 						"type": "string",
 						"title": "Message"
+					},
+					"check": {
+						"type": "string",
+						"enum": [
+							"names.unique",
+							"edges.ends",
+							"types.key",
+							"types.shape",
+							"stitches.ends",
+							"worlds.reads",
+							"ranges.fit",
+							"rules.hold"
+						],
+						"title": "Check",
+						"description": "The check this issue fails.",
+						"readOnly": true
 					}
 				},
 				"type": "object",
-				"required": ["code", "where", "message"],
+				"required": ["code", "where", "message", "check"],
 				"title": "Issue",
 				"description": "One reason a version cannot be published."
 			},
@@ -20456,6 +21327,26 @@
 				"required": ["policy_id", "name"],
 				"title": "JobOut",
 				"description": "The policy attached to an agent as its job."
+			},
+			"JoiningEdge": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"source": {
+						"type": "string",
+						"title": "Source"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					}
+				},
+				"type": "object",
+				"required": ["name", "source", "target"],
+				"title": "JoiningEdge",
+				"description": "A draft edge type that joins the node type, its ends by name."
 			},
 			"LabelInfo": {
 				"properties": {
@@ -20929,12 +21820,23 @@
 						"type": "integer",
 						"title": "Refused"
 					},
+					"refused_by": {
+						"items": {
+							"$ref": "#/components/schemas/RefusedBy"
+						},
+						"type": "array",
+						"title": "Refused By"
+					},
 					"columns": {
 						"items": {
 							"$ref": "#/components/schemas/ColumnFit"
 						},
 						"type": "array",
 						"title": "Columns"
+					},
+					"columns_mapped": {
+						"type": "integer",
+						"title": "Columns Mapped"
 					},
 					"refusals": {
 						"items": {
@@ -20953,7 +21855,9 @@
 					"unchanged",
 					"values_changed",
 					"refused",
+					"refused_by",
 					"columns",
+					"columns_mapped",
 					"refusals"
 				],
 				"title": "LoadPreview",
@@ -20984,6 +21888,17 @@
 						],
 						"title": "By"
 					},
+					"by_name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By Name"
+					},
 					"at": {
 						"type": "string",
 						"format": "date-time",
@@ -20991,7 +21906,7 @@
 					}
 				},
 				"type": "object",
-				"required": ["id", "how", "source", "by", "at"],
+				"required": ["id", "how", "source", "by", "by_name", "at"],
 				"title": "LoadRef",
 				"description": "The load behind a value or a record: what it was, who ran it and when."
 			},
@@ -21229,6 +22144,28 @@
 						],
 						"title": "By"
 					},
+					"by_name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "By Name"
+					},
+					"match_key": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Match Key"
+					},
 					"written": {
 						"type": "integer",
 						"title": "Written"
@@ -21237,12 +22174,16 @@
 						"type": "integer",
 						"title": "Changes"
 					},
-					"refused_by_code": {
-						"additionalProperties": {
-							"type": "integer"
+					"refused_by": {
+						"items": {
+							"$ref": "#/components/schemas/RefusedBy"
 						},
-						"type": "object",
-						"title": "Refused By Code"
+						"type": "array",
+						"title": "Refused By"
+					},
+					"columns_mapped": {
+						"type": "integer",
+						"title": "Columns Mapped"
 					},
 					"created_at": {
 						"type": "string",
@@ -21310,9 +22251,12 @@
 					"error",
 					"warnings",
 					"by",
+					"by_name",
+					"match_key",
 					"written",
 					"changes",
-					"refused_by_code",
+					"refused_by",
+					"columns_mapped",
 					"created_at",
 					"started_at",
 					"finished_at"
@@ -21395,17 +22339,22 @@
 						"type": "integer",
 						"title": "Loads With Refusals"
 					},
+					"by_state": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"type": "object",
+						"title": "By State"
+					},
 					"last": {
 						"anyOf": [
 							{
-								"type": "string",
-								"format": "date-time"
+								"$ref": "#/components/schemas/LoadRef"
 							},
 							{
 								"type": "null"
 							}
-						],
-						"title": "Last"
+						]
 					}
 				},
 				"type": "object",
@@ -21415,6 +22364,7 @@
 					"records_written",
 					"rows_refused",
 					"loads_with_refusals",
+					"by_state",
 					"last"
 				],
 				"title": "LoadsSummary",
@@ -21812,6 +22762,51 @@
 				"title": "Measure",
 				"description": "One number per group: ``count`` of paths, or ``sum``, ``avg``, ``min``, ``max`` of a numeric property."
 			},
+			"MergeEdges": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"direction": {
+						"type": "string",
+						"enum": ["out", "in"],
+						"title": "Direction"
+					},
+					"other": {
+						"type": "string",
+						"title": "Other"
+					},
+					"moved": {
+						"type": "integer",
+						"title": "Moved"
+					},
+					"dropped": {
+						"type": "integer",
+						"title": "Dropped"
+					},
+					"duplicates": {
+						"type": "integer",
+						"title": "Duplicates"
+					},
+					"self_loops": {
+						"type": "integer",
+						"title": "Self Loops"
+					}
+				},
+				"type": "object",
+				"required": [
+					"type",
+					"direction",
+					"other",
+					"moved",
+					"dropped",
+					"duplicates",
+					"self_loops"
+				],
+				"title": "MergeEdges",
+				"description": "One declared edge type's edges on the merged records, in one direction: moved to the survivor, or dropped."
+			},
 			"MergeIn": {
 				"properties": {
 					"into": {
@@ -21873,6 +22868,13 @@
 						"type": "integer",
 						"title": "Edges Dropped"
 					},
+					"edges": {
+						"items": {
+							"$ref": "#/components/schemas/MergeEdges"
+						},
+						"type": "array",
+						"title": "Edges"
+					},
 					"other_edges": {
 						"items": {
 							"$ref": "#/components/schemas/EdgeCount"
@@ -21889,6 +22891,7 @@
 					"values_changed",
 					"edges_moved",
 					"edges_dropped",
+					"edges",
 					"other_edges"
 				],
 				"title": "MergePreview",
@@ -21937,6 +22940,61 @@
 				"title": "ModeSet",
 				"description": "A tool's mode set in a policy, and how many agents have that policy as their job and get it too."
 			},
+			"ModelCounts": {
+				"properties": {
+					"types": {
+						"items": {
+							"$ref": "#/components/schemas/ModelTypeCount"
+						},
+						"type": "array",
+						"title": "Types"
+					},
+					"records": {
+						"type": "integer",
+						"title": "Records"
+					},
+					"nodes": {
+						"type": "integer",
+						"title": "Nodes"
+					},
+					"edges": {
+						"type": "integer",
+						"title": "Edges"
+					},
+					"counted_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Counted At"
+					},
+					"stitches": {
+						"type": "integer",
+						"title": "Stitches"
+					},
+					"stitched_to": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Stitched To"
+					},
+					"worlds": {
+						"$ref": "#/components/schemas/WorldsSeeing"
+					}
+				},
+				"type": "object",
+				"required": [
+					"types",
+					"records",
+					"nodes",
+					"edges",
+					"counted_at",
+					"stitches",
+					"stitched_to",
+					"worlds"
+				],
+				"title": "ModelCounts",
+				"description": "A model's numbers for its page, counted together in the default World."
+			},
 			"ModelDraft": {
 				"properties": {
 					"name": {
@@ -21981,6 +23039,19 @@
 						"type": "string",
 						"title": "Description",
 						"default": ""
+					},
+					"hue": {
+						"anyOf": [
+							{
+								"type": "integer",
+								"maximum": 8.0,
+								"minimum": 1.0
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Hue"
 					}
 				},
 				"type": "object",
@@ -22072,6 +23143,10 @@
 						],
 						"title": "Drift"
 					},
+					"hue": {
+						"type": "integer",
+						"title": "Hue"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -22110,6 +23185,7 @@
 					"fields",
 					"staged",
 					"drift",
+					"hue",
 					"updated_at",
 					"active_version",
 					"draft_version"
@@ -22140,6 +23216,19 @@
 							}
 						],
 						"title": "Description"
+					},
+					"hue": {
+						"anyOf": [
+							{
+								"type": "integer",
+								"maximum": 8.0,
+								"minimum": 1.0
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Hue"
 					}
 				},
 				"type": "object",
@@ -22320,6 +23409,10 @@
 						],
 						"title": "Drift"
 					},
+					"hue": {
+						"type": "integer",
+						"title": "Hue"
+					},
 					"updated_at": {
 						"type": "string",
 						"format": "date-time",
@@ -22338,10 +23431,32 @@
 					"fields",
 					"staged",
 					"drift",
+					"hue",
 					"updated_at"
 				],
 				"title": "ModelSummaryOut",
 				"description": "A model as listed."
+			},
+			"ModelTypeCount": {
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": ["node", "edge"],
+						"title": "Kind"
+					},
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["kind", "type", "count"],
+				"title": "ModelTypeCount",
+				"description": "How many records one of a model's types holds."
 			},
 			"ModelUsage": {
 				"properties": {
@@ -22798,6 +23913,17 @@
 						},
 						"type": "array",
 						"title": "Inherited"
+					},
+					"icon": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Icon"
 					}
 				},
 				"type": "object",
@@ -22815,7 +23941,8 @@
 					"status",
 					"tags",
 					"properties",
-					"inherited"
+					"inherited",
+					"icon"
 				],
 				"title": "NodeTypeOut",
 				"description": "A node type, with the label it maps to, its parent and what it inherits."
@@ -24548,7 +25675,8 @@
 							"max",
 							"values",
 							"stitch",
-							"world"
+							"world",
+							"range"
 						],
 						"title": "Rule"
 					},
@@ -24563,10 +25691,26 @@
 					"message": {
 						"type": "string",
 						"title": "Message"
+					},
+					"check": {
+						"type": "string",
+						"enum": [
+							"names.unique",
+							"edges.ends",
+							"types.key",
+							"types.shape",
+							"stitches.ends",
+							"worlds.reads",
+							"ranges.fit",
+							"rules.hold"
+						],
+						"title": "Check",
+						"description": "The check this finding belongs to.",
+						"readOnly": true
 					}
 				},
 				"type": "object",
-				"required": ["where", "rule", "count", "refuses", "message"],
+				"required": ["where", "rule", "count", "refuses", "message", "check"],
 				"title": "Precheck",
 				"description": "What the data holds against one of the draft's rules; only a repeat under a new unique constraint refuses."
 			},
@@ -25348,22 +26492,6 @@
 				"title": "Ready",
 				"description": "Every dependency answers."
 			},
-			"Reason": {
-				"properties": {
-					"where": {
-						"type": "string",
-						"title": "Where"
-					},
-					"reason": {
-						"type": "string",
-						"title": "Reason"
-					}
-				},
-				"type": "object",
-				"required": ["where", "reason"],
-				"title": "Reason",
-				"description": "Why the data drafted one choice."
-			},
 			"Record": {
 				"properties": {
 					"key": {
@@ -25392,12 +26520,15 @@
 						},
 						"type": "array",
 						"title": "Edges"
+					},
+					"counts": {
+						"$ref": "#/components/schemas/RecordCounts"
 					}
 				},
 				"type": "object",
-				"required": ["key", "values", "provenance", "edges"],
+				"required": ["key", "values", "provenance", "edges", "counts"],
 				"title": "Record",
-				"description": "One record: its values with who wrote each, its provenance, and its edges counted."
+				"description": "One record: its values with who wrote each, its provenance, its edges counted, and its tabs' counts."
 			},
 			"RecordChange": {
 				"properties": {
@@ -25416,6 +26547,26 @@
 				"required": ["property", "before", "after"],
 				"title": "RecordChange",
 				"description": "One value a load changed on the record."
+			},
+			"RecordCounts": {
+				"properties": {
+					"values": {
+						"type": "integer",
+						"title": "Values"
+					},
+					"edges": {
+						"type": "integer",
+						"title": "Edges"
+					},
+					"history": {
+						"type": "integer",
+						"title": "History"
+					}
+				},
+				"type": "object",
+				"required": ["values", "edges", "history"],
+				"title": "RecordCounts",
+				"description": "What a record's tabs count."
 			},
 			"RecordEdges": {
 				"properties": {
@@ -25507,10 +26658,24 @@
 							}
 						],
 						"title": "Previous"
+					},
+					"searched": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Searched"
 					}
 				},
 				"type": "object",
-				"required": ["records", "total", "counted_at", "next", "previous"],
+				"required": [
+					"records",
+					"total",
+					"counted_at",
+					"next",
+					"previous",
+					"searched"
+				],
 				"title": "RecordPage",
 				"description": "A page of a type's records in key order."
 			},
@@ -25693,6 +26858,33 @@
 				"required": ["refusals", "next"],
 				"title": "RefusalsPage",
 				"description": "A page of a load's refusals, in row order."
+			},
+			"RefusedBy": {
+				"properties": {
+					"code": {
+						"type": "string",
+						"title": "Code"
+					},
+					"property": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Property"
+					},
+					"rows": {
+						"type": "integer",
+						"title": "Rows"
+					}
+				},
+				"type": "object",
+				"required": ["code", "property", "rows"],
+				"title": "RefusedBy",
+				"description": "The rows refused for one reason: its code and the property at fault."
 			},
 			"RefusedCount": {
 				"properties": {
@@ -26592,6 +27784,17 @@
 							}
 						],
 						"title": "Opened At"
+					},
+					"icon": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Icon"
 					}
 				},
 				"type": "object",
@@ -26674,7 +27877,7 @@
 				"properties": {
 					"kind": {
 						"type": "string",
-						"enum": ["draft", "load_failed"],
+						"enum": ["draft", "load_failed", "upload_data", "new_graph"],
 						"title": "Kind"
 					},
 					"graph": {
@@ -26709,7 +27912,14 @@
 						"title": "At"
 					},
 					"place": {
-						"$ref": "#/components/schemas/PlaceRef"
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/PlaceRef"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
@@ -27465,10 +28675,21 @@
 							}
 						],
 						"title": "At"
+					},
+					"detail": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Detail"
 					}
 				},
 				"type": "object",
-				"required": ["key", "done", "at"],
+				"required": ["key", "done", "at", "detail"],
 				"title": "SetupStep",
 				"description": "One step and whether its fact holds."
 			},
@@ -28273,6 +29494,41 @@
 					},
 					"state": {
 						"$ref": "#/components/schemas/StitchState"
+					},
+					"gone": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["from", "to"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Gone"
+					},
+					"crossings": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Crossings"
+					},
+					"counted_at": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Counted At"
 					}
 				},
 				"type": "object",
@@ -28289,7 +29545,10 @@
 					"name",
 					"type",
 					"crossable",
-					"state"
+					"state",
+					"gone",
+					"crossings",
+					"counted_at"
 				],
 				"title": "StitchOut",
 				"description": "A stitch, its ends by model and node type name."
@@ -29847,6 +31106,50 @@
 				"title": "TypeCount",
 				"description": "How many records a node type holds inside a World."
 			},
+			"TypeDeleteImpact": {
+				"properties": {
+					"type": {
+						"type": "string",
+						"title": "Type"
+					},
+					"edge_types": {
+						"items": {
+							"$ref": "#/components/schemas/JoiningEdge"
+						},
+						"type": "array",
+						"title": "Edge Types"
+					},
+					"constraints": {
+						"items": {
+							"$ref": "#/components/schemas/TypeRule"
+						},
+						"type": "array",
+						"title": "Constraints"
+					},
+					"worlds": {
+						"items": {
+							"$ref": "#/components/schemas/WorldUse"
+						},
+						"type": "array",
+						"title": "Worlds"
+					},
+					"records": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Records"
+					}
+				},
+				"type": "object",
+				"required": ["type", "edge_types", "constraints", "worlds", "records"],
+				"title": "TypeDeleteImpact",
+				"description": "What goes with a node type deleted from the draft; its records stay in the database."
+			},
 			"TypeFields": {
 				"properties": {
 					"type": {
@@ -29874,6 +31177,35 @@
 				"title": "TypeFields",
 				"description": "Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered."
 			},
+			"TypeIconIn": {
+				"properties": {
+					"icon": {
+						"type": "string",
+						"title": "Icon"
+					}
+				},
+				"type": "object",
+				"required": ["icon"],
+				"title": "TypeIconIn",
+				"description": "The icon a node type wears: a name from the type icon set."
+			},
+			"TypeIconOut": {
+				"properties": {
+					"key": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Key"
+					},
+					"icon": {
+						"type": "string",
+						"title": "Icon"
+					}
+				},
+				"type": "object",
+				"required": ["key", "icon"],
+				"title": "TypeIconOut",
+				"description": "A node type's icon, by the type's lineage key."
+			},
 			"TypeKind": {
 				"type": "string",
 				"enum": ["node", "edge"],
@@ -29896,6 +31228,22 @@
 				"required": ["key", "name"],
 				"title": "TypeRef",
 				"description": "A type by lineage key and today's name."
+			},
+			"TypeRule": {
+				"properties": {
+					"property": {
+						"type": "string",
+						"title": "Property"
+					},
+					"rule": {
+						"type": "string",
+						"title": "Rule"
+					}
+				},
+				"type": "object",
+				"required": ["property", "rule"],
+				"title": "TypeRule",
+				"description": "One rule a property of the node type holds, as it reads: ``key``, ``unique``, ``between 0 and 10``."
 			},
 			"TypeUsage": {
 				"properties": {
@@ -29962,6 +31310,22 @@
 				],
 				"title": "TypeUsage",
 				"description": "How a node or edge type of the model was read."
+			},
+			"UndeclaredLabel": {
+				"properties": {
+					"label": {
+						"type": "string",
+						"title": "Label"
+					},
+					"count": {
+						"type": "integer",
+						"title": "Count"
+					}
+				},
+				"type": "object",
+				"required": ["label", "count"],
+				"title": "UndeclaredLabel",
+				"description": "A label with nodes that no active model declares."
 			},
 			"UndoPreview": {
 				"properties": {
@@ -30290,6 +31654,28 @@
 						],
 						"title": "Published By"
 					},
+					"published_by_name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published By Name"
+					},
+					"created_by_name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Created By Name"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -30317,6 +31703,8 @@
 					"note",
 					"published_at",
 					"published_by",
+					"published_by_name",
+					"created_by_name",
 					"created_at",
 					"node_types",
 					"edge_types"
@@ -30361,6 +31749,28 @@
 						],
 						"title": "Published By"
 					},
+					"published_by_name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Published By Name"
+					},
+					"created_by_name": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Created By Name"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
@@ -30374,6 +31784,8 @@
 					"note",
 					"published_at",
 					"published_by",
+					"published_by_name",
+					"created_by_name",
 					"created_at"
 				],
 				"title": "VersionOut",
@@ -30528,8 +31940,15 @@
 			"WorldOut": {
 				"properties": {
 					"id": {
-						"type": "string",
-						"format": "uuid",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uuid"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Id"
 					},
 					"name": {
@@ -30638,8 +32057,15 @@
 						]
 					},
 					"updated_at": {
-						"type": "string",
-						"format": "date-time",
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "date-time"
+							},
+							{
+								"type": "null"
+							}
+						],
 						"title": "Updated At"
 					},
 					"lens": {
@@ -30685,7 +32111,7 @@
 					"broken"
 				],
 				"title": "WorldOut",
-				"description": "A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on."
+				"description": "A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on.\n\nThe default World is answered too, as it reads: every active model, nothing hidden or filtered; it is not stored,\nso it has no ``id`` or ``updated_at``."
 			},
 			"WorldPatch": {
 				"properties": {
@@ -31051,6 +32477,22 @@
 				"title": "WorldSummary",
 				"description": "A World as listed."
 			},
+			"WorldUse": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"title": "Name"
+					},
+					"how": {
+						"type": "string",
+						"title": "How"
+					}
+				},
+				"type": "object",
+				"required": ["name", "how"],
+				"title": "WorldUse",
+				"description": "A World that hides or filters on the node type, and how, as it reads."
+			},
 			"WorldsOut": {
 				"properties": {
 					"worlds": {
@@ -31065,6 +32507,29 @@
 				"required": ["worlds"],
 				"title": "WorldsOut",
 				"description": "The Graph's stored Worlds, by name; the default World is not listed."
+			},
+			"WorldsSeeing": {
+				"properties": {
+					"seeing": {
+						"type": "integer",
+						"title": "Seeing"
+					},
+					"of": {
+						"type": "integer",
+						"title": "Of"
+					},
+					"hidden_in": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Hidden In"
+					}
+				},
+				"type": "object",
+				"required": ["seeing", "of", "hidden_in"],
+				"title": "WorldsSeeing",
+				"description": "Which Worlds see a model, the default World counted."
 			},
 			"WriteCount": {
 				"properties": {

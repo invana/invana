@@ -281,3 +281,28 @@ def test_a_graph_is_over_a_graph_database_the_list_narrows_by_category_and_free_
     assert (seen_by_other.status_code, renamed_by_other.status_code, deleted_by_other.status_code) == (404, 404, 404)
     assert client.get("/api/graphs", headers=other).json() == []
     assert [g["name"] for g in client.get("/api/graphs", headers=owner).json()] == ["people"]
+
+
+def test_a_graph_carries_its_connector_check_database_figures_and_policies(
+    client: TestClient, add_user: Callable[..., Account], neo4j_graph: None
+) -> None:
+    owner = _bearer(client, add_user("grace"))
+    db = client.post(
+        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner
+    ).json()
+    client.post("/api/graphs", json={"name": "people", "connection_id": db["id"]}, headers=owner)
+
+    before = client.get("/api/graphs/people", headers=owner).json()
+    assert client.post(f"/api/connections/{db['id']}/check", headers=owner).json()["ok"] is True
+    after = client.get("/api/graphs/people", headers=owner).json()
+    [listed] = client.get("/api/graphs", headers=owner).json()
+
+    assert before["connector_title"] == "Neo4j"
+    assert before["policies"] == 1  # the built-in covers every Graph
+    assert (before["drafts"], before["staged"]) == (0, 0)  # no draft open: nothing staged
+    assert (before["last_check"], before["database_nodes"], before["database_edges"]) == (None, None, None)
+    assert before["database_read_at"] is None
+    assert after["last_check"]["ok"] is True and after["last_check"]["checked_at"]
+    assert (after["database_nodes"], after["database_edges"]) == (3, 2)
+    assert after["database_read_at"]
+    assert listed == after

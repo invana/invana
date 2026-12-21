@@ -191,6 +191,8 @@ export interface LoadFilters {
 	type?: string;
 	by?: string;
 	state?: LoadState;
+	/** Part of the file's or the source's name. */
+	q?: string;
 	after?: string;
 }
 
@@ -221,13 +223,14 @@ export function useLoadCounts(graph: string) {
 	});
 }
 
-export function useLoadsSummary(graph: string) {
+/** The Loads tiles: what loads made since `since` did; the engine's last seven days when left out. */
+export function useLoadsSummary(graph: string, since?: string) {
 	return useQuery({
-		queryKey: [...dataKeys.loads(graph), "summary"],
+		queryKey: [...dataKeys.loads(graph), "summary", since],
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/graphs/{graph}/loads/summary", {
-					params: { path: at(graph) },
+					params: { path: at(graph), query: since ? { since } : {} },
 				}),
 			),
 	});
@@ -244,10 +247,12 @@ export function useLoad(graph: string, id: string) {
 					params: { path: loadAt(graph, id) },
 				}),
 			);
+			// Settled: everything Graph Data read is stale, this load's own changes, refusals and
+			// undo preview among them (read while it ran); only this query itself is left alone.
 			if (load.state !== "running")
 				void queries.invalidateQueries({
 					queryKey: dataKeys.all(graph),
-					predicate: (q) => q.queryKey[4] !== id,
+					predicate: (q) => !(q.queryKey.length === 5 && q.queryKey[4] === id),
 				});
 			return load;
 		},
@@ -256,13 +261,33 @@ export function useLoad(graph: string, id: string) {
 	});
 }
 
-export function useLoadChanges(graph: string, id: string, after?: number) {
+/** What a load's Changes tab narrows to: a record key, a kind of change, a property. */
+export interface ChangeFilter {
+	q?: string;
+	kind?: "created" | "updated" | "removed" | "restored";
+	property?: string;
+}
+
+export function useLoadChanges(
+	graph: string,
+	id: string,
+	after?: number,
+	filter: ChangeFilter = {},
+) {
 	return useQuery({
-		queryKey: [...dataKeys.load(graph, id), "changes", after],
+		queryKey: [...dataKeys.load(graph, id), "changes", after, filter],
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/graphs/{graph}/loads/{load_id}/changes", {
-					params: { path: loadAt(graph, id), query: { after } },
+					params: {
+						path: loadAt(graph, id),
+						query: {
+							after,
+							q: filter.q || undefined,
+							kind: filter.kind,
+							property: filter.property,
+						},
+					},
 				}),
 			),
 		placeholderData: keepPreviousData,

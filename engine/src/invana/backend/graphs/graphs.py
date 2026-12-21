@@ -14,8 +14,10 @@ absent as a missing one.
 import re
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import ForeignKey, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -41,6 +43,9 @@ class Graph(HasId, HasTimestamps, Base):
     description: Mapped[str] = mapped_column(default="")
     drift: Mapped[int | None]  # findings at the last drift check; null before the first
     drift_checked_at: Mapped[datetime | None]
+    undeclared: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB(none_as_null=True)
+    )  # labels with nodes in no active model, [{label, count}], at the last drift check
     breaking: Mapped[int | None]  # nodes breaking a rule at the last conformance check, summed over the rules
     breaking_checked_at: Mapped[datetime | None]
 

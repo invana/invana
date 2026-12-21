@@ -44,7 +44,7 @@ export type AuditQuery = {
 /** One page back from `load`, as the engine answers it. */
 export type AuditPage = components["schemas"]["AccessEventsOut"];
 
-/** What an event reads as; `tool_called` is left out, since Tool calls lists those. */
+/** What an event reads as, tool calls included. */
 export const ACTIONS: Record<Action, string> = {
 	sign_in: "Signed in",
 	sign_in_failed: "Sign-in failed",
@@ -70,6 +70,8 @@ export const ACTIONS: Record<Action, string> = {
 	tool_called: "Tool called",
 	model_created: "Model created",
 	model_deleted: "Model deleted",
+	model_hue_changed: "Model colour changed",
+	type_icon_changed: "Type icon changed",
 	draft_started: "Draft started",
 	draft_discarded: "Draft discarded",
 	model_published: "Model published",

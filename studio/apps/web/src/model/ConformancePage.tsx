@@ -11,6 +11,7 @@ import { dataVar } from "@invana/styling/color";
 import {
 	Button,
 	EmptyState,
+	linkVariants,
 	MetricGrid,
 	MetricTile,
 	Table,
@@ -25,8 +26,8 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
-import { hueOf } from "./board";
 import { when } from "./Health";
+import { useHues } from "./hues";
 import { modelPaths } from "./paths";
 import {
 	type Conformance,
@@ -48,6 +49,7 @@ function Rules({
 	rows: RuleCount[];
 	tone?: "warning";
 }) {
+	const hue = useHues(graph);
 	return (
 		<Table>
 			<TableHeader>
@@ -55,7 +57,7 @@ function Rules({
 					<TableHead>Type</TableHead>
 					<TableHead>Rule</TableHead>
 					<TableHead>Property</TableHead>
-					<TableHead className="text-right">Nodes</TableHead>
+					<TableHead>Nodes</TableHead>
 					<TableHead>Checked</TableHead>
 					<TableHead />
 				</TableRow>
@@ -68,7 +70,7 @@ function Rules({
 								<span
 									aria-hidden
 									className="size-2 rounded-full"
-									style={{ background: dataVar(hueOf(c.model)) }}
+									style={{ background: dataVar(hue(c.model)) }}
 								/>
 								<b>{c.type}</b>
 								<span className="text-muted-foreground">{c.model}</span>
@@ -77,15 +79,18 @@ function Rules({
 						<TableCell>{ruleText(c)}</TableCell>
 						<TableCell className="font-mono">{c.property}</TableCell>
 						<TableCell
-							className={`text-right ${tone === "warning" ? "font-semibold text-warning" : ""}`}
+							className={tone === "warning" ? "font-semibold text-warning" : ""}
 						>
 							{c.breaking.toLocaleString()}
 						</TableCell>
 						<TableCell className="text-muted-foreground">
 							{when(c.checked_at)}
 						</TableCell>
-						<TableCell className="text-right">
-							<Link to={modelPaths.records(graph, c.model, c.type)}>
+						<TableCell>
+							<Link
+								className={linkVariants()}
+								to={modelPaths.records(graph, c.model, c.type)}
+							>
 								Open records
 							</Link>
 						</TableCell>
@@ -161,6 +166,7 @@ export function ConformancePage() {
 						<span className="text-muted-foreground text-sm">
 							{type ? `${type} · ` : ""}
 							{count(breaking.length, "rule")}
+							{type ? "" : ` in ${count(c.breaking_types, "type")}`}
 						</span>
 					</div>
 					{breaking.length ? (
@@ -186,7 +192,7 @@ export function ConformancePage() {
 							)}
 							In step
 							<span className="font-normal text-muted-foreground text-sm">
-								{count(inStep.length, "rule")}
+								{count(inStep.length, "rule")} no node breaks
 							</span>
 						</button>
 						{showInStep && <Rules graph={graph} rows={inStep} />}
@@ -195,9 +201,8 @@ export function ConformancePage() {
 				<p className="flex items-center gap-2 border px-3 py-2 text-muted-foreground text-sm">
 					<Info className="size-3.5 shrink-0" />
 					Conformance counts the nodes whose values break the active versions'
-					rules: required, min and max, values, unique. A node breaking two
-					rules counts twice. Database compares structure. Checked after each
-					publish and load, and on Check again.
+					rules: required, min and max, values, unique. Database compares
+					structure. Checked after each publish and load, and on Check again.
 				</p>
 			</>
 		);
@@ -207,6 +212,7 @@ export function ConformancePage() {
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
 			<PageTitle
 				title="Conformance"
+				inline
 				lead={
 					c?.checked_at
 						? `${count(c.breaking ?? 0, "node")} break a rule · checked ${when(c.checked_at)}`

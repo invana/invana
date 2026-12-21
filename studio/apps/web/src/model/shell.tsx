@@ -4,15 +4,18 @@
  *
  * | Hook | Feeds | Shows |
  * |---|---|---|
- * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in three groups, Model · Data · Health, each with the engine's count (toned while a draft is open or a load runs); Agents and Access (Later) at its foot |
+ * | `useModelNavVertical` | `NavVertical` (the shell's `leftNav`) | the views in three groups, Model · Data · Health (Conformance opens from Overview), each with the engine's count (toned while a draft is open or a load runs); Access at its foot |
  * | `useModelTreeView` | `TreeView` (the shell's `leftSection`) | what the open view holds; each group's header counts the rows under it |
  * | `groupCounts` | a tree's `groupMeta` | the rows under each group, worded with `count` |
  *
  * | View | Tree |
  * |---|---|
- * | Global model | the models, then Stitches across models; **+** New model and the Graph's **⋯** on the filter row |
+ * | Global model | the models, then Stitches across models, then Not in a model (the labels the last drift check found in no model, counted); **+** New model and the Graph's **⋯** on the filter row |
  * | One model | the same, the open model showing its node types, edge types, stitches, indexes and constraints |
- * | Worlds | Default, then the Worlds the reader may use |
+ *
+ * A model is a `Layers` icon in its hue, its types in the same hue, each with its records as its meta (none
+ * where the engine counts none); in an open draft a changed type wears a dot, its title saying what changed.
+ * | Worlds | Default, then the Worlds the reader may use under Yours, each with its models or hops; + New World |
  * | History | the Action and Model filters, each row setting its URL parameter (a second click clears it) |
  * | Database | the drift findings by where they are |
  * | Conformance | each node type with the nodes breaking its rules, under Breaking nodes or In step |
@@ -32,16 +35,15 @@ import type {
 import {
 	Activity,
 	ArrowRight,
-	Bot,
 	Circle,
 	Compass,
 	Database,
 	Gauge,
+	Hash,
 	History as HistoryIcon,
 	KeyRound,
+	Layers,
 	LayoutGrid,
-	ListChecks,
-	ListTree,
 	Lock,
 	Network,
 	Share2,
@@ -56,25 +58,34 @@ import {
 	useParams,
 	useSearchParams,
 } from "react-router";
+import { accessPaths } from "@/access/paths";
 import { count } from "@/app/PageTitle";
-import { useLoadCounts } from "@/graphdata/queries";
-import { drawnVersion, hueOf } from "./board";
-import { KIND } from "./Drift";
-import { GlobalModelActions } from "./GlobalModelActions";
+import {
+	useEdgeCounts,
+	useLoadCounts,
+	useRecordCounts,
+} from "@/graphdata/queries";
+import { drawnVersion } from "./board";
+import { KIND, WHERE } from "./Drift";
+import { GlobalModelActions, NewWorldAction } from "./GlobalModelActions";
 import { CATEGORIES } from "./history";
+import { useHues } from "./hues";
 import { modelPaths } from "./paths";
 import {
-	type Finding,
-	type ModelInfo,
 	type StitchInfo,
 	useConformance,
+	useDraftCheck,
 	useDrift,
 	useGlobalModel,
 	useGraph,
 	useGraphUsage,
+	useHistory,
 	useModels,
 	useWorlds,
 } from "./queries";
+import { changesTo, stagedText } from "./staged";
+import { TypeIconGlyph } from "./TypeIcon";
+import { versionMeta } from "./versionMeta";
 
 /** A view of the Model product, by the views column's keys. */
 type View =
@@ -97,11 +108,6 @@ function viewOf(path: string, graph: string): View {
 	return (rest.split("/")[1] ?? "global") as View;
 }
 
-/** The active version on a model's row, or "not published"; an open draft is said by the model's own page and the status bar. */
-function versionMeta(m: Pick<ModelInfo, "active">) {
-	return { meta: m.active ? `v${m.active}` : "not published" };
-}
-
 /** The Model views column: three groups of views, each counted by the engine. */
 export function useModelNavVertical(): NavVerticalProps {
 	const { graph = "" } = useParams();
@@ -109,8 +115,8 @@ export function useModelNavVertical(): NavVerticalProps {
 	const navigate = useNavigate();
 	const info = useGraph(graph).data;
 	const go = (to: string) => () => navigate(to);
-	const later = { disabled: true, count: "Later" };
 	const running = useLoadCounts(graph).data?.by_state.running ?? 0;
+	const usage = useGraphUsage(graph, HEALTH_DAYS).data;
 	const view = viewOf(pathname, graph);
 
 	return {
@@ -153,6 +159,7 @@ export function useModelNavVertical(): NavVerticalProps {
 						icon: Upload,
 						count: info?.loads,
 						countTone: running ? "info" : undefined,
+						dotTone: running ? "info" : undefined,
 						onClick: go(modelPaths.loads(graph)),
 					},
 					{
@@ -182,31 +189,33 @@ export function useModelNavVertical(): NavVerticalProps {
 						onClick: go(modelPaths.database(graph)),
 					},
 					{
-						key: "conformance",
-						name: "Conformance",
-						icon: ListChecks,
-						count: info?.breaking ? `${info.breaking} breaking` : undefined,
-						countTone: "warning",
-						onClick: go(modelPaths.conformance(graph)),
-					},
-					{
 						key: "usage",
 						name: "Usage",
 						icon: Activity,
+						count: usage ? usage.runs.toLocaleString() : undefined,
 						onClick: go(modelPaths.usage(graph)),
 					},
 					{
 						key: "performance",
 						name: "Performance",
 						icon: Gauge,
+						count: usage?.slow
+							? `${usage.slow.toLocaleString()} slow`
+							: undefined,
+						countTone: "warning",
 						onClick: go(modelPaths.performance(graph)),
 					},
 				],
 			},
 		],
 		bottomNavItems: [
-			{ key: "agents", name: "Agents", icon: Bot, ...later },
-			{ key: "access", name: "Access", icon: Lock, ...later },
+			{
+				key: "access",
+				name: "Access",
+				icon: Lock,
+				count: info?.policies,
+				onClick: go(accessPaths.home()),
+			},
 		],
 	};
 }
@@ -242,30 +251,40 @@ function stitchLabel(s: StitchInfo, from?: string): string {
 }
 
 /** A tree row's icon, in its model's colour when it has one. */
-function rowIcon(
-	kind: "model" | "node" | "edge" | "stitch" | "index" | "constraint" | "world",
+/** A tree row's glyph by what the row is, in its model's hue when given. */
+export function rowIcon(
+	kind:
+		| "model"
+		| "node"
+		| "edge"
+		| "stitch"
+		| "index"
+		| "constraint"
+		| "world"
+		| "label",
 	hue?: string,
 ) {
 	if (kind === "model")
 		return (
-			<span
+			<Layers
 				aria-hidden
-				className="size-2.5 shrink-0 rounded-full"
-				style={{ background: hue }}
+				className="size-3.5 shrink-0"
+				style={{ color: hue }}
 			/>
 		);
 	const Icon = {
 		node: Circle,
 		edge: ArrowRight,
 		stitch: Share2,
-		index: ListTree,
+		index: Hash,
 		constraint: KeyRound,
 		world: Compass,
+		label: Database,
 	}[kind];
 	return (
 		<Icon
 			aria-hidden
-			className="size-3 shrink-0 text-muted-foreground"
+			className={`size-3 shrink-0 ${kind === "edge" && !hue ? "text-primary" : "text-muted-foreground"}`}
 			style={hue ? { color: hue } : undefined}
 		/>
 	);
@@ -282,11 +301,22 @@ function useLink() {
 	});
 }
 
-/** A stitch's row meta: its kind, or that it was removed. */
-const stitchMeta = (s: StitchInfo) =>
-	s.state === "removed"
-		? { meta: "removed", metaTone: "destructive" as const }
-		: { meta: s.kind };
+/**
+ * A stitch's row meta: how often it was crossed (the engine's count; 0 reads "no data" in amber), its kind
+ * until the engine has counted, or "end gone" with an error dot when one end is no longer in the model.
+ */
+const stitchMeta = (s: StitchInfo) => {
+	if (s.state === "removed" || s.gone)
+		return {
+			meta: "end gone",
+			metaTone: "destructive" as const,
+			tone: "error" as const,
+		};
+	if (s.crossings === null) return { meta: s.kind };
+	return s.crossings === 0
+		? { meta: "no data", metaTone: "warning" as const }
+		: { meta: s.crossings.toLocaleString() };
+};
 
 /** The models, the open one showing its node types, edge types, stitches, indexes and constraints. */
 function useModelsTree(graph: string, open: string): TreeItem[] {
@@ -294,10 +324,34 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 	const global = useGlobalModel(graph).data;
 	const link = useLink();
 	const group = info ? `${graph} · ${info.connection_kind}` : graph;
+	const nodeCounts = useRecordCounts(graph).data;
+	const edgeCounts = useEdgeCounts(graph, "default").data;
+	const opened = global?.models.find((m) => m.name === open);
+	const staged = useDraftCheck(graph, open, Boolean(opened?.draft)).data
+		?.staged;
+	/** A type's records as its meta, and in the open draft a dot saying what changed. */
+	const typeMeta = (model: string, type: string, n: number | undefined) => {
+		const changed =
+			model === open && opened?.draft
+				? stagedText(changesTo(staged, type))
+				: null;
+		return {
+			meta: n === undefined ? undefined : n.toLocaleString(),
+			...(changed && {
+				tone: "warning" as const,
+				title: `${changed} in the draft`,
+			}),
+		};
+	};
+
+	/** Whether the open draft stages a change on `where` (`type.property`). */
+	const isStaged = (model: string, where: string) =>
+		model === open &&
+		Boolean(opened?.draft) &&
+		Boolean(staged?.some((c) => c.where === where));
 
 	const models: TreeItem[] = (global?.models ?? []).map((m) => {
 		const version = drawnVersion(m);
-		const hue = dataVar(hueOf(m.name));
 		const stitches = (global?.stitches ?? []).filter(
 			(s) => s.from_model === m.name || s.to_model === m.name,
 		);
@@ -308,19 +362,35 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 		const constraints = props.filter(
 			({ p }) => p.key || p.unique || p.required || p.constraint,
 		);
-		// A branch counts the rows under it, so it agrees with them while a draft is open.
+		// A branch counts the rows under it, so it agrees with them while a draft is open;
+		// with rows staged it reads "1 · 3 staged" in amber.
 		const branch = (
 			id: string,
 			label: string,
 			children: TreeItem[],
-		): TreeItem[] =>
-			children.length
-				? [{ id: `${m.name}:${id}`, label, meta: children.length, children }]
-				: [];
+		): TreeItem[] => {
+			if (!children.length) return [];
+			const pending = children.filter((c) => c.metaTone === "warning").length;
+			return [
+				{
+					id: `${m.name}:${id}`,
+					label,
+					meta:
+						pending && id !== "nodes" && id !== "edges"
+							? `${children.length - pending} · ${pending} staged`
+							: children.length,
+					...(pending && id !== "nodes" && id !== "edges"
+						? { metaTone: "warning" as const }
+						: {}),
+					children,
+				},
+			];
+		};
 		return {
 			id: `model:${m.name}`,
 			label: m.name,
-			icon: rowIcon("model", hue),
+			icon: rowIcon("model"),
+			strong: true,
 			group,
 			title: m.description || undefined,
 			isExpanded: m.name === open,
@@ -333,7 +403,22 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 					(version?.node_types ?? []).map((t) => ({
 						id: `${m.name}:${t.key}`,
 						label: t.name,
-						icon: rowIcon("node", hue),
+						// The type's own icon in its model's colour (the hexagon when none is set).
+						icon: (
+							<span
+								aria-hidden
+								className="flex shrink-0"
+								style={{ color: dataVar(m.hue) }}
+							>
+								<TypeIconGlyph icon={t.icon} className="size-3.5" />
+							</span>
+						),
+						...typeMeta(
+							m.name,
+							t.name,
+							nodeCounts?.find((c) => c.model === m.name && c.type === t.name)
+								?.count,
+						),
 						...link(modelPaths.type(graph, m.name, t.key)),
 					})),
 				),
@@ -343,7 +428,13 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 					(version?.edge_types ?? []).map((e) => ({
 						id: `${m.name}:${e.key}`,
 						label: `${e.name} · ${e.source} → ${e.target}`,
-						icon: rowIcon("edge", hue),
+						icon: rowIcon("edge"),
+						...typeMeta(
+							m.name,
+							e.name,
+							edgeCounts?.find((c) => c.model === m.name && c.type === e.name)
+								?.count,
+						),
 						...link(modelPaths.model(graph, m.name, "types")),
 					})),
 				),
@@ -365,7 +456,9 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 						id: `${m.name}:index:${type.key}:${p.name}`,
 						label: `${type.name}.${p.name}`,
 						icon: rowIcon("index"),
-						meta: p.index,
+						...(isStaged(m.name, `${type.name}.${p.name}`)
+							? { meta: `${p.index} · staged`, metaTone: "warning" as const }
+							: { meta: p.index }),
 						...link(modelPaths.type(graph, m.name, type.key)),
 					})),
 				),
@@ -380,9 +473,13 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 							p.key && "key",
 							p.unique && "unique",
 							p.required && "required",
+							isStaged(m.name, `${type.name}.${p.name}`) && "staged",
 						]
 							.filter(Boolean)
 							.join(" · "),
+						...(isStaged(m.name, `${type.name}.${p.name}`)
+							? { metaTone: "warning" as const }
+							: {}),
 						...link(modelPaths.type(graph, m.name, type.key)),
 					})),
 				),
@@ -391,24 +488,37 @@ function useModelsTree(graph: string, open: string): TreeItem[] {
 	});
 	if (open) return models;
 	const stitches = global?.stitches ?? [];
-	return stitches.length
-		? [
-				...models,
-				{
-					id: "stitches",
-					label: "Stitches",
-					icon: rowIcon("stitch"),
-					group: "Across models",
-					children: stitches.map((s) => ({
-						id: `stitch:${s.id}`,
-						label: stitchLabel(s),
+	// The labels no model declares, as the last drift check stored them; each opens Database, where drift lists them.
+	const undeclared: TreeItem[] = (global?.undeclared ?? []).map((u) => ({
+		id: `label:${u.label}`,
+		label: u.label,
+		icon: rowIcon("label"),
+		group: "Not in a model",
+		meta: u.count.toLocaleString(),
+		...link(modelPaths.database(graph)),
+	}));
+	return [
+		...models,
+		...(stitches.length
+			? [
+					{
+						id: "stitches",
+						label: "Stitches",
 						icon: rowIcon("stitch"),
-						...stitchMeta(s),
-						...link(modelPaths.stitch(graph, s.id)),
-					})),
-				},
-			]
-		: models;
+						group: "Across models",
+						meta: stitches.length,
+						children: stitches.map((s) => ({
+							id: `stitch:${s.id}`,
+							label: stitchLabel(s),
+							icon: rowIcon("stitch"),
+							...stitchMeta(s),
+							...link(modelPaths.stitch(graph, s.id)),
+						})),
+					},
+				]
+			: []),
+		...undeclared,
+	];
 }
 
 /** Default, then the Worlds the reader may use. */
@@ -427,6 +537,10 @@ function useWorldsTree(graph: string): TreeItem[] {
 			id: `world:${w.name}`,
 			label: w.name,
 			icon: rowIcon("world"),
+			group: "Yours",
+			meta: w.neighbourhood
+				? count(w.neighbourhood.hops, "hop")
+				: count(w.models.length, "model"),
 			title: w.description || undefined,
 			...link(modelPaths.world(graph, w.name)),
 		})),
@@ -451,7 +565,16 @@ function useHistoryTree(graph: string): TreeItem[] {
 			},
 		};
 	};
+	const link = useLink();
+	const all = useHistory(graph, {}, 0, undefined, 1).data?.total;
 	return [
+		{
+			id: "all",
+			label: "All changes",
+			icon: <HistoryIcon aria-hidden className="size-3.5 shrink-0" />,
+			meta: all?.toLocaleString(),
+			...link(modelPaths.history(graph)),
+		},
 		...CATEGORIES.map((c) => ({
 			id: `action:${c.id}`,
 			label: c.label,
@@ -462,27 +585,16 @@ function useHistoryTree(graph: string): TreeItem[] {
 			id: `model:${m.name}`,
 			label: m.name,
 			group: "Model",
-			icon: rowIcon("model", dataVar(hueOf(m.name))),
+			icon: rowIcon("model", dataVar(m.hue)),
 			...toggle("model", m.name),
 		})),
 	];
 }
 
-const WHERE: Record<Finding["kind"], string> = {
-	"label.undeclared": "In the database only",
-	"type.undeclared": "In the database only",
-	"key.undeclared": "In the database only",
-	"label.missing": "In the model only",
-	"type.missing": "In the model only",
-	"key.unseen": "In the model only",
-	"index.missing": "Indexes and constraints",
-	"index.undeclared": "Indexes and constraints",
-	"range.unfit": "Ranges",
-};
-
 /** Each node type with the nodes breaking its rules, the broken first; a row narrows the page to it. */
 function useConformanceTree(graph: string, open: boolean): TreeItem[] {
 	const checked = useConformance(graph, open).data;
+	const hue = useHues(graph);
 	const link = useLink();
 	const types = checked?.by_type ?? [];
 	// A name two models share reads with its model, so the rows tell apart.
@@ -491,7 +603,7 @@ function useConformanceTree(graph: string, open: boolean): TreeItem[] {
 	return types.map((t) => ({
 		id: `type:${t.model}.${t.type}`,
 		label: shared(t.type) ? `${t.model}.${t.type}` : t.type,
-		icon: rowIcon("node", dataVar(hueOf(t.model))),
+		icon: rowIcon("node", dataVar(hue(t.model))),
 		group: t.breaking ? "Breaking nodes" : "In step",
 		meta: t.breaking.toLocaleString(),
 		metaTone: t.breaking ? ("warning" as const) : undefined,
@@ -521,26 +633,35 @@ function useDatabaseTree(graph: string, open: boolean): TreeItem[] {
 	}));
 }
 
-/** Each model with its queries in 30 days (SHf), opening Usage or Performance on it; counted only while Health is open. */
+/** The window the Health tree counts queries over, in days. */
+const HEALTH_DAYS = 30;
+
+/** Each model with its queries in 30 days, most used first and "none" in amber, opening Usage or Performance on it; counted only while Health is open. */
 function useHealthTree(
 	graph: string,
 	view: "health" | "usage" | "performance",
 	open: boolean,
 ): TreeItem[] {
 	const models = useModels(graph).data ?? [];
-	const runs = useGraphUsage(graph, 30, open).data;
+	const runs = useGraphUsage(graph, HEALTH_DAYS, open).data;
 	const link = useLink();
 	const counted = new Map(runs?.models.map((m) => [m.model, m.runs]));
-	return models.map((m) => ({
-		id: `model:${m.name}`,
-		label: m.name,
-		icon: rowIcon("model", dataVar(hueOf(m.name))),
-		meta: counted.has(m.name)
-			? `${(counted.get(m.name) ?? 0).toLocaleString()} queries`
-			: undefined,
-		title: runs ? `Queries in the last ${runs.days} days` : undefined,
-		...link(modelPaths[view](graph, m.name)),
-	}));
+	const used = (name: string) => counted.get(name) ?? 0;
+	return [...models]
+		.sort((a, b) => (runs ? used(b.name) - used(a.name) : 0))
+		.map((m) => ({
+			id: `model:${m.name}`,
+			label: m.name,
+			icon: rowIcon("model"),
+			strong: true,
+			group: `Queries in ${HEALTH_DAYS} days`,
+			...(runs
+				? used(m.name)
+					? { meta: used(m.name).toLocaleString() }
+					: { meta: "none", metaTone: "warning" as const }
+				: {}),
+			...link(modelPaths[view](graph, m.name)),
+		}));
 }
 
 /** The Model tree column for the open view. */
@@ -549,7 +670,8 @@ export function useModelTreeView(): TreeViewProps {
 	const { pathname } = useLocation();
 	const info = useGraph(graph).data;
 	const view = viewOf(pathname, graph);
-	const [expanded, setExpanded] = useState<ExpandedKeys>({});
+	// The Stitches across models start open, as the board draws them.
+	const [expanded, setExpanded] = useState<ExpandedKeys>({ stitches: true });
 
 	// The open model shows its branches, whichever way the reader came to it.
 	useEffect(() => {
@@ -581,6 +703,16 @@ export function useModelTreeView(): TreeViewProps {
 		healthView,
 		view === "health" || view === "usage" || view === "performance",
 	);
+	const runs = useGraphUsage(
+		graph,
+		HEALTH_DAYS,
+		view === "health" || view === "usage" || view === "performance",
+	).data?.runs;
+	// The header of the models' queries carries the Graph's total, the engine's.
+	const queriesMeta =
+		runs === undefined
+			? undefined
+			: { [`Queries in ${HEALTH_DAYS} days`]: runs.toLocaleString() };
 	const [search] = useSearchParams();
 	const column = { variant: "column" as const, searchable: true };
 
@@ -588,20 +720,27 @@ export function useModelTreeView(): TreeViewProps {
 		return {
 			...column,
 			items: worlds,
+			searchActions: <NewWorldAction graph={graph} />,
 			searchPlaceholder: "Filter worlds",
+			groupMeta: {
+				Yours: worlds.filter((w) => w.group === "Yours").length,
+			},
 			activeId: `world:${world}`,
 		};
 	if (view === "history")
 		return {
 			...column,
 			items: history,
-			searchPlaceholder: "Filter by action or model",
+			searchPlaceholder: "Filter changes",
 			groupMeta: groupCounts(history, "filter"),
-			// The tree lights each filter picked: the action and the model.
-			activeId: [
-				search.get("action") ? `action:${search.get("action")}` : null,
-				search.get("model") ? `model:${search.get("model")}` : null,
-			].filter((id): id is string => id !== null),
+			// The tree lights each filter picked, the action and the model; with none, All changes.
+			activeId:
+				search.get("action") || search.get("model")
+					? [
+							search.get("action") ? `action:${search.get("action")}` : null,
+							search.get("model") ? `model:${search.get("model")}` : null,
+						].filter((id): id is string => id !== null)
+					: "all",
 		};
 	if (view === "database")
 		return {
@@ -622,6 +761,7 @@ export function useModelTreeView(): TreeViewProps {
 		return {
 			...column,
 			items: health,
+			groupMeta: queriesMeta,
 			searchPlaceholder: "Filter models",
 			activeId: search.get("model")
 				? `model:${search.get("model")}`
@@ -631,6 +771,7 @@ export function useModelTreeView(): TreeViewProps {
 		return {
 			...column,
 			items: health,
+			groupMeta: queriesMeta,
 			searchPlaceholder: "Filter models",
 			activeId: `model:${search.get("model") ?? health[0]?.label ?? ""}`,
 		};
@@ -639,28 +780,18 @@ export function useModelTreeView(): TreeViewProps {
 		view === "global"
 			? { searchActions: <GlobalModelActions graph={graph} /> }
 			: {};
-	const across = models.find((m) => m.id === "stitches");
 	return {
 		...column,
 		...actions,
 		items: models,
 		searchPlaceholder: "Filter models and types",
-		// Each header counts the rows under it: the models, and the stitches across them.
+		// The models' header counts them; the stitches count sits on their own row.
 		groupMeta: {
 			...(models.some((m) => m.group === group)
 				? {
 						[group]: count(
 							models.filter((m) => m.group === group).length,
 							"model",
-						),
-					}
-				: {}),
-			...(across?.children
-				? {
-						"Across models": count(
-							across.children.length,
-							"stitch",
-							"stitches",
 						),
 					}
 				: {}),

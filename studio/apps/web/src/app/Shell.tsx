@@ -3,8 +3,9 @@
  *
  * | Region | Holds |
  * |---|---|
- * | header | the product switcher (☰: Home, then Explore and Model on a Graph, then Agents and Access), Invana, the Graph picker, the World picker on Explore, and the trail (the open product, then the breadcrumb); ⌘K, loads running, Setup, the Assistant, the theme, the account |
- * | rightSection | the assistant (`AssistantPanel`): the built-in of Explore, Model, Access or Agents, the route's; ⌘J opens and closes it |
+ * | header | the product switcher (☰: Home, then Explore and Model on a Graph, then Agents and Access), Invana, the Graph picker, the World picker on Explore, and the trail (the open product, then the breadcrumb); ⌘K, loads running, Setup, the Assistant, last |
+ * | mainSection | the page, in a `main` container: every page lays out by the main content's own width, never the window's |
+ * | rightSection | the assistant (`AssistantPanel`): the built-in of Explore, Model, Access or Agents, the route's; ⌘J opens and closes it; dragged wider, the tree column and then the views column fold to keep the main content at `MIN_MAIN` (`room.ts`), and come back when it is narrowed or closed |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
  *
@@ -25,7 +26,7 @@
  * assistant's state sits above the frame (`AssistantProvider`), so the panel
  * keeps its session and a streaming turn when the page, and the frame, change.
  */
-import { AppLayoutV2, ThemeMenu } from "@invana/themes";
+import { AppLayoutV2 } from "@invana/themes";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -52,12 +53,8 @@ import {
 	Bot,
 	ChevronsUpDown,
 	Menu,
-	Monitor,
-	Moon,
-	Palette,
 	PanelLeftClose,
 	PanelLeftOpen,
-	Sun,
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import {
@@ -73,21 +70,25 @@ import { accessPaths } from "@/access/paths";
 import { agentPaths } from "@/agents/paths";
 import { AssistantPanel } from "@/assistant/AssistantPanel";
 import { AssistantProvider, useAssistant } from "@/assistant/AssistantProvider";
+import { useConnectorTitle } from "@/connections/queries";
 import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { useGraphs } from "@/model/queries";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { useCrumbNames } from "./crumbNames";
-import { FullscreenToggle } from "./FullscreenToggle";
 import { GraphSwitcher } from "./GraphSwitcher";
 // import { InvanaMark } from "./InvanaMark"; — the header mark is commented out below
 import { PlaceReporter } from "./placeQueries";
+import {
+	type AutoFolded,
+	makeRoom,
+	useAssistantWidth,
+	useWidth,
+	useWindowWidth,
+} from "./room";
 import { Search } from "./Search";
 import { SetupChip } from "./Setup";
-import { RunningButton, StatusBar, StatusBarEnd } from "./StatusBar";
+import { PageStatusProvider, RunningButton, StatusBar } from "./StatusBar";
 import { useAccountNavItem } from "./UserMenu";
-
-/** The theme picker's light / dark / system icons. */
-const MODE_ICONS = { light: Sun, dark: Moon, system: Monitor };
 
 /** What a route may put in the shell. */
 export interface ShellHandle {
@@ -257,9 +258,11 @@ function ProductItem({
 /** Home and the products behind ☰, the open one ticked. Its tooltip stays shut while the menu is open. */
 function ProductSwitcher() {
 	const product = useProduct();
-	const kind = useGraphs().data?.find(
+	const titleOf = useConnectorTitle();
+	const connectionKind = useGraphs().data?.find(
 		(g) => g.name === product.graph,
 	)?.connection_kind;
+	const kind = connectionKind && titleOf(connectionKind);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [tipOpen, setTipOpen] = useState(false);
 	return (
@@ -437,6 +440,30 @@ function Frame({
 	const account = useAccountNavItem();
 	const { graph } = useParams();
 	const assistant = useAssistant();
+	const asst = useAssistantWidth(useWindowWidth());
+	const [mainRef, mainWidth] = useWidth<HTMLDivElement>();
+	const [panelRef, panelWidth] = useWidth<HTMLElement>();
+	// What the frame folded on its own to keep the main content at MIN_MAIN; the person's own choices stay as they are.
+	const [auto, setAuto] = useState<AutoFolded>({ tree: false, rail: false });
+	const railOpen = expanded && !auto.rail;
+	const treeShown = !!useTree && railOpen && !treeHidden && !auto.tree;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the room is judged when the main content's width changes, which every fold changes too.
+	useEffect(() => {
+		if (!mainWidth) return;
+		setAuto((now) => {
+			const next = makeRoom({
+				main: mainWidth,
+				treeShown,
+				railOpen,
+				auto: now,
+			});
+			return next.tree === now.tree && next.rail === now.rail ? now : next;
+		});
+	}, [mainWidth]);
+	const keepWidth = asst.keep;
+	useEffect(() => {
+		if (assistant.open && panelWidth > 0) keepWidth(panelWidth);
+	}, [assistant.open, panelWidth, keepWidth]);
 
 	return (
 		<AppLayoutV2
@@ -449,15 +476,12 @@ function Frame({
 						{graph && <RunningButton graph={graph} />}
 						<SetupChip />
 						<AssistantButton />
-						<ThemeMenu icon={Palette} modeIcons={MODE_ICONS} />
-						<FullscreenToggle />
 					</div>
 				),
 			}}
 			footer={{
 				className: "px-0",
-				left: <StatusBar graph={graph} />,
-				right: <StatusBarEnd graph={graph} />,
+				center: <StatusBar graph={graph} />,
 			}}
 			leftNav={
 				nav
@@ -465,19 +489,26 @@ function Frame({
 							...nav,
 							className: "px-1.5",
 							bottomNavItems: [...(nav.bottomNavItems ?? []), ...account],
-							expanded,
-							onExpandedChange: setExpanded,
+							expanded: railOpen,
+							onExpandedChange: (next: boolean) => {
+								if (next) setAuto((now) => ({ ...now, rail: false }));
+								setExpanded(next);
+							},
 							toggle: {
 								expandIcon: PanelLeftOpen,
 								collapseIcon: PanelLeftClose,
-								expandLabel: "Expand ⌘B",
-								collapseLabel: "Collapse ⌘B",
+								expandLabel: "Expand",
+								collapseLabel: "Collapse",
+								shortcut: "⌘B",
 							},
 						}
 					: undefined
 			}
-			treeHidden={treeHidden}
-			onTreeHiddenChange={setTreeHidden}
+			treeHidden={treeHidden || auto.tree}
+			onTreeHiddenChange={(hidden) => {
+				if (!hidden) setAuto((now) => ({ ...now, tree: false }));
+				setTreeHidden(hidden);
+			}}
 			leftSection={
 				useTree
 					? {
@@ -486,14 +517,28 @@ function Frame({
 						}
 					: undefined
 			}
-			mainSection={{ content: <Outlet /> }}
+			mainSection={{
+				content: (
+					<div ref={mainRef} className="@container/main h-full">
+						<Outlet />
+					</div>
+				),
+			}}
 			rightSection={
 				assistant.open
 					? {
-							defaultSize: "400px",
-							minSize: "320px",
-							maxSize: "640px",
-							content: <AssistantPanel />,
+							defaultSize: `${asst.width}px`,
+							minSize: `${asst.bounds.min}px`,
+							maxSize: `${asst.bounds.max}px`,
+							content: (
+								// Measures the kit's panel box (the parent), whose width is the one dragged.
+								<div
+									ref={(el) => panelRef(el?.parentElement ?? null)}
+									className="h-full"
+								>
+									<AssistantPanel />
+								</div>
+							),
 						}
 					: undefined
 			}
@@ -518,12 +563,14 @@ export function Shell() {
 	const { graph } = useParams();
 	return (
 		<AssistantProvider graph={graph} page={crumbs.join(" › ")}>
-			<Frame
-				key={hookId(useNav)}
-				useNav={useNav}
-				useTree={useTree}
-				crumbs={crumbs}
-			/>
+			<PageStatusProvider>
+				<Frame
+					key={hookId(useNav)}
+					useNav={useNav}
+					useTree={useTree}
+					crumbs={crumbs}
+				/>
+			</PageStatusProvider>
 			<SettingsModal />
 			<NewGraphDialog />
 			{graph && <PlaceReporter graph={graph} />}

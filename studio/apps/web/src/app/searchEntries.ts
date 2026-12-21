@@ -133,24 +133,50 @@ export function previewOf(item: SearchItemInfo): Entry["preview"] {
 	return query ? { graph: item.graph, query } : undefined;
 }
 
-/** A suggestion as an entry: a draft to publish, or a load that failed. */
+/** A suggestion as an entry: a draft to publish, a load that failed, data to upload, or a new Graph. */
 export function fromSuggestion(s: SearchSuggestion): Entry {
-	const draft = s.kind === "draft";
-	const changes = s.changes ?? 0;
-	return {
-		value: `${s.graph}/suggested:${s.kind}:${s.title}`,
-		kind: draft ? "model" : "load",
-		name: draft
-			? `Publish ${changes} change${changes === 1 ? "" : "s"}`
-			: `${s.title} failed`,
-		detail: draft ? `${s.title} · draft` : `${s.graph} › Loads`,
-		path: placePath(s.graph, s.place),
-		section: draft ? "draft" : "load_failed",
-		preview: draft
-			? { graph: s.graph, query: { kind: "draft", model: s.title } }
-			: s.place.load
+	const value = `${s.graph}/suggested:${s.kind}:${s.title}`;
+	if (s.kind === "draft") {
+		const changes = s.changes ?? 0;
+		return {
+			value,
+			kind: "model",
+			name: `Publish ${changes} change${changes === 1 ? "" : "s"}`,
+			detail: `${s.title} · draft`,
+			path: s.place ? placePath(s.graph, s.place) : modelPaths.global(s.graph),
+			section: "draft",
+			preview: { graph: s.graph, query: { kind: "draft", model: s.title } },
+		};
+	}
+	if (s.kind === "load_failed")
+		return {
+			value,
+			kind: "load",
+			name: `${s.title} failed`,
+			detail: `${s.graph} › Loads`,
+			path: s.place ? placePath(s.graph, s.place) : modelPaths.loads(s.graph),
+			section: "load_failed",
+			preview: s.place?.load
 				? { graph: s.graph, query: { kind: "load", load: s.place.load } }
 				: undefined,
+		};
+	if (s.kind === "upload_data")
+		return {
+			value,
+			kind: "load",
+			name: s.title,
+			detail: `${s.graph} › Loads`,
+			path: s.place ? placePath(s.graph, s.place) : modelPaths.loads(s.graph),
+			section: "upload_data",
+		};
+	// New Graph has no place: it opens the New Graph dialog over Home.
+	return {
+		value,
+		kind: "graph",
+		name: s.title,
+		detail: "A Graph over another graph database",
+		path: "/?new-graph",
+		section: "new_graph",
 	};
 }
 

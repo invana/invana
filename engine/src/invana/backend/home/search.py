@@ -23,7 +23,7 @@ from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import Principal
@@ -41,6 +41,7 @@ from invana.backend.home.places import (
     place_ref,
     recent_item,
 )
+from invana.backend.ontology.icons import TypeIcon
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType, VersionState
 from invana.backend.ontology.scope.world import World
 
@@ -85,17 +86,18 @@ class SearchItem(BaseModel):
     place: PlaceRef | None  # null: a Graph never opened, which opens in Explore
     pinned: bool
     opened_at: datetime | None
+    icon: str | None = None  # a node type's icon; null for any other item and for a type with none
 
 
 class SearchSuggestion(BaseModel):
     """Something waiting in the open Graph."""
 
-    kind: Literal["draft", "load_failed"]
+    kind: Literal["draft", "load_failed", "upload_data", "new_graph"]
     graph: str
-    title: str  # the model's name, or the load's source
+    title: str  # the model's name, the load's source, "Upload data" or "New Graph"
     changes: int | None  # a draft's changes against the active version
     at: datetime | None  # a draft's last edit, or when the load failed
-    place: PlaceRef
+    place: PlaceRef | None  # null for new_graph: Studio opens New Graph
 
 
 class SearchOut(BaseModel):
@@ -144,7 +146,26 @@ def _name_and_detail(graph: str, label: str) -> tuple[str, str]:
     return name, " › ".join([graph, *where])
 
 
-async def _item(session: AsyncSession, graph: Graph, row: UserRecent) -> SearchItem | None:
+IconKey = tuple[uuid.UUID, uuid.UUID]  # (model id, type key)
+
+
+def _icon_key(row: UserRecent | _Row | None) -> IconKey | None:
+    """The type a type's item names, by its model and lineage key; ``None`` for any other item."""
+    if row is None or row.section != Section.TYPE or row.model_id is None or row.type_key is None:
+        return None
+    return row.model_id, row.type_key
+
+
+async def _icons(session: AsyncSession, keys: Iterable[IconKey | None]) -> dict[IconKey, str]:
+    """The icons set on the types ``keys`` name, in one query."""
+    wanted = {k for k in keys if k is not None}
+    if not wanted:
+        return {}
+    rows = await session.scalars(select(TypeIcon).where(tuple_(TypeIcon.model_id, TypeIcon.type_key).in_(wanted)))
+    return {(r.model_id, r.type_key): r.icon for r in rows}
+
+
+async def _item(session: AsyncSession, graph: Graph, row: UserRecent, icons: dict[IconKey, str]) -> SearchItem | None:
     """``row`` as an item; ``None`` when its own ref is gone and it reads as the page above."""
     ref = await place_ref(session, row)
     if ref.section != row.section:
@@ -159,6 +180,7 @@ async def _item(session: AsyncSession, graph: Graph, row: UserRecent) -> SearchI
         place=ref,
         pinned=row.pinned,
         opened_at=row.opened_at,
+        icon=icons.get(key) if (key := _icon_key(row)) else None,
     )
 
 
@@ -170,10 +192,12 @@ async def _recents(session: AsyncSession, principal: Principal) -> tuple[list[Se
         .where(UserRecent.user_id == principal.user_id, Graph.owner_id == principal.user_id)
         .order_by(UserRecent.opened_at.desc())
     )
+    found = list(rows.tuples())
+    icons = await _icons(session, (_icon_key(row) for row, _ in found))
     pinned: list[SearchItem] = []
     recent: list[SearchItem] = []
-    for row, graph in rows:
-        item = await _item(session, graph, row)
+    for row, graph in found:
+        item = await _item(session, graph, row, icons)
         if item is None:
             continue
         if row.pinned:
@@ -184,7 +208,8 @@ async def _recents(session: AsyncSession, principal: Principal) -> tuple[list[Se
 
 
 async def _suggested(session: AsyncSession, principal: Principal, graph: Graph) -> list[SearchSuggestion]:
-    """The drafts open in ``graph`` and its loads failed since the caller's visit before this one."""
+    """The drafts open in ``graph``, its loads failed since the caller's visit before this one, then Upload data
+    (a published model, no load yet) and New Graph, always last."""
     found: list[SearchSuggestion] = []
     drafts = await session.execute(
         select(ModelVersion, Model)
@@ -225,6 +250,23 @@ async def _suggested(session: AsyncSession, principal: Principal, graph: Graph) 
                     place=place,
                 )
             )
+    published = await session.scalar(
+        select(func.count())
+        .select_from(ModelVersion)
+        .join(Model, Model.id == ModelVersion.model_id)
+        .where(Model.graph_id == graph.id, ModelVersion.published_at.is_not(None))
+    )
+    loaded = await session.scalar(select(func.count()).select_from(Load).where(Load.graph_id == graph.id))
+    if published and not loaded:
+        place = await place_ref(session, _Row(Area.MODEL, Section.LOADS))
+        found.append(
+            SearchSuggestion(
+                kind="upload_data", graph=graph.name, title="Upload data", changes=None, at=None, place=place
+            )
+        )
+    found.append(
+        SearchSuggestion(kind="new_graph", graph=graph.name, title="New Graph", changes=None, at=None, place=None)
+    )
     return found
 
 
@@ -363,8 +405,10 @@ async def _results(
             match.name.lower(),
         )
 
+    ranked = sorted(shown, key=rank)[:LIMIT]
+    icons = await _icons(session, (_icon_key(m.row) for m in ranked))
     results: list[SearchItem] = []
-    for match in sorted(shown, key=rank)[:LIMIT]:
+    for match in ranked:
         opened = recent(match)
         if match.row is None:
             here = places.get(match.graph.id)
@@ -381,6 +425,7 @@ async def _results(
                 place=place,
                 pinned=bool(opened and opened.pinned),
                 opened_at=opened.opened_at if opened else None,
+                icon=icons.get(key) if (key := _icon_key(match.row)) else None,
             )
         )
     return results, counts

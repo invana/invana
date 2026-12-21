@@ -114,7 +114,7 @@ def test_usage_and_performance_count_seeded_runs_with_signals_and_advice(
     props = {(p["type"], p["property"]): p for p in usage["properties"]}
     assert (usage["runs"], usage["graph_runs"], usage["signals"], usage["callers"]) == (60, 60, True, 1)
     assert usage["caller_kinds"] == {"user": 1}
-    assert by_model == {"days": 30, "models": [{"model": "AirRoutes", "runs": 60}]}
+    assert by_model == {"days": 30, "runs": 60, "slow": 1, "models": [{"model": "AirRoutes", "runs": 60}]}
     assert (types["airport"]["runs"], types["airport"]["share"], types["airport"]["signal"]) == (50, 0.8333, "hot")
     assert types["airport"]["callers"] == {
         "top": [{"kind": "user", "id": types["airport"]["callers"]["top"][0]["id"], "name": "grace", "runs": 50}],
@@ -182,3 +182,22 @@ def test_a_draft_that_stages_nothing_is_not_published(
             await database.dispose()
 
     assert asyncio.run(run()) == "version.nothing_staged"
+
+
+def test_the_whole_graph_counts_ok_runs_once_and_slow_shapes_from_every_timed_run(
+    client: TestClient, settings: Settings, owner: dict[str, str]
+) -> None:
+    _airroutes(client, settings, owner, "grace")
+    empty = client.get("/api/graphs/airways/usage", headers=owner).json()
+    _record(
+        settings,
+        "grace",
+        [(BY_CODE, RunStatus.OK, 10.0)] * 3 + [(BY_CITY, RunStatus.FAILED, 100.0)],  # fast: nothing is slow
+    )
+    fast = client.get("/api/graphs/airways/usage", headers=owner).json()
+    _record(settings, "grace", [(BY_CITY, RunStatus.FAILED, 30_000.0)] * 3)  # a failed run still times a shape
+    slow = client.get("/api/graphs/airways/usage", headers=owner).json()
+
+    assert (empty["runs"], empty["slow"], empty["models"]) == (0, 0, [{"model": "AirRoutes", "runs": 0}])
+    assert (fast["runs"], fast["slow"]) == (3, 0)  # the failed run is not an ok run
+    assert (slow["runs"], slow["slow"]) == (3, 1)

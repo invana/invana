@@ -5,7 +5,7 @@ pages read are worked out again. A source that does not answer leaves the last c
 so the change itself stands::
 
     await recount_drift(session, graph, connector, schema)          # after an index is adopted, dropped or repaired
-    await recount_after_publish(session, graph, connector, schema)  # drift, then conformance
+    await recount_after_publish(session, graph, connector, schema)  # drift, conformance, then the stitches' crossings
 """
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology import conformance
 from invana.backend.ontology.introspect import drift
 from invana.backend.ontology.models.schema import SchemaService
+from invana.backend.ontology.stitches import recount_stitches
 
 log = get_logger(__name__)
 
@@ -34,7 +35,7 @@ async def recount_drift(session: AsyncSession, graph: Graph, connector: Guarded 
 async def recount_after_publish(
     session: AsyncSession, graph: Graph, connector: Guarded | None, schema: SchemaService
 ) -> None:
-    """Recount drift and conformance after a publish; a source that does not answer leaves the last counts."""
+    """Recount drift, conformance and the stitches' crossings after a publish; an unanswering source leaves the last."""
     await recount_drift(session, graph, connector, schema)
     if connector is None:
         return
@@ -42,3 +43,4 @@ async def recount_after_publish(
         await conformance.check(session, graph, connector)
     except InvanaError as error:
         log.warning("conformance_refresh_failed", graph=graph.name, error=error.detail)
+    await recount_stitches(session, graph, connector)

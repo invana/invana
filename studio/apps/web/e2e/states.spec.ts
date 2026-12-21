@@ -1,7 +1,7 @@
 /**
  * The header, the states and the page titles every page shares: Invana links to
  * Home, the product dropdown shows on every page, Setup sits before the
- * Assistant and Full screen is last; a missing Graph or World says "isn't here"
+ * Assistant, which is last; a missing Graph or World says "isn't here"
  * with a link back; Home never shows first-run while it loads; every page has one
  * h1 and no tree has an "All" row. Reads only; nothing is created.
  */
@@ -57,14 +57,14 @@ test("Invana links to Home; ☰ lists Home, Agents and Access, then the Graph's 
 	await expect(product(page)).toBeVisible();
 });
 
-test("Setup sits left of the Assistant and Full screen is last", async ({
+test("Setup sits left of the Assistant and the Assistant is last", async ({
 	page,
 }) => {
 	await signIn(page);
 	await page.goto(`/g/${E2E_GRAPH}/explore`);
 	const header = page.getByRole("navigation").first();
 	await expect(header.getByRole("button").last()).toHaveAccessibleName(
-		/full screen/i,
+		/assistant/i,
 	);
 	const setup = header.getByRole("button", { name: "Setup", exact: true });
 	if (await setup.count()) {

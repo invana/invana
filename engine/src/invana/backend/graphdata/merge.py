@@ -17,9 +17,10 @@ values. The log holds every value of what was removed, so Undo makes it again.
 
 import asyncio
 import uuid
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -67,7 +68,7 @@ from invana.backend.graphdata.run import (
     type_named,
 )
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Content, ModelVersion, is_provenance
+from invana.backend.ontology.models.base import Content, EdgeTypeShape, ModelVersion, is_provenance
 from invana.backend.ontology.models.store import active_version, get_model, version_view
 
 MERGE_MAX = 9  # records merged into one at a time
@@ -83,6 +84,18 @@ class MergeValue(BaseModel):
     changed: bool  # differs from the survivor's value now
 
 
+class MergeEdges(BaseModel):
+    """One declared edge type's edges on the merged records, in one direction: moved to the survivor, or dropped."""
+
+    type: str  # the edge type's name
+    direction: Literal["out", "in"]  # out: the merged records are their source
+    other: str  # the node type at their other end
+    moved: int  # made again on the survivor
+    dropped: int  # duplicates and self-loops
+    duplicates: int  # dropped: the survivor has the edge, or another merged record brings it too
+    self_loops: int  # dropped: it would join the survivor to itself
+
+
 class MergePreview(BaseModel):
     """What a merge would do; nothing is written."""
 
@@ -92,6 +105,7 @@ class MergePreview(BaseModel):
     values_changed: int
     edges_moved: int  # made again on the survivor
     edges_dropped: int  # the survivor had them, or they would join it to itself
+    edges: list[MergeEdges]  # per declared edge type and direction
     other_edges: list[EdgeCount]  # edges of types the model does not declare; any refuses the merge
 
 
@@ -118,6 +132,7 @@ class MergePlan:
     values: list[MergeValue]
     edges: list[EdgeMove]
     dropped: int
+    by_type: list[MergeEdges]
     other: list[EdgeCount]
 
     def preview(self) -> MergePreview:
@@ -128,6 +143,7 @@ class MergePlan:
             values_changed=len(self.changes),
             edges_moved=sum(len(e.made) for e in self.edges),
             edges_dropped=self.dropped,
+            edges=self.by_type,
             other_edges=self.other,
         )
 
@@ -241,7 +257,7 @@ async def _plan(graph: Guarded, content: Content, type_key: uuid.UUID, given: di
         if after != before:
             changes[prop.name] = (before, after)
         values.append(MergeValue(property=prop.name, value=after, taken_from=source, changed=after != before))
-    edges, dropped = await _edges(graph, content, type_key, survivor_key, from_)
+    edges, dropped, by_type = await _edges(graph, content, type_key, survivor_key, from_)
     return MergePlan(
         it=it,
         into=survivor_key,
@@ -252,15 +268,18 @@ async def _plan(graph: Guarded, content: Content, type_key: uuid.UUID, given: di
         values=values,
         edges=edges,
         dropped=dropped,
+        by_type=by_type,
         other=await _other_edges(graph, content, it, type_key, from_),
     )
 
 
 async def _edges(
     graph: Guarded, content: Content, type_key: uuid.UUID, survivor: Any, from_: list[Any]
-) -> tuple[list[EdgeMove], int]:
-    """Per declared edge type on the type, the merged records' edges, and those made again on the survivor."""
-    moves, dropped, merged = [], 0, set(from_)
+) -> tuple[list[EdgeMove], int, list[MergeEdges]]:
+    """Per declared edge type on the type, the merged records' edges, those made again on the survivor, and the
+    count of each outcome per type and direction."""
+    moves, dropped, by_type, merged = [], 0, [], set(from_)
+    node_names = {t.key: t.name for t in content.node_types}
     for edge_type in content.edge_types:
         at_source, at_target = edge_type.source_key == type_key, edge_type.target_key == type_key
         if not (at_source or at_target):
@@ -273,21 +292,51 @@ async def _edges(
                 for row in await graph.edges_on(it.name, it.source, it.to, from_, side):  # type: ignore[arg-type]
                     found[(row.source, row.target)] = row
         move = EdgeMove(edge_type.key, it, removed=list(found.values()))
+        tally: dict[str, Counter[str]] = {"out": Counter(), "in": Counter()}
         wanted: dict[tuple[Any, Any], EdgeRow] = {}
+        going: dict[tuple[Any, Any], str] = {}  # each wanted edge's direction
         for row in move.removed:
+            direction = "out" if at_source and row.source in merged else "in"
             s = survivor if at_source and row.source in merged else row.source
             t = survivor if at_target and row.target in merged else row.target
-            if (s, t) == (survivor, survivor) or (s, t) in wanted:
-                dropped += 1
+            if (s, t) == (survivor, survivor):
+                tally[direction]["self_loops"] += 1
+            elif (s, t) in wanted:
+                tally[direction]["duplicates"] += 1
+            else:
+                values = {k: v for k, v in row.values.items() if not is_provenance(k)}
+                wanted[(s, t)] = EdgeRow(source=s, target=t, values=values)
+                going[(s, t)] = direction
                 continue
-            values = {k: v for k, v in row.values.items() if not is_provenance(k)}
-            wanted[(s, t)] = EdgeRow(source=s, target=t, values=values)
+            dropped += 1
         held = await graph.edges_by_ends(it.name, it.source, it.to, list(wanted))
         dropped += len(held)
         move.made = [row for pair, row in wanted.items() if pair not in held]
+        for pair in wanted:
+            tally[going[pair]]["duplicates" if pair in held else "moved"] += 1
         if move.removed:
             moves.append(move)
-    return moves, dropped
+        by_type.extend(_outcomes(edge_type, tally, node_names))
+    return moves, dropped, by_type
+
+
+def _outcomes(
+    edge_type: EdgeTypeShape, tally: dict[str, Counter[str]], node_names: dict[uuid.UUID, str]
+) -> list[MergeEdges]:
+    """An edge type's counted outcomes, a row per direction that had edges."""
+    return [
+        MergeEdges(
+            type=edge_type.name,
+            direction=direction,  # type: ignore[arg-type]
+            other=node_names.get(edge_type.target_key if direction == "out" else edge_type.source_key, "?"),
+            moved=counts["moved"],
+            dropped=counts["duplicates"] + counts["self_loops"],
+            duplicates=counts["duplicates"],
+            self_loops=counts["self_loops"],
+        )
+        for direction, counts in tally.items()
+        if counts
+    ]
 
 
 async def _other_edges(

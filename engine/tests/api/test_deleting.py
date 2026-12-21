@@ -13,7 +13,7 @@ from sqlalchemy import select
 from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import UsageDaily
 from invana.backend.core.config import Settings
-from tests.api.test_connections import _bearer
+from tests.api.test_connections import NEO4J, _bearer, neo4j_graph  # noqa: F401 - a fixture
 from tests.api.test_model_health import _airroutes
 from tests.conftest import Account
 
@@ -113,3 +113,39 @@ def test_deleting_a_graph_folds_its_worlds_usage_onto_the_rows_with_no_world(
 
     assert deleted.status_code == 204, deleted.text
     assert client.portal.call(rows) == [(None, 7)]
+
+
+def test_a_graphs_delete_impact_says_what_its_database_held_and_is_empty_before_it_was_read(
+    client: TestClient,
+    owner: dict[str, str],
+    neo4j_graph: None,  # noqa: F811
+) -> None:
+    db = client.post(
+        "/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner
+    ).json()
+    client.post("/api/graphs", json={"name": "people", "connection_id": db["id"]}, headers=owner)
+    unread = client.get("/api/graphs/people/delete-impact", headers=owner).json()
+    client.post(f"/api/connections/{db['id']}/check", headers=owner)
+
+    read = client.get("/api/graphs/people/delete-impact", headers=owner).json()
+    connection_impact = client.get(f"/api/connections/{db['id']}/delete-impact", headers=owner).json()
+
+    assert unread["database"] is None
+    assert (read["database"]["nodes"], read["database"]["edges"]) == (3, 2) and read["database"]["read_at"]
+    assert connection_impact["database"] is None  # only a Graph's impact says it
+
+
+def test_a_graph_counts_the_policies_with_a_model_in_it_and_only_the_owners(
+    client: TestClient, settings: Settings, owner: dict[str, str], add_user: Callable[..., Account]
+) -> None:
+    other = _bearer(client, add_user("ada"))
+    _airroutes(client, settings, owner, "grace")
+    models = [{"graph": "airways", "model": "AirRoutes", "default_level": "readable"}]
+    made = client.post("/api/policies", json={"name": "routes", "models": models}, headers=owner)
+    assert made.status_code == 201, made.text
+
+    covered = client.get("/api/graphs/airways", headers=owner).json()["policies"]
+
+    assert covered == 2  # the built-in and the one with a model in it
+    assert client.get("/api/graphs", headers=other).json() == []
+    assert [g["policies"] for g in client.get("/api/graphs", headers=owner).json()] == [2]

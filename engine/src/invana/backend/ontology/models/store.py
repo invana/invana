@@ -135,13 +135,32 @@ def check_model_name(name: str) -> None:
         )
 
 
-async def create_model(session: AsyncSession, graph: Graph, *, name: str, description: str = "") -> Model:
-    """Create a model in ``graph`` with an empty draft, v1."""
+HUES = range(1, 9)  # the theme's categorical ramp
+
+
+async def _free_hue(session: AsyncSession, graph: Graph) -> int:
+    """The slot no model of ``graph`` holds, else the one fewest hold; the lowest of those."""
+    held = list(await session.scalars(select(Model.hue).where(Model.graph_id == graph.id)))
+    return min(HUES, key=lambda slot: (held.count(slot), slot))
+
+
+async def create_model(
+    session: AsyncSession,
+    graph: Graph,
+    *,
+    name: str,
+    description: str = "",
+    created_by: uuid.UUID | None = None,
+    hue: int | None = None,
+) -> Model:
+    """Create a model in ``graph`` with an empty draft, v1, made by ``created_by``; its ``hue`` is the one given,
+    else a slot of its own while one is free."""
     check_model_name(name)
-    model = Model(graph_id=graph.id, name=name, description=description)
+    hue = hue if hue is not None else await _free_hue(session, graph)
+    model = Model(graph_id=graph.id, name=name, description=description, hue=hue)
     session.add(model)
     await _flush(session, f"{graph.name} already has a model named {name!r}.")
-    draft = ModelVersion(model_id=model.id, number=1, state=VersionState.DRAFT)
+    draft = ModelVersion(model_id=model.id, number=1, state=VersionState.DRAFT, created_by=created_by)
     session.add(draft)
     await session.flush()
     await _settle(session, model, draft)
@@ -153,7 +172,7 @@ async def create_model_from_draft(
 ) -> Model:
     """Create a model whose v1 draft holds ``draft``'s types, recorded as one ``import``; parents are linked once
     every type is in."""
-    model = await create_model(session, graph, name=draft.name, description=draft.description)
+    model = await create_model(session, graph, name=draft.name, description=draft.description, created_by=actor.id)
     version = await require_draft(session, model)
     for node_type in draft.node_types:
         await _add_node_type(session, version, node_type.model_copy(update={"extends": None}))
@@ -183,10 +202,18 @@ async def get_model(session: AsyncSession, graph: Graph, name: str) -> Model:
 
 
 async def update_model(
-    session: AsyncSession, graph: Graph, name: str, *, new_name: str | None = None, description: str | None = None
+    session: AsyncSession,
+    graph: Graph,
+    name: str,
+    *,
+    new_name: str | None = None,
+    description: str | None = None,
+    hue: int | None = None,
 ) -> Model:
-    """Rename a model or change its description."""
+    """Rename a model, change its description or its hue; the hue is its look, outside the versions."""
     model = await get_model(session, graph, name)
+    if hue is not None:
+        model.hue = hue
     if new_name is not None:
         check_model_name(new_name)
         model.name = new_name
@@ -283,17 +310,20 @@ async def version_view(session: AsyncSession, version: ModelVersion) -> Content:
     return flatten(await version_content(session, version))
 
 
-async def start_draft(session: AsyncSession, model: Model) -> ModelVersion:
-    """Start a draft as a copy of the active version, keys kept; a model has one draft at most."""
+async def start_draft(
+    session: AsyncSession, model: Model, *, source: int | None = None, created_by: uuid.UUID | None = None
+) -> ModelVersion:
+    """Start a draft as a copy of the active version, or of version ``source`` when named, keys kept; a model has
+    one draft at most, and it stages against the active version either way."""
     if await draft_version(session, model) is not None:
         raise Conflict(f"{model.name} already has a draft.")
-    active = await active_version(session, model)
+    copied = await get_version(session, model, source) if source is not None else await active_version(session, model)
     number = (await session.scalar(select(func.max(ModelVersion.number)).where(ModelVersion.model_id == model.id))) or 0
-    draft = ModelVersion(model_id=model.id, number=number + 1, state=VersionState.DRAFT)
+    draft = ModelVersion(model_id=model.id, number=number + 1, state=VersionState.DRAFT, created_by=created_by)
     session.add(draft)
     await session.flush()
-    if active is not None:
-        content = await version_content(session, active)
+    if copied is not None:
+        content = await version_content(session, copied)
         for n in content.node_types:
             session.add(_node_row(draft, n))
         for e in content.edge_types:

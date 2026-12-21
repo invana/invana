@@ -58,18 +58,17 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 	);
 }
 
+/** Each caller kind's noun, in the order a caption names them. */
+const KIND_NOUNS = [
+	["agent", "agent", "agents"],
+	["api_key", "api key", "api keys"],
+	["user", "person", "people"],
+] as const;
+
 /** `3 agents · 2 api keys · 1 person`, from the engine's distinct callers by kind. */
 function kindsText(kinds: ModelUsage["caller_kinds"]): string {
-	const nouns = {
-		user: ["person", "people"],
-		api_key: ["api key", "api keys"],
-		agent: ["agent", "agents"],
-	} as const;
-	return Object.entries(kinds)
-		.map(([k, n]) => {
-			const [one, many] = nouns[k as keyof typeof nouns];
-			return count(n ?? 0, one, many);
-		})
+	return KIND_NOUNS.filter(([k]) => kinds[k])
+		.map(([k, one, many]) => count(kinds[k] ?? 0, one, many))
 		.join(" · ");
 }
 
@@ -110,13 +109,9 @@ function Usage({ usage }: { usage: ModelUsage }) {
 					}
 				/>
 				<MetricTile
-					label="Stitches"
+					label="Stitches crossed"
 					value={`${usage.stitches_crossed} of ${usage.stitches_total}`}
-					caption={
-						crossed
-							? `crossed; ${crossed.name ?? crossed.to_type} most`
-							: "crossed"
-					}
+					caption={crossed ? `${crossed.name ?? crossed.to_type} most` : "none"}
 				/>
 			</MetricGrid>
 
@@ -135,7 +130,7 @@ function Usage({ usage }: { usage: ModelUsage }) {
 					<TableBody>
 						{usage.types.map((t) => (
 							<TableRow key={t.key}>
-								<TableCell className="font-semibold">{t.name}</TableCell>
+								<TableCell>{t.name}</TableCell>
 								<TableCell>{t.runs.toLocaleString()}</TableCell>
 								<TableCell>{percent(t.share)}</TableCell>
 								<TableCell>{callersText(t.callers)}</TableCell>
@@ -163,7 +158,7 @@ function Usage({ usage }: { usage: ModelUsage }) {
 					<TableBody>
 						{usage.properties.map((p) => (
 							<TableRow key={`${p.type_key}:${p.property}`}>
-								<TableCell className="font-semibold">
+								<TableCell>
 									{p.type}.{p.property}
 								</TableCell>
 								<TableCell>{p.runs.toLocaleString()}</TableCell>
@@ -192,7 +187,7 @@ function Usage({ usage }: { usage: ModelUsage }) {
 						<TableBody>
 							{usage.stitches.map((s) => (
 								<TableRow key={s.id}>
-									<TableCell className="font-semibold">
+									<TableCell>
 										{s.kind === "anchor"
 											? `${s.from_model}.${s.from_type} ≡ ${s.to_model}.${s.to_type}`
 											: `${s.from_type} ${s.name ?? ""} → ${s.to_type}`}
@@ -208,10 +203,11 @@ function Usage({ usage }: { usage: ModelUsage }) {
 			)}
 
 			<span className="text-muted-foreground text-sm">
-				Counted by the engine from every query in {usage.days} days.
+				Counted by the engine from every query in {usage.days} days. Under 50
+				queries on the graph, nothing is called hot, cold or unused
 				{usage.signals
-					? ""
-					: ` The graph has ${count(usage.graph_runs, "query", "queries")}; under 50, nothing is called hot, cold or unused.`}
+					? "."
+					: `; it has ${count(usage.graph_runs, "query", "queries")}.`}
 			</span>
 		</>
 	);

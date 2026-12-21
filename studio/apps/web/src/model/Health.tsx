@@ -8,7 +8,7 @@
  * |---|---|
  * | `useHealthScope` | the picked model (the Graph's first when none is), the window, and setters |
  * | `HealthPickers` | the Model and Last N days menus |
- * | `when` | a time as `10:02` today, `2 Nov` before; `never` when there is none |
+ * | `when` | a time as `10:02` today, `yesterday`, `2 Nov` before; `never` when there is none |
  * | `callersText` | the top callers with their runs, and how many more |
  * | `percent` | an engine share (0 to 1) as a whole percent |
  */
@@ -23,7 +23,8 @@ import {
 } from "@invana/ui";
 import { ChevronDown } from "lucide-react";
 import { useSearchParams } from "react-router";
-import { hueOf } from "./board";
+import { clock } from "@/app/ago";
+import { useHues } from "./hues";
 import { type TopCallers, useModels } from "./queries";
 
 export const WINDOWS = [7, 30, 90] as const;
@@ -33,6 +34,7 @@ const DEFAULT_DAYS = 30;
 export function useHealthScope(graph: string) {
 	const [params, setParams] = useSearchParams();
 	const models = useModels(graph).data ?? [];
+	const hue = useHues(graph);
 	const days = Number(params.get("days")) || DEFAULT_DAYS;
 	const model = params.get("model") ?? models[0]?.name ?? "";
 	const set = (key: string, value: string) =>
@@ -47,6 +49,8 @@ export function useHealthScope(graph: string) {
 		model,
 		days,
 		models: models.map((m) => m.name),
+		/** A model's hue by name. */
+		hue,
 		setModel: (name: string) => set("model", name),
 		setDays: (n: number) => set("days", String(n)),
 	};
@@ -65,7 +69,7 @@ export function HealthPickers({
 						<span
 							aria-hidden
 							className="size-2 rounded-full"
-							style={{ background: dataVar(hueOf(scope.model)) }}
+							style={{ background: dataVar(scope.hue(scope.model)) }}
 						/>
 						Model: {scope.model || "none"} <ChevronDown />
 					</Button>
@@ -96,13 +100,15 @@ export function HealthPickers({
 	);
 }
 
-/** `10:02` today, `2 Nov` before; `never` when the engine has no time. */
+/** `10:02` today, `yesterday`, `2 Nov` before; `never` when the engine has no time. */
 export function when(at: string | null | undefined): string {
 	if (!at) return "never";
 	const date = new Date(at);
-	return date.toDateString() === new Date().toDateString()
-		? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-		: date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+	const yesterday = new Date();
+	yesterday.setDate(yesterday.getDate() - 1);
+	if (date.toDateString() === new Date().toDateString()) return clock(at);
+	if (date.toDateString() === yesterday.toDateString()) return "yesterday";
+	return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 /** `grace 3,102 · hubs 980 · 4 more`; `—` when no one called. */

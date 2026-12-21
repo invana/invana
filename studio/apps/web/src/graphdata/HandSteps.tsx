@@ -88,33 +88,27 @@ export function Settling({
 	return <span className="text-muted-foreground text-sm">Writing…</span>;
 }
 
-/** A preview of typed rows: the engine's counts, then each refused row and why. */
+/** A fix's preview: the engine's counts, then each refused record and why. */
 export function HandPreview({
 	preview,
-	how,
+	fixedCaption,
 }: {
 	preview: LoadPreview;
-	how: "fix" | "add";
+	/** What the Records fixed tile says under its number: `BER, matched by code`. */
+	fixedCaption: string;
 }) {
 	return (
 		<div className="flex flex-col gap-3">
 			<MetricGrid columns={3}>
-				{how === "fix" ? (
-					<MetricTile
-						label="Records fixed"
-						value={preview.updated.toLocaleString()}
-						caption={`${preview.unchanged.toLocaleString()} already hold these values`}
-					/>
-				) : (
-					<MetricTile
-						label="To add"
-						value={preview.created.toLocaleString()}
-						caption="new records"
-					/>
-				)}
+				<MetricTile
+					label="Records fixed"
+					value={preview.updated.toLocaleString()}
+					caption={fixedCaption}
+				/>
 				<MetricTile
 					label="Values changed"
 					value={preview.values_changed.toLocaleString()}
+					caption="the rest already hold them"
 				/>
 				<MetricTile
 					label="Refused"

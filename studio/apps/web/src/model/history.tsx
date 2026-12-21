@@ -8,18 +8,20 @@
  * | `CATEGORIES` | the Action filter's rows, each the engine actions it stands for |
  * | `describeEvent` | an event as its glyph, what it did, its detail line and a link |
  * | `describeChange` | one draft edit as words, with what it was and became |
- * | `Who` | the person, with a mark for an API key or the assistant |
+ * | `Who` | the person, with a badge for an API key or the assistant |
  */
+import { Badge } from "@invana/ui";
 import {
 	ArrowUp,
 	Bot,
 	CircleHelp,
 	Compass,
-	KeyRound,
 	Layers,
 	Link2,
 	type LucideIcon,
+	Palette,
 	Pencil,
+	Shapes,
 	Trash2,
 	Undo2,
 	Upload,
@@ -49,6 +51,8 @@ export const CATEGORIES: {
 			"model_deleted",
 			"model_repaired",
 			"index_dropped",
+			"model_hue_changed",
+			"type_icon_changed",
 		],
 	},
 	{
@@ -164,6 +168,23 @@ export function describeEvent(e: HistoryEvent, graph: string): EventView {
 				link: modelLink,
 			};
 		}
+		case "model_hue_changed":
+			return {
+				icon: Palette,
+				what: `Changed the colour of ${model}`,
+				detail: `colour ${num(d.before)} → colour ${num(d.after)}`,
+				link: modelLink,
+			};
+		case "type_icon_changed":
+			return {
+				icon: Shapes,
+				what:
+					d.after === null || d.after === undefined
+						? `Set the icon of ${text(d.type)} back to the hexagon`
+						: `Set the icon of ${text(d.type)} to ${text(d.after)}`,
+				detail: `${model} · was ${text(d.before) || "the hexagon"}`,
+				link: modelLink,
+			};
 		case "index_dropped":
 			return {
 				icon: Trash2,
@@ -310,7 +331,7 @@ export function describeChange(c: DraftChange): {
 	return { what: `${verb} ${noun}${c.target}`, ...delta(c) };
 }
 
-/** Who acted: the person, a key mark when an API key did it, a bot mark when it went through the assistant. */
+/** Who acted: the person, then a badge saying how — `API key` when a key did it, `Assistant` when it went through the assistant. */
 export function Who({
 	name,
 	apiKey,
@@ -322,19 +343,9 @@ export function Who({
 }) {
 	return (
 		<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-			{apiKey && (
-				<KeyRound
-					className="size-3 text-muted-foreground"
-					aria-label="API key"
-				/>
-			)}
-			{assistant && (
-				<Bot
-					className="size-3 text-muted-foreground"
-					aria-label="through the assistant"
-				/>
-			)}
 			{name ?? "a deleted user"}
+			{apiKey && <Badge variant="outline">API key</Badge>}
+			{assistant && <Badge variant="outline">Assistant</Badge>}
 		</span>
 	);
 }

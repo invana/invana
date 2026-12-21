@@ -58,6 +58,12 @@ export function useConnectors() {
 	});
 }
 
+/** A connector kind's display name ("neo4j" → "Neo4j"), the kind itself until the connectors are read. */
+export function useConnectorTitle(): (kind: string) => string {
+	const connectors = useConnectors().data;
+	return (kind) => connectors?.find((c) => c.kind === kind)?.title ?? kind;
+}
+
 /** One connector and the settings it takes (admins only). */
 export function useConnector(kind: string) {
 	return useQuery({

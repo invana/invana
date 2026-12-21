@@ -35,6 +35,7 @@ from invana.backend.access.identity.models import Principal, User
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder
 from invana.backend.connectors.base import ConnectionCheck, secret_fields
 from invana.backend.connectors.boards import FAMILY_OF, Family, Tab, fill_board
+from invana.backend.connectors.checks import StoredCheck, last_check
 from invana.backend.connectors.connections import (
     Connection,
     count_by_kind,
@@ -152,12 +153,6 @@ class SignInOut(BaseModel):
     status: Literal["signed_in", "sign_in_again"]
 
 
-class StoredCheck(ConnectionCheck):
-    """A check of a saved connection, and when it ran."""
-
-    checked_at: datetime
-
-
 class ConnectionOut(BaseModel):
     """A connection without its secrets."""
 
@@ -193,18 +188,6 @@ def _address(connection: Connection) -> str | None:
     return str(value) if value is not None else None
 
 
-def _last_check(connection: Connection) -> StoredCheck | None:
-    if connection.last_checked_at is None or connection.last_check_ok is None:
-        return None
-    return StoredCheck(
-        ok=connection.last_check_ok,
-        version=connection.last_check_version,
-        latency_ms=connection.last_check_latency_ms,
-        error=connection.last_check_error,
-        checked_at=connection.last_checked_at,
-    )
-
-
 def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
     return ConnectionOut(
         id=connection.id,
@@ -215,7 +198,7 @@ def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
         has_secrets=bool(box.decrypt(connection.secrets)),
         read_only=is_read_only(connection),
         address=_address(connection),
-        last_check=_last_check(connection),
+        last_check=last_check(connection),
         stats=Stats.model_validate(connection.last_stats) if connection.last_stats else None,
         sign_in=_sign_in_out(connection, box),
         created_at=connection.created_at,

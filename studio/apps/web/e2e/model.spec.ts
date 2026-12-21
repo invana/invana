@@ -221,7 +221,8 @@ test("a model comes in from an OWL file, its subtype inherits, and it goes out a
 	await dialog.getByRole("button", { name: "Create draft" }).click();
 	await expect(page).toHaveURL(/\/models\/Aviation/);
 
-	await page.getByRole("button", { name: "Export" }).click();
+	// Short of the wide breakpoint, Export is in the header's ⋯.
+	await page.getByRole("button", { name: "Actions for Aviation" }).click();
 	await page.getByRole("menuitem", { name: /^OWL/ }).hover();
 	const download = page.waitForEvent("download");
 	await page.getByRole("menuitem", { name: "Turtle" }).click();

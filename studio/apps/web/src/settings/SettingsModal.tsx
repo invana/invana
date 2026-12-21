@@ -1,24 +1,24 @@
 /**
  * Settings: one modal over whatever page is open, for the work done without
  * leaving it. Its section lives in the URL (`./route.ts`); a section the user
- * may not see falls back to the first one they may. A composing app's own
+ * may not see falls back to the first one they may; the old Conversations, Tool calls and Audit keys open Activity. A composing app's own
  * sections (`./SettingsSections.tsx`) are listed after Invana's.
  */
 
 import { Button, NavDialog, type NavDialogGroup } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
 import { LogOut } from "lucide-react";
-import { AuditSection } from "@/audit/AuditSection";
-import { CallsSection } from "@/calls/CallsSection";
 import { ConnectionsSettings } from "@/connections/ConnectionsSettings";
-import { ConversationsSection } from "@/conversations/ConversationsSection";
+import { ActivitySection } from "./ActivitySection";
+import { AgentsSection } from "./AgentsSection";
+import { AppearanceSection } from "./AppearanceSection";
 import { AssistantSection } from "./AssistantSection";
 import { extraSections } from "./extraSections";
 import { ProfileSection } from "./ProfileSection";
 import { useSettingsRoute } from "./route";
 import { useSettingsSections } from "./SettingsSections";
 import { StorageSection } from "./StorageSection";
-import { SETTINGS_SECTIONS } from "./sections";
+import { navKey, SETTINGS_SECTIONS } from "./sections";
 
 export function SettingsModal() {
 	const { user, signOut } = useAuth();
@@ -40,7 +40,8 @@ export function SettingsModal() {
 		},
 	];
 	const keys = groups.flatMap((g) => g.items.map((i) => i.key));
-	const section = keys.includes(settings.section) ? settings.section : keys[0];
+	const key = navKey(settings.section);
+	const section = keys.includes(key) ? key : keys[0];
 	const extra = extras.find((s) => s.key === section);
 
 	return (
@@ -50,6 +51,7 @@ export function SettingsModal() {
 			title="Settings"
 			description="How this Invana is set up."
 			groups={groups}
+			searchPlaceholder="Search settings"
 			activeKey={section}
 			onSelect={settings.go}
 			leftNavFooter={
@@ -65,14 +67,20 @@ export function SettingsModal() {
 			}
 		>
 			{section === "profile" && <ProfileSection />}
+			{section === "appearance" && <AppearanceSection />}
 			{section === "connections" && (
 				<ConnectionsSettings path={settings.path} go={settings.go} />
 			)}
+			{section === "agents" && <AgentsSection />}
 			{section === "assistant" && <AssistantSection />}
-			{section === "conversations" && <ConversationsSection />}
 			{section === "storage" && <StorageSection />}
-			{section === "calls" && <CallsSection />}
-			{section === "audit" && <AuditSection />}
+			{section === "activity" && (
+				<ActivitySection
+					section={settings.section}
+					path={settings.path}
+					go={settings.go}
+				/>
+			)}
 			{extra?.element}
 		</NavDialog>
 	);

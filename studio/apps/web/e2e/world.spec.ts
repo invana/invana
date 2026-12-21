@@ -100,5 +100,5 @@ test("a person makes a World from a model, a box, a condition and a neighbourhoo
 	await edit.getByLabel("Description").fill("Edited by the World spec");
 	await edit.getByRole("button", { name: "Save World" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await expect(page.getByText("Edited by the World spec")).toBeVisible();
+	await expect(page.getByText(/Edited by the World spec/)).toBeVisible();
 });

@@ -12,6 +12,7 @@
  * | `graph` | the Graph |
  * | `target` | the Graph, one of its models or one of its Worlds |
  * | `onDeleted` | where to go once it is gone |
+ * | `items` | menu items above Delete, such as a page header's actions folded in when it is short of room |
  */
 
 import {
@@ -33,6 +34,7 @@ import {
 	type DeleteTarget,
 	useDeleteImpact,
 	useDeleteTarget,
+	useGraph,
 } from "./queries";
 
 const KIND: Record<string, [string, string]> = {
@@ -69,19 +71,67 @@ function letGo(
 
 const WHAT = { graph: "Graph", model: "model", world: "World" } as const;
 
+const WORDS = [
+	"No",
+	"One",
+	"Two",
+	"Three",
+	"Four",
+	"Five",
+	"Six",
+	"Seven",
+	"Eight",
+	"Nine",
+];
+
+/** `Two`, up to nine, then the digits: how a count opens a sentence. */
+const word = (n: number) => WORDS[n] ?? n.toLocaleString();
+
+/**
+ * The line under the title: the situation of this target, blocked or free.
+ * A model names how many Worlds see it, a World that boards read it.
+ */
+function situation(
+	target: DeleteTarget,
+	blocked: DeleteImpact["blocked_by"] | undefined,
+): string | undefined {
+	if (target.kind === "graph")
+		return "Everything Invana keeps for it goes. The database’s own data stays.";
+	const n = blocked?.length ?? 0;
+	// Nothing blocking: no board states the free case yet, so the title stands alone.
+	if (n === 0) return undefined;
+	if (target.kind === "model")
+		return `${word(n)} ${n === 1 ? "World sees" : "Worlds see"} it. Let ${n === 1 ? "it" : "them"} go first, then it can be deleted.`;
+	return "Boards read it. Point them at another World first.";
+}
+
+/** Why Delete is off while something blocks it; a model keeps the kit's own wording, as its board does. */
+const BLOCKED_NOTE = {
+	graph: undefined,
+	model: undefined,
+	world: "Delete turns on when no board reads it.",
+} as const;
+
 export function DeleteMenu({
 	graph,
 	target,
 	onDeleted,
+	items,
+	trigger = "menu",
 }: {
 	graph: string;
 	target: DeleteTarget;
 	onDeleted: () => void;
+	items?: ReactNode;
+	/** `menu`: a ⋯ holding `items` and Delete; `button`: a ghost Delete button, as a detail page's header draws it. */
+	trigger?: "menu" | "button";
 }) {
 	const [open, setOpen] = useState(false);
 	const navigate = useNavigate();
 	const impact = useDeleteImpact(graph, target, open);
 	const remove = useDeleteTarget(graph, target);
+	const info = useGraph(graph).data;
+	const held = impact.data?.database;
 	const name = target.kind === "graph" ? graph : target.name;
 	const what = WHAT[target.kind];
 	const model = target.kind === "model" ? target.name : undefined;
@@ -94,33 +144,42 @@ export function DeleteMenu({
 		"Reading what goes with it…"
 	) : impact.isError ? (
 		<ProblemAlert error={impact.error} />
-	) : undefined;
+	) : (
+		situation(target, impact.data?.blocked_by)
+	);
 
 	return (
 		<>
-			<DropdownMenu>
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant={
-							target.kind === "world" || target.kind === "graph"
-								? "ghost"
-								: "outline"
-						}
-						size={target.kind === "world" ? "icon-xs" : "icon-sm"}
-						aria-label={`Actions for ${name}`}
-					>
-						<MoreHorizontal />
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end">
-					<DropdownMenuItem
-						className="text-destructive focus:text-destructive"
-						onSelect={() => setOpen(true)}
-					>
-						Delete {what}
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
+			{trigger === "button" ? (
+				<Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+					Delete
+				</Button>
+			) : (
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							variant={
+								target.kind === "world" || target.kind === "graph"
+									? "ghost"
+									: "outline"
+							}
+							size={target.kind === "world" ? "icon-xs" : "icon-sm"}
+							aria-label={`Actions for ${name}`}
+						>
+							<MoreHorizontal />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end">
+						{items}
+						<DropdownMenuItem
+							className="text-destructive focus:text-destructive"
+							onSelect={() => setOpen(true)}
+						>
+							Delete {what}
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
 			<ConfirmDelete
 				open={open}
 				onOpenChange={close}
@@ -151,9 +210,12 @@ export function DeleteMenu({
 							: undefined,
 					};
 				})}
+				blockedNote={BLOCKED_NOTE[target.kind]}
 				keep={
 					target.kind === "graph"
-						? "The data in the database is not touched."
+						? held
+							? `The ${held.nodes.toLocaleString()} nodes and ${held.edges.toLocaleString()} edges in the ${info?.connector_title ? `${info.connector_title} database` : "database"} are not touched.`
+							: "The data in the database is not touched."
 						: undefined
 				}
 				confirmName={target.kind === "world" ? undefined : name}

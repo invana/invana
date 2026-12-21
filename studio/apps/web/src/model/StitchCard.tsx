@@ -1,13 +1,14 @@
 /**
- * The floating card a selected stitch opens on the global board: its kind,
- * its ends, what it joins on, and whether queries may cross it. The owner
- * switches crossing and removes it; Remove asks once before it goes. A
- * removed stitch stays listed in the tree, for history.
+ * The card a selected stitch opens on the global board, as `<ModellerApp card>`
+ * parts: its kind, its ends, what it joins on, and whether queries may cross
+ * it. The owner switches crossing and removes it; Remove asks once before it
+ * goes. A removed stitch stays listed in the tree, for history.
  */
 
+import type { ModellerCard } from "@invana/canvas-ui";
 import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
-import { Badge, Button, Card, ConfirmDelete } from "@invana/ui";
-import { Trash2, X } from "lucide-react";
+import { Badge, Button, ConfirmDelete } from "@invana/ui";
+import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ProblemAlert } from "@/app/ProblemAlert";
 import { AddToAssistant } from "@/assistant/AddToAssistant";
@@ -20,38 +21,40 @@ export function joinsOn(s: StitchInfo): string {
 	return s.name === s.type ? (s.type ?? "") : `${s.name} (${s.type})`;
 }
 
-export function StitchCard({
+/** The card for `stitch`, or `null` when none is selected. Call it on every render. */
+export function useStitchCard({
 	graph,
 	stitch,
 	onClose,
 }: {
 	graph: string;
-	stitch: StitchInfo;
+	stitch: StitchInfo | undefined;
 	onClose: () => void;
-}) {
+}): ModellerCard | null {
 	const edit = useStitch(graph);
 	const [removing, setRemoving] = useState(false);
-	const removed = stitch.state === "removed";
 	const form = useForm<FieldValues>({
-		defaultValues: { stitch: { crossable: stitch.crossable } },
+		defaultValues: { stitch: { crossable: stitch?.crossable ?? false } },
 	});
 	// What was saved is what the switch shows; a reset in code does not save again.
 	useEffect(() => {
-		form.reset({ stitch: { crossable: stitch.crossable } });
-	}, [stitch.crossable, form]);
-	return (
-		<Card
-			role="region"
-			aria-label="Stitch, selected"
-			className="absolute top-3 right-3 z-10 w-80 gap-0 p-0 shadow-lg"
-		>
-			<div className="flex h-control-lg items-center gap-2 border-b px-3">
-				<span className="flex-1 truncate font-semibold">
-					{stitch.from_type} → {stitch.to_type}
-				</span>
+		form.reset({ stitch: { crossable: stitch?.crossable ?? false } });
+	}, [stitch?.crossable, form]);
+	if (!stitch) return null;
+	const removed = stitch.state === "removed";
+	return {
+		label: "Stitch, selected",
+		title: (
+			<span className="font-semibold">
+				{stitch.from_type} → {stitch.to_type}
+			</span>
+		),
+		aside: (
+			<>
 				<Badge tone={removed ? "muted" : "info"}>
 					{removed ? "removed" : `${stitch.kind} stitch`}
 				</Badge>
+				<span className="flex-1" />
 				<AddToAssistant
 					icon
 					chip={{
@@ -60,16 +63,10 @@ export function StitchCard({
 						label: `${stitch.from_model}.${stitch.from_type} → ${stitch.to_model}.${stitch.to_type}`,
 					}}
 				/>
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					aria-label="Close"
-					onClick={onClose}
-				>
-					<X />
-				</Button>
-			</div>
-			<div className="flex flex-col gap-3 p-3 text-sm">
+			</>
+		),
+		body: (
+			<div className="flex flex-col gap-3">
 				<dl className="grid grid-cols-[96px_1fr] gap-y-1.5">
 					<dt className="text-muted-foreground">From</dt>
 					<dd>
@@ -107,16 +104,6 @@ export function StitchCard({
 					/>
 				</Form>
 				{edit.error && <ProblemAlert error={edit.error} />}
-				{!removed && (
-					<Button
-						variant="outline"
-						size="sm"
-						className="self-start"
-						onClick={() => setRemoving(true)}
-					>
-						<Trash2 /> Remove the stitch
-					</Button>
-				)}
 				<ConfirmDelete
 					open={removing}
 					onOpenChange={(open) => {
@@ -141,6 +128,16 @@ export function StitchCard({
 					}
 				/>
 			</div>
-		</Card>
-	);
+		),
+		...(removed
+			? {}
+			: {
+					footer: (
+						<Button variant="ghost" size="sm" onClick={() => setRemoving(true)}>
+							<Trash2 /> Remove the stitch
+						</Button>
+					),
+				}),
+		onClose,
+	};
 }

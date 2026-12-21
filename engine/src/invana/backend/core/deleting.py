@@ -8,6 +8,7 @@ raises ``DeleteBlocked`` (409) with the same list, before anything is deleted::
 """
 
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, computed_field
 
@@ -32,12 +33,21 @@ class GoesWith(BaseModel):
     names: list[str] = []  # up to NAMES_SHOWN
 
 
+class DatabaseHeld(BaseModel):
+    """What the Graph's database held when last read; it stays when the Graph goes."""
+
+    nodes: int | float
+    edges: int | float
+    read_at: datetime
+
+
 class DeleteImpact(BaseModel):
     """What deleting a thing would take and what stops it; a delete is never undone."""
 
     blocked_by: list[Blocker] = []
     goes_with: list[GoesWith] = []
     undoable: bool = False
+    database: DatabaseHeld | None = None  # a Graph's only; null until its connection's figures were read
 
     @computed_field  # type: ignore[prop-decorator]
     @property

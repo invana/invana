@@ -622,6 +622,19 @@ class GraphConnector(Connector):
 
     @tool(READ_RECORDS)
     @abstractmethod
+    async def count_anchor_matches(
+        self, from_label: str, from_key: str, to_label: str, to_key: str, *, case_insensitive: bool = False
+    ) -> int:
+        """How many ``from_label`` nodes hold a ``from_key`` value that some ``to_label`` node holds as ``to_key``.
+
+        What an anchor joins, counted in the database and exact: every node on both sides is read, none
+        sampled. Each ``from_label`` node counts once, however many ``to_label`` nodes it matches. Values
+        compare as the database compares them; with ``case_insensitive``, text compares lower-cased on both
+        sides and every other value as it is. A node without the key, or holding null, never matches.
+        """
+
+    @tool(READ_RECORDS)
+    @abstractmethod
     async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
         """Key value → every stored property, for the nodes of ``label`` holding those key values."""
 

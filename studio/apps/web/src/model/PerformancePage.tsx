@@ -144,10 +144,11 @@ function Performance({
 										<Button
 											variant="link"
 											size="xs"
-											className="h-auto whitespace-normal p-0 text-left font-mono"
+											className="h-auto max-w-full justify-start p-0 font-mono text-foreground"
+											title={s.summary}
 											onClick={() => setOpen(s.shape_hash)}
 										>
-											{s.summary}
+											<span className="truncate">{s.summary}</span>
 										</Button>
 									</TableCell>
 									<TableCell>{s.runs.toLocaleString()}</TableCell>

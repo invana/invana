@@ -546,6 +546,22 @@ class GremlinConnector(GraphConnector):
 
         return await self.run(read)
 
+    async def count_anchor_matches(
+        self, from_label: str, from_key: str, to_label: str, to_key: str, *, case_insensitive: bool = False
+    ) -> int:
+        def compared(key: str) -> GraphTraversal:
+            # text lower-cased, other values as they are: only text compares with "", and toLower throws on the rest
+            held = __.values(key)
+            return held.choose(__.is_(P.gte("")), __.to_lower(), __.identity()) if case_insensitive else held
+
+        def read(g: GraphTraversalSource) -> int:
+            # every to-side value into "vs", folded to one traverser so the second V() runs once
+            theirs = g.V().has_label(to_label).flat_map(compared(to_key)).aggregate("vs").fold()
+            ours = theirs.V().has_label(from_label).where(compared(from_key).where(P.within("vs")))
+            return ours.count().next()
+
+        return await self.run(read)
+
     async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
         if not values:
             return {}

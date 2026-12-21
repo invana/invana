@@ -13,8 +13,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from tests.api.test_boards import SPEC
-from tests.api.test_ontology import _bearer
-from tests.api.test_queryplan import _stitched
+from tests.api.test_ontology import _bearer, _graph
+from tests.api.test_queryplan import DATABASES, _stitched
 from tests.conftest import Account
 
 
@@ -64,6 +64,7 @@ def test_a_returning_user_sees_their_place_boards_drafts_and_what_was_published_
         client.post(f"{graph}/models/Hubs/publish", json={"note": "same"}, headers=owner)
         place = client.get(f"{graph}/place", headers=owner).json()
         home = client.get("/api/me/home", headers=owner).json()
+        counted = client.get(graph, headers=owner).json()
 
         assert (empty["continue"], empty["returning"], empty["graphs"]) == (None, False, [])
         assert put.status_code == 204, put.text
@@ -76,6 +77,7 @@ def test_a_returning_user_sees_their_place_boards_drafts_and_what_was_published_
         assert home["graphs"][0]["last_read_at"] is not None
         assert [(b["title"], b["world"]["name"]) for b in home["boards"]] == [("Ports and hubs", "default")]
         assert [(d["model"], d["changes"]) for d in home["drafts"]] == [("Ports", 1)]
+        assert (counted["drafts"], counted["staged"]) == (1, 1)  # Hubs' published draft no longer counts
         assert [(c["kind"], c["title"], c["detail"]) for c in home["changed"]] == [
             ("published", "Hubs v2 published", "same")
         ]
@@ -131,3 +133,36 @@ def test_setup_reads_what_exists_and_counts_a_board_last(client: TestClient, own
         assert mine["graph"] == graph.rsplit("/", 1)[-1] and mine["done"] == 3
         assert (after["done"], after["total"]) == (4, 4) and after["steps"][3]["at"] is not None
         assert missing.status_code == 404
+
+
+def test_each_done_step_says_what_made_it_done_and_a_gone_fact_reads_undone(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    for graph in _stitched(client, owner, "neo4j"):
+        stats = '{"figures": [{"key": "nodes", "label": "Nodes", "value": 12}], "read_at": "2026-01-01T00:00:00Z"}'
+
+        async def read(figures: str = stats) -> None:
+            async with client.app.state.database.session() as session:
+                await session.execute(text("UPDATE connections SET last_stats = CAST(:s AS jsonb)"), {"s": figures})
+
+        client.portal.call(read)
+        board = client.post(f"{graph}/boards", json={"title": "Ports and hubs", "spec": SPEC}, headers=owner).json()
+        steps = {s["key"]: s["detail"] for s in client.get(f"{graph}/setup", headers=owner).json()["steps"]}
+        client.delete(f"{graph}/boards/{board['id']}", headers=owner)
+        gone = client.get(f"{graph}/setup", headers=owner).json()["steps"][3]
+
+        assert steps["connect"] == "Connection plan-neo4j-db · 12 nodes read"
+        assert steps["model"].startswith("Ports · v1 draft · ") and steps["model"].endswith(" read")
+        assert steps["publish"] in ("Ports v1 published", "Hubs v1 published")
+        assert steps["board"] == "Ports and hubs"
+        assert (gone["done"], gone["at"], gone["detail"]) == (False, None, None)
+
+
+def test_a_connection_not_yet_read_is_named_and_an_undone_step_has_no_detail(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    graph = _graph(client, owner, "neo4j", DATABASES["neo4j"], name="fresh")
+    steps = client.get(f"{graph}/setup", headers=owner).json()["steps"]
+
+    assert (steps[0]["done"], steps[0]["detail"]) == (True, "Connection fresh-db")
+    assert [(s["done"], s["detail"]) for s in steps[1:]] == [(False, None)] * 3

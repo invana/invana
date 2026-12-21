@@ -20,7 +20,7 @@
       "name": "Studio: Start Dev",
       "type": "node-terminal",
       "request": "launch",
-      "command": "pnpm --filter web dev",
+      "command": "pnpm --filter web dev --force",
       "cwd": "${workspaceFolder}/studio"
     }
   ]

@@ -27,13 +27,15 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { useAuth } from "@invana-studio/auth";
 import { useCallback, useState } from "react";
 import { ProblemAlert } from "@/app/ProblemAlert";
-import { useModel } from "@/model/queries";
+import { useGraph, useModel } from "@/model/queries";
 import { counted, shown } from "./format";
 import { HandPreview, Settling, useHandSteps } from "./HandSteps";
 import type { HandRow, LoadView, RecordInfo } from "./queries";
 import { useRecordsByKey } from "./queries";
+import { nameProperty } from "./words";
 
 const CLEARED = null;
 
@@ -62,9 +64,12 @@ export function FixDialog({
 	/** Called once the fix has settled. */
 	onDone?: (load: LoadView) => void;
 }) {
-	const shape = useModel(graph, model).data?.active_version?.node_types.find(
-		(t) => t.name === type,
-	);
+	const { user } = useAuth();
+	const connection = useGraph(graph).data?.connection_name;
+	const version = useModel(graph, model).data?.active_version;
+	const shape = version?.node_types.find((t) => t.name === type);
+	const keyName = shape?.properties.find((p) => p.key)?.name ?? "its key";
+	const at = `${model}${version ? ` v${version.number}` : ""}`;
 	const reads = useRecordsByKey(graph, model, type, keys);
 	const records = reads.flatMap((r) => (r.data ? [r.data] : []));
 	const [edits, setEdits] = useState<Record<string, string | null>>({});
@@ -75,9 +80,16 @@ export function FixDialog({
 	const steps = useHandSteps(graph, "fix");
 	const many = keys.length > 1;
 	const onPreview = !!steps.preview;
-	const stale = steps.preview?.refusals.some(
+	const changedSince = (steps.preview?.refusals ?? []).filter(
 		(r) => r.code === "value.changed_since",
 	);
+	const stale = changedSince.length > 0;
+	const staleProps = [
+		...new Set(changedSince.map((r) => r.property).filter(Boolean)),
+	].join(", ");
+	const staleKeys = [
+		...new Set(changedSince.map((r) => r.record_key).filter(Boolean)),
+	].join(", ");
 	const typed = Object.keys(edits);
 
 	const close = () => {
@@ -109,6 +121,11 @@ export function FixDialog({
 		else next[name] = value;
 		setEdits(next);
 	};
+	/** The record's name: its type's first `string` property after the key. */
+	const nameProp = nameProperty(shape?.properties ?? [])?.name;
+	const recordName = nameProp
+		? records[0]?.values.find((v) => v.property === nameProp)?.value
+		: undefined;
 	const now = (name: string): string => {
 		const held = records.map(
 			(r) => r.values.find((v) => v.property === name)?.value,
@@ -129,8 +146,17 @@ export function FixDialog({
 						</DialogTitle>
 						<DialogDescription>
 							{many
-								? `${keys.join(" · ")} · ${model} · what you type is set on every one`
-								: `${model} · matched by its key`}
+								? `${keys.join(" · ")} · ${at} · what you type is set on all ${keys.length}`
+								: [
+										keys[0],
+										recordName === undefined || recordName === null
+											? null
+											: shown(recordName),
+										at,
+										`matched by the key ${keyName}`,
+									]
+										.filter(Boolean)
+										.join(" · ")}
 						</DialogDescription>
 					</DialogHeader>
 					<StageTrail
@@ -149,18 +175,25 @@ export function FixDialog({
 						]}
 					/>
 
-					<div className="flex min-h-0 flex-col gap-4 overflow-auto">
+					<div className="flex min-h-0 flex-col gap-4 overflow-auto [&>*]:shrink-0">
 						{!onPreview && (records.length < keys.length || !shape) && (
 							<Spinner />
 						)}
 						{!onPreview && shape && records.length === keys.length && (
 							<>
+								<h3 className="font-semibold text-muted-foreground text-xs tracking-wider">
+									{many
+										? `SET FOR ALL ${keys.length} · A FIELD LEFT EMPTY CHANGES NOTHING`
+										: `VALUES · ${typed.length} CHANGED`}
+								</h3>
 								<Table>
 									<TableHeader>
 										<TableRow>
 											<TableHead>Property</TableHead>
 											<TableHead>Range</TableHead>
-											<TableHead>{many ? "Now, across them" : "Now"}</TableHead>
+											<TableHead>
+												{many ? `Now, across the ${keys.length}` : "Now"}
+											</TableHead>
 											<TableHead>New value</TableHead>
 											<TableHead>
 												<span className="sr-only">Clear</span>
@@ -174,7 +207,7 @@ export function FixDialog({
 											return (
 												<TableRow
 													key={p.name}
-													className={p.name in edits ? "bg-accent" : ""}
+													className={p.name in edits ? "bg-primary/10" : ""}
 												>
 													<TableCell className="font-semibold">
 														{p.name}
@@ -280,15 +313,23 @@ export function FixDialog({
 									>
 										<StatusDot tone="warning" size="sm" />
 										<span className="grow">
-											A value changed since it was shown, so that record is not
-											written. Read the values again to fix it.
+											{staleProps || "A value"} changed since you opened this.
+											Nothing is written for {staleKeys || "that record"} until
+											you read the values again.
 										</span>
 										<Button size="xs" variant="outline" onClick={readAgain}>
 											Read the values again
 										</Button>
 									</div>
 								)}
-								<HandPreview preview={steps.preview} how="fix" />
+								<HandPreview
+									preview={steps.preview}
+									fixedCaption={
+										many
+											? `${steps.preview.updated.toLocaleString()} of ${keys.length} picked; ${steps.preview.unchanged.toLocaleString()} already hold it`
+											: `${keys[0]}, matched by ${keyName}`
+									}
+								/>
 							</>
 						)}
 					</div>
@@ -296,8 +337,9 @@ export function FixDialog({
 					{steps.error && <ProblemAlert error={steps.error} />}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">
-							Runs as you, through update_records. A fix is a load of its own;
-							Undo load reverses it.
+							Runs as {user?.display_name ?? "you"} through update_records
+							{connection ? ` on ${connection}` : ""}. A fix is a load of its
+							own: it shows in Loads, and Undo load reverses it.
 						</span>
 						{steps.writing && (
 							<Settling graph={graph} id={steps.writing} onSettled={settled} />

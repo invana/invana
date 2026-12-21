@@ -51,6 +51,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { useConnectorTitle } from "@/connections/queries";
 import { explorePaths } from "@/explore/paths";
 import { counted } from "@/graphdata/format";
 import { useNewGraphRoute } from "@/model/NewGraphDialog";
@@ -203,16 +204,17 @@ function YourGraphs({ recent }: { recent: HomeGraph[] }) {
 	const graphs = useGraphs();
 	const [tab, setTab] = useState<"recent" | "all">("recent");
 	const [query, setQuery] = useState("");
+	const titleOf = useConnectorTitle();
 	const known = new Map(recent.map((g) => [g.name, g]));
 	const all = graphs.data ?? [];
 	const needle = query.trim().toLowerCase();
 	const shown = needle ? "all" : tab;
 	const rows =
 		shown === "recent"
-			? recent.map((g) => ({ name: g.name, kind: g.connection_kind }))
+			? recent.map((g) => ({ name: g.name, kind: titleOf(g.connection_kind) }))
 			: all
 					.filter((g) => g.name.toLowerCase().includes(needle))
-					.map((g) => ({ name: g.name, kind: g.connection_kind }));
+					.map((g) => ({ name: g.name, kind: titleOf(g.connection_kind) }));
 	return (
 		<section aria-label="Your Graphs" className="flex flex-col gap-3">
 			<div className="flex items-center gap-2">

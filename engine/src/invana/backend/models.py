@@ -22,6 +22,7 @@ from invana.backend.graphdata.loads import Load, LoadChange, LoadRecord, LoadRef
 from invana.backend.graphs.graphs import Graph
 from invana.backend.home.places import UserPlace
 from invana.backend.ontology.conformance import Conformance
+from invana.backend.ontology.icons import TypeIcon
 from invana.backend.ontology.models.base import EdgeType, Model, ModelVersion, NodeType
 from invana.backend.ontology.models.changes import DraftChange
 from invana.backend.ontology.queryplan.log import QueryRun
@@ -91,6 +92,7 @@ __all__ = [
     "StorageSetting",
     "ToolRequest",
     "Turn",
+    "TypeIcon",
     "User",
     "UserPlace",
     "World",

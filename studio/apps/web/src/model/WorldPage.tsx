@@ -1,12 +1,13 @@
 /**
  * A World: its Lens (the global model board drawn with only what the World
  * sees: its models' active versions less the types it hides, and the stitches
- * between what is left), a card of what it sees, shows, hides and filters, and
- * the **Filtered on** table: per filtered type, its time and region fields, its
- * condition or its part in the neighbourhood, and how many of its records or
+ * between what is left), a ruled card of what it sees, shows, hides and filters,
+ * and the **Filtered on** table: per type it sees, its time and region fields,
+ * its condition or its part in the neighbourhood, and how many of its records or
  * edges are in the World, counted by the engine. The owner opens it in Explore,
- * edits it in a modal, or deletes it. `default` is the default World: it sees
- * every model and filters nothing.
+ * edits it in a modal, or deletes it. `default` is the default World, drawn the
+ * same way: it sees every model and filters nothing, and is neither edited nor
+ * deleted, as it is not stored.
  */
 
 import { ModellerApp } from "@invana/canvas-ui";
@@ -28,31 +29,25 @@ import {
 import { Compass, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { whenLower } from "@/app/ago";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { explorePaths } from "@/explore/paths";
 import { useEdgeCounts, useRecordCounts } from "@/graphdata/queries";
-import { globalBoard } from "./board";
+import { lensBoard } from "./board";
 import { describeCondition } from "./conditions";
 import { DeleteMenu } from "./DeleteMenu";
-import { when } from "./Health";
 import { isNotFound } from "./isNotFound";
 import { modelPaths } from "./paths";
-import { useWorld, useWorlds, type WorldInfo } from "./queries";
+import {
+	useGlobalModel,
+	useGraph,
+	useModels,
+	useWorld,
+	type WorldInfo,
+	type WorldSummary,
+} from "./queries";
 import { WorldDialog } from "./WorldDialog";
-
-/** New World. */
-function NewWorldButton({ graph }: { graph: string }) {
-	const [open, setOpen] = useState(false);
-	return (
-		<>
-			<Button size="sm" onClick={() => setOpen(true)}>
-				New World
-			</Button>
-			{open && <WorldDialog graph={graph} open={open} onOpenChange={setOpen} />}
-		</>
-	);
-}
 
 /** One row of the Filtered on table: a type the World filters, how, and how many of its records are left. */
 interface FilteredRow {
@@ -67,107 +62,139 @@ interface FilteredRow {
 
 const NONE = "—";
 
-/** Per type the World shows and filters: its fields, its condition and its part in the neighbourhood. */
+/** Per type the World sees (the engine's `filters`): its fields, its condition and its part in the neighbourhood. */
 function filteredRows(
 	world: WorldInfo,
 	left: (name: string, kind: "node" | "edge") => string,
 ): FilteredRow[] {
-	const fields = new Map(world.filters.map((f) => [f.type, f.fields]));
+	// A node type with a geo field is placed by the box.
+	const geo = new Set(
+		world.lens.models.flatMap((m) =>
+			(m.active_version?.node_types ?? [])
+				.filter((t) => !!t.geo)
+				.map((t) => `${m.name}.${t.name}`),
+		),
+	);
 	const n = world.neighbourhood;
-	return world.lens.models.flatMap((m) => {
-		const version = m.active_version;
-		const types = [
-			...(version?.node_types ?? []).map((t) => ({
-				t,
-				kind: "node" as const,
-				placed: !!t.geo && !!world.bbox,
-			})),
-			...(version?.edge_types ?? []).map((t) => ({
-				t,
-				kind: "edge" as const,
-				placed: false,
-			})),
-		];
-		return types.flatMap(({ t, kind, placed }) => {
-			const name = `${m.name}.${t.name}`;
-			const f = fields.get(name) ?? {};
-			const condition = world.conditions[name] as Condition | undefined;
-			const seed = n?.seed.type === name;
-			const via = n?.via.includes(name) ?? false;
-			const time =
-				f.time ?? (f.time_start ? `${f.time_start} → ${f.time_end}` : "");
-			const area = [f.region, placed && "box from geo"]
-				.filter(Boolean)
-				.join(" · ");
-			const how = [
-				condition && describeCondition(condition),
-				seed &&
-					`seed${n?.seed.where ? `: ${describeCondition(n.seed.where as Condition)}` : ""}`,
-				via && "between members",
-			].filter(Boolean);
-			if (!time && !area && how.length === 0) return [];
-			return [
-				{
-					name,
-					type: t.name,
-					kind: `${m.name} · ${kind}`,
-					time: time || NONE,
-					area: area || NONE,
-					condition: how.join(" · ") || NONE,
-					left: left(name, kind),
-				},
-			];
-		});
+	return world.filters.map(({ type: name, kind, fields: f }) => {
+		const [model = "", type = name] = name.split(".");
+		const condition = world.conditions[name] as Condition | undefined;
+		const seed = n?.seed.type === name;
+		const via = n?.via.includes(name) ?? false;
+		const time =
+			f.time ?? (f.time_start ? `${f.time_start} → ${f.time_end}` : "");
+		const area = [f.region, !!world.bbox && geo.has(name) && "box from geo"]
+			.filter(Boolean)
+			.join(" · ");
+		const how = [
+			condition && describeCondition(condition),
+			seed &&
+				`seed${n?.seed.where ? `: ${describeCondition(n.seed.where as Condition)}` : ""}`,
+			via && "between members",
+		].filter(Boolean);
+		return {
+			name,
+			type,
+			kind: `${model} · ${kind}`,
+			time: time || NONE,
+			area: area || NONE,
+			condition: how.join(" · ") || NONE,
+			left: left(name, kind),
+		};
 	});
 }
 
-/** What the World sees, shows, hides and filters, as one card beside its Lens. */
-function WorldFacts({ world }: { world: WorldInfo }) {
+/** An engine date as the card says it, in UTC: `1 Jan 2026`. */
+const day = (iso: string) =>
+	new Date(iso).toLocaleDateString("en-GB", {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+
+/** A coordinate as the card says it, with a true minus: `−25`. */
+const degree = (n: number) => (n < 0 ? `−${-n}` : `${n}`);
+
+/** `Twitter and Deals`. */
+const names = (list: string[]) =>
+	new Intl.ListFormat("en-GB", { type: "conjunction" }).format(list);
+
+/** A muted aside after a fact: ` · 2 of 4 models`. */
+function Aside({ children }: { children: string }) {
+	return <span className="text-muted-foreground"> · {children}</span>;
+}
+
+/** What the World sees, shows, hides and filters, as a ruled card beside its Lens. */
+function WorldFacts({ graph, world }: { graph: string; world: WorldInfo }) {
 	const c = world.counts;
 	const n = world.neighbourhood;
 	const conditioned = Object.keys(world.conditions);
+	const of = useGraph(graph).data?.models;
+	const unseen = (useModels(graph).data ?? [])
+		.map((m) => m.name)
+		.filter((m) => !world.models.includes(m));
+	const hides = world.hidden.map((h) => `${h.model}.${h.type}`).join(", ");
+	// Why the rest is out of sight: off the neighbourhood's path, or in models it does not see.
+	const out = n
+		? hides &&
+			`not reached through ${n.via.map((v) => v.split(".")[1] ?? v).join(", ")}`
+		: unseen.length > 0 &&
+			`${names(unseen)} ${unseen.length === 1 ? "is" : "are"} not seen`;
 	return (
 		<Card
 			role="region"
 			aria-label="What it shows and hides"
 			className="gap-2 p-4"
 		>
-			<PropertyList labelWidth={120}>
-				<PropertyRow label="Sees">
+			<PropertyList labelWidth={120} className="divide-y border-b text-sm">
+				<PropertyRow label="Sees" className="py-1.5">
 					{world.models.length ? world.models.join(" · ") : "no models"}
+					{of !== undefined && (
+						// The models named before it, of the Graph's; a seen model with no active version still counts.
+						<Aside>{`${world.models.length} of ${count(of, "model")}`}</Aside>
+					)}
 				</PropertyRow>
-				<PropertyRow label="Shows">
+				<PropertyRow label="Shows" className="py-1.5">
 					{count(c.node_types, "node type")} ·{" "}
 					{count(c.edge_types, "edge type")} ·{" "}
 					{count(c.stitches, "stitch", "stitches")}
 				</PropertyRow>
-				<PropertyRow label="Hides">
-					{world.hidden.length
-						? world.hidden.map((h) => `${h.model}.${h.type}`).join(", ")
-						: "nothing"}
+				<PropertyRow label="Hides" className="py-1.5">
+					{hides || "nothing"}
+					{out && <Aside>{out}</Aside>}
 				</PropertyRow>
-				<PropertyRow label="Window">
-					{world.window_from || world.window_to
-						? `${world.window_from?.slice(0, 10) ?? "…"} – ${world.window_to?.slice(0, 10) ?? "…"} · UTC`
-						: "none"}
+				<PropertyRow label="Window" className="py-1.5">
+					{world.window_from || world.window_to ? (
+						<>
+							{`${world.window_from ? day(world.window_from) : "…"} – ${world.window_to ? day(world.window_to) : "…"}`}
+							<Aside>UTC</Aside>
+						</>
+					) : (
+						"none"
+					)}
 				</PropertyRow>
-				<PropertyRow label="Box">
+				<PropertyRow label="Box" className="py-1.5">
 					{world.bbox
-						? `south ${world.bbox[0]} · west ${world.bbox[1]} · north ${world.bbox[2]} · east ${world.bbox[3]}`
+						? `west ${degree(world.bbox[1])} · south ${degree(world.bbox[0])} · east ${degree(world.bbox[3])} · north ${degree(world.bbox[2])}`
 						: "none"}
 				</PropertyRow>
 				{world.regions.length > 0 && (
-					<PropertyRow label="Regions">{world.regions.join(", ")}</PropertyRow>
+					<PropertyRow label="Regions" className="py-1.5">
+						{world.regions.join(", ")}
+					</PropertyRow>
 				)}
-				<PropertyRow label="Conditions">
+				<PropertyRow label="Conditions" className="py-1.5">
 					{conditioned.length
 						? `on ${count(conditioned.length, "type")} · ${conditioned.map((t) => t.split(".")[1]).join(", ")}`
 						: "none"}
 				</PropertyRow>
-				<PropertyRow label="Neighbourhood">
+				<PropertyRow label="Neighbourhood" className="py-1.5">
 					{n
 						? `${n.hops} ${n.hops === 1 ? "hop" : "hops"} ${n.direction} from ${n.seed.type}, through ${n.via.join(", ")}`
-						: "none: the whole Graph, filtered"}
+						: world.id
+							? "none: the whole Graph, filtered"
+							: "none: the whole Graph"}
 				</PropertyRow>
 			</PropertyList>
 			{world.broken.length > 0 && (
@@ -177,14 +204,15 @@ function WorldFacts({ world }: { world: WorldInfo }) {
 				</p>
 			)}
 			<p className="text-muted-foreground text-sm">
-				A World is a subgraph: every read in it, a plan, a board or an agent's,
-				sees only this.
+				{n
+					? "Its members are found when a read begins, so the World is always current; it stores the rule, never the records."
+					: "A World is a subgraph: every read in it, a plan, a board or an agent's, sees only this. An agent reads in a World through its policy."}
 			</p>
 		</Card>
 	);
 }
 
-/** Per type the World filters: the fields a filter reads, its condition, and what is left. */
+/** Per type the World sees: the fields a filter reads, its condition, and what is left. */
 function FilteredOn({ graph, world }: { graph: string; world: WorldInfo }) {
 	const inside = useRecordCounts(graph, world.name);
 	const all = useRecordCounts(graph);
@@ -215,9 +243,7 @@ function FilteredOn({ graph, world }: { graph: string; world: WorldInfo }) {
 				</span>
 			</div>
 			{rows.length === 0 ? (
-				<p className="text-muted-foreground text-sm">
-					Nothing is filtered: every type it shows reads whole.
-				</p>
+				<p className="text-muted-foreground text-sm">It sees no types yet.</p>
 			) : (
 				<div className="overflow-x-auto">
 					<Table>
@@ -255,75 +281,28 @@ function FilteredOn({ graph, world }: { graph: string; world: WorldInfo }) {
 	);
 }
 
-/** The default World: what it is. The tree column lists the Worlds. */
-function DefaultWorldPage({ graph }: { graph: string }) {
-	const worlds = useWorlds(graph);
-	const title = (
-		<div className="px-6 pt-5">
-			<PageTitle
-				title="Default World"
-				lead="Sees every model and filters nothing."
-				actions={<NewWorldButton graph={graph} />}
-			/>
-		</div>
-	);
-	if (worlds.isPending)
-		return (
-			<div className="flex h-full flex-col">
-				{title}
-				<Loading />
-			</div>
-		);
-	if (worlds.isError)
-		return (
-			<div className="flex h-full flex-col">
-				{title}
-				<div className="p-6">
-					<ErrorAlert
-						error={worlds.error}
-						onRetry={() => void worlds.refetch()}
-					/>
-				</div>
-			</div>
-		);
-	return (
-		<div className="flex h-full flex-col overflow-auto">
-			{title}
-			<div className="flex justify-center p-6">
-				<Card
-					role="region"
-					aria-label="World default"
-					className="h-fit w-full max-w-xl gap-4 p-4 text-sm"
-				>
-					<div className="flex flex-col gap-1">
-						<span className="font-semibold">Default</span>
-						<p className="text-muted-foreground">
-							Sees every model and filters nothing.
-						</p>
-					</div>
-				</Card>
-			</div>
-		</div>
-	);
+/** A stored World as the edit dialog takes it; null for the default World, which is not stored. */
+function stored(w: WorldInfo): WorldSummary | null {
+	return w.id && w.updated_at
+		? { ...w, id: w.id, updated_at: w.updated_at }
+		: null;
 }
 
 export function WorldPage() {
 	const { graph = "", world: name = "" } = useParams();
-	return name === "default" ? (
-		<DefaultWorldPage graph={graph} />
-	) : (
-		<StoredWorldPage graph={graph} name={name} />
-	);
-}
-
-function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 	const world = useWorld(graph, name);
 	const navigate = useNavigate();
 	const [editing, setEditing] = useState(false);
-	const lens = world.data?.lens;
+	// The lens: what the World sees, each type named with the engine's count inside it.
+	const all = useGlobalModel(graph).data?.models;
+	const records = useRecordCounts(graph, name).data;
+	const edges = useEdgeCounts(graph, name).data;
 	const data = useMemo(
-		() => globalBoard(lens?.models ?? [], lens?.stitches ?? []),
-		[lens],
+		() =>
+			world.data
+				? lensBoard(world.data, all ?? [], records ?? [], edges ?? [])
+				: null,
+		[world.data, all, records, edges],
 	);
 
 	if (world.isPending) return <Loading />;
@@ -341,38 +320,51 @@ function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 		);
 
 	const w = world.data;
+	const own = stored(w);
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-auto px-6 py-4">
 			<PageTitle
 				title={
 					<span className="flex items-center gap-2.5">
 						<Compass aria-hidden className="size-4.5 text-muted-foreground" />
-						{name}
-						<Badge variant="outline" size="sm">
-							World
-						</Badge>
+						{own ? name : "Default World"}
 					</span>
 				}
-				lead={[w.description, `changed ${when(w.updated_at)}`]
-					.filter(Boolean)
-					.join(" · ")}
+				badges={
+					<Badge variant="outline" size="sm">
+						World
+					</Badge>
+				}
+				inline
+				lead={
+					own
+						? [w.description, `changed ${whenLower(own.updated_at)}`]
+								.filter(Boolean)
+								.join(" · ")
+						: "Sees every model and filters nothing."
+				}
 				actions={
 					<>
 						<Button size="sm" variant="outline" asChild>
 							<Link to={explorePaths.home(graph, name)}>Open in Explore</Link>
 						</Button>
-						<Button
-							size="sm"
-							variant="outline"
-							onClick={() => setEditing(true)}
-						>
-							<Pencil /> Edit World
-						</Button>
-						<DeleteMenu
-							graph={graph}
-							target={{ kind: "world", name }}
-							onDeleted={() => navigate(modelPaths.world(graph, "default"))}
-						/>
+						{own && (
+							<>
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => setEditing(true)}
+								>
+									<Pencil /> Edit World
+								</Button>
+								<DeleteMenu
+									graph={graph}
+									target={{ kind: "world", name }}
+									trigger="button"
+									onDeleted={() => navigate(modelPaths.world(graph, "default"))}
+								/>
+							</>
+						)}
 					</>
 				}
 			/>
@@ -396,17 +388,24 @@ function StoredWorldPage({ graph, name }: { graph: string; name: string }) {
 						</div>
 					) : (
 						<div className="relative min-h-0 flex-1">
-							<ModellerApp key={name} data={data} theme="tokens" />
+							{data && (
+								<ModellerApp
+									key={name}
+									variant="lens"
+									data={data}
+									theme="tokens"
+								/>
+							)}
 						</div>
 					)}
 				</section>
-				<WorldFacts world={w} />
+				<WorldFacts graph={graph} world={w} />
 			</div>
 			<FilteredOn graph={graph} world={w} />
-			{editing && (
+			{editing && own && (
 				<WorldDialog
 					graph={graph}
-					world={w}
+					world={own}
 					open={editing}
 					onOpenChange={setEditing}
 				/>

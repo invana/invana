@@ -259,6 +259,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/access/events": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Events
+		 * @description Every event of the caller's own, tool calls included, newest first, a page at a time.
+		 */
+		get: operations["events_api_access_events_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/access/tool-calls": {
 		parameters: {
 			query?: never;
@@ -1048,7 +1068,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Update
-		 * @description Rename a model or change its description.
+		 * @description Rename a model, change its description, or change its colour (recorded, outside the versions).
 		 */
 		patch: operations["update_api_graphs__graph__models__model__patch"];
 		trace?: never;
@@ -1082,9 +1102,30 @@ export interface paths {
 		};
 		/**
 		 * Export
-		 * @description A version as a file in ``format``: the one asked for, else the active one, else the draft.
+		 * @description A version as a file in ``format``: the one asked for, else the active one, else the draft; ``type`` narrows
+		 *     LinkML to one node or edge type, as a type's page shows it.
 		 */
 		get: operations["export_api_graphs__graph__models__model__export_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/drafted": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Drafted
+		 * @description What drafting the model from the data read and chose, kept on its v1 after it is published.
+		 */
+		get: operations["drafted_api_graphs__graph__models__model__drafted_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -1193,6 +1234,30 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/graphs/{graph}/models/{model}/types/{key}/icon": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Put Type Icon
+		 * @description Set a node type's icon. It is kept outside the draft and every version: it applies at once.
+		 */
+		put: operations["put_type_icon_api_graphs__graph__models__model__types__key__icon_put"];
+		post?: never;
+		/**
+		 * Delete Type Icon
+		 * @description Clear a node type's icon, so it draws the hexagon.
+		 */
+		delete: operations["delete_type_icon_api_graphs__graph__models__model__types__key__icon_delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/graphs/{graph}/models/{model}/draft": {
 		parameters: {
 			query?: never;
@@ -1204,7 +1269,8 @@ export interface paths {
 		put?: never;
 		/**
 		 * Draft
-		 * @description Start a draft as a copy of the active version.
+		 * @description Start a draft as a copy of the active version, or of version ``from``; it stages against the active either
+		 *     way.
 		 */
 		post: operations["draft_api_graphs__graph__models__model__draft_post"];
 		/**
@@ -1212,6 +1278,27 @@ export interface paths {
 		 * @description Discard the draft and everything staged in it; its event keeps the changes, since the draft's rows go.
 		 */
 		delete: operations["discard_api_graphs__graph__models__model__draft_delete"];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/draft/node-types/{key}/delete-impact": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Node Delete Impact
+		 * @description What goes with a node type deleted from the draft: the draft's edge types joining it, its key and rules, the
+		 *     Worlds that hide or filter it, and its records as the model's counts read them; nothing changes.
+		 */
+		get: operations["node_delete_impact_api_graphs__graph__models__model__draft_node_types__key__delete_impact_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -1602,7 +1689,8 @@ export interface paths {
 		};
 		/**
 		 * Stitch Suggestions
-		 * @description Anchors the data suggests: key properties in two models whose sampled values overlap.
+		 * @description Anchors the data suggests: key properties in two models whose sampled values overlap; ``model`` keeps the
+		 *     ones with a side in it. A model never published is read by its draft's types.
 		 */
 		get: operations["stitch_suggestions_api_graphs__graph__stitches_suggestions_get"];
 		put?: never;
@@ -1690,7 +1778,7 @@ export interface paths {
 		};
 		/**
 		 * World
-		 * @description A World with its Lens and the fields each type is filtered on.
+		 * @description A World with its Lens and the fields each type is filtered on; ``default`` answers the default World.
 		 */
 		get: operations["world_api_graphs__graph__worlds__world__get"];
 		put?: never;
@@ -2273,6 +2361,27 @@ export interface paths {
 		 * @description How many records each node type holds inside ``world``, for the Records tree.
 		 */
 		get: operations["record_totals_api_graphs__graph__records_counts_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/graphs/{graph}/models/{model}/counts": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Model Totals
+		 * @description A model's numbers for its page, counted together in the default World: its records per type and in all
+		 *     (nodes and edges), when they were counted, its active stitches and the Worlds that see it.
+		 */
+		get: operations["model_totals_api_graphs__graph__models__model__counts_get"];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -3965,12 +4074,14 @@ export interface components {
 			| "proposal_rejected"
 			| "model_created"
 			| "model_deleted"
+			| "model_hue_changed"
 			| "draft_started"
 			| "draft_discarded"
 			| "model_published"
 			| "stitch_declared"
 			| "stitch_changed"
 			| "stitch_removed"
+			| "type_icon_changed"
 			| "load_settled"
 			| "load_undone"
 			| "graph_deleted"
@@ -4623,6 +4734,16 @@ export interface components {
 			read_at: string | null;
 		};
 		/**
+		 * Breaking
+		 * @description Whether publishing the draft breaks what reads the active version, and why, in words.
+		 */
+		Breaking: {
+			/** Breaking */
+			breaking: boolean;
+			/** Why */
+			why: string;
+		};
+		/**
 		 * ByKind
 		 * @description A run's steps, counted by kind.
 		 */
@@ -4806,6 +4927,34 @@ export interface components {
 			next: number | null;
 		};
 		/**
+		 * Check
+		 * @description One check the draft went through: passed, refused (it cannot be published) or warns (publish goes ahead).
+		 */
+		Check: {
+			/**
+			 * Code
+			 * @enum {string}
+			 */
+			code:
+				| "names.unique"
+				| "edges.ends"
+				| "types.key"
+				| "types.shape"
+				| "stitches.ends"
+				| "worlds.reads"
+				| "ranges.fit"
+				| "rules.hold";
+			/** Label */
+			label: string;
+			/**
+			 * Outcome
+			 * @enum {string}
+			 */
+			outcome: "passed" | "refused" | "warns";
+			/** Detail */
+			detail?: string | null;
+		};
+		/**
 		 * CheckOut
 		 * @description What ``agent`` gets at ``destination`` in ``graph``.
 		 */
@@ -4833,6 +4982,23 @@ export interface components {
 			paths: components["schemas"]["PathCheck"][];
 			/** Tools */
 			tools: components["schemas"]["ToolCheck"][];
+		};
+		/**
+		 * Choice
+		 * @description One choice drafting made from the data, and why.
+		 */
+		Choice: {
+			/** Source */
+			source: string;
+			/** Became */
+			became: string;
+			/** Why */
+			why: string;
+			/**
+			 * Look
+			 * @default false
+			 */
+			look: boolean;
 		};
 		/**
 		 * ColumnFit
@@ -5191,6 +5357,21 @@ export interface components {
 			tools: string[];
 		};
 		/**
+		 * DatabaseHeld
+		 * @description What the Graph's database held when last read; it stays when the Graph goes.
+		 */
+		DatabaseHeld: {
+			/** Nodes */
+			nodes: number;
+			/** Edges */
+			edges: number;
+			/**
+			 * Read At
+			 * Format: date-time
+			 */
+			read_at: string;
+		};
+		/**
 		 * Dataset
 		 * @description Something a source holds as rows, by the name its reads take.
 		 */
@@ -5338,6 +5519,7 @@ export interface components {
 			 * @default false
 			 */
 			undoable: boolean;
+			database?: components["schemas"]["DatabaseHeld"] | null;
 			/**
 			 * Can Delete
 			 * @description Whether nothing blocks the delete.
@@ -5397,6 +5579,63 @@ export interface components {
 			indexes: components["schemas"]["IndexPlan"];
 			/** Prechecks */
 			prechecks: components["schemas"]["Precheck"][];
+			/** Checks */
+			checks: components["schemas"]["Check"][];
+			breaking: components["schemas"]["Breaking"] | null;
+		};
+		/**
+		 * Drafted
+		 * @description What drafting a model from the data read and chose, kept on its v1.
+		 */
+		Drafted: {
+			/** Labels */
+			labels: number;
+			/** Relationship Types */
+			relationship_types: number;
+			/** Nodes Read */
+			nodes_read: number;
+			/** Sample Per Label */
+			sample_per_label: number;
+			/** Node Types */
+			node_types: components["schemas"]["DraftedType"][];
+			/** Edge Types */
+			edge_types: components["schemas"]["DraftedEdge"][];
+			/** Choices */
+			choices: components["schemas"]["Choice"][];
+			/**
+			 * Choices Count
+			 * @description How many choices drafting made.
+			 */
+			readonly choices_count: number;
+			/**
+			 * Look Count
+			 * @description How many of them a person should look at.
+			 */
+			readonly look_count: number;
+		};
+		/**
+		 * DraftedEdge
+		 * @description An edge type as drafted.
+		 */
+		DraftedEdge: {
+			/** Name */
+			name: string;
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
+		};
+		/**
+		 * DraftedType
+		 * @description A node type as drafted.
+		 */
+		DraftedType: {
+			/** Name */
+			name: string;
+			/** Properties */
+			properties: number;
+			/** Key */
+			key: string | null;
 		};
 		/**
 		 * DriftOut
@@ -6139,12 +6378,11 @@ export interface components {
 		};
 		/**
 		 * FromDataOut
-		 * @description The model drafted from the data, and why each choice was made.
+		 * @description The model drafted from the data, and its drafted record: what was read and why each choice was made.
 		 */
 		FromDataOut: {
 			model: components["schemas"]["ModelOut"];
-			/** Reasons */
-			reasons: components["schemas"]["Reason"][];
+			drafted: components["schemas"]["Drafted"];
 		};
 		/**
 		 * Gain
@@ -6231,6 +6469,10 @@ export interface components {
 			models: components["schemas"]["ModelOut"][];
 			/** Stitches */
 			stitches: components["schemas"]["StitchOut"][];
+			/** Undeclared */
+			undeclared?: components["schemas"]["UndeclaredLabel"][] | null;
+			/** Undeclared Checked At */
+			undeclared_checked_at?: string | null;
 		};
 		/**
 		 * GoesWith
@@ -6308,8 +6550,21 @@ export interface components {
 			stitches: number;
 			/** Drafts */
 			drafts: number;
+			/** Staged */
+			staged: number;
 			/** Loads */
 			loads: number;
+			/** Policies */
+			policies: number;
+			/** Connector Title */
+			connector_title: string | null;
+			last_check: components["schemas"]["StoredCheck"] | null;
+			/** Database Nodes */
+			database_nodes: number | null;
+			/** Database Edges */
+			database_edges: number | null;
+			/** Database Read At */
+			database_read_at: string | null;
 			/** Worlds */
 			worlds: number;
 			/** Drift */
@@ -6358,6 +6613,10 @@ export interface components {
 		GraphUsage: {
 			/** Days */
 			days: number;
+			/** Runs */
+			runs: number;
+			/** Slow */
+			slow: number;
 			/** Models */
 			models: components["schemas"]["ModelRuns"][];
 		};
@@ -6533,6 +6792,8 @@ export interface components {
 			action: components["schemas"]["AccessAction"];
 			/** Username */
 			username: string | null;
+			/** Name */
+			name: string | null;
 			/** Via */
 			via: string | null;
 			/** Status */
@@ -6795,6 +7056,20 @@ export interface components {
 			where: string;
 			/** Message */
 			message: string;
+			/**
+			 * Check
+			 * @description The check this issue fails.
+			 * @enum {string}
+			 */
+			readonly check:
+				| "names.unique"
+				| "edges.ends"
+				| "types.key"
+				| "types.shape"
+				| "stitches.ends"
+				| "worlds.reads"
+				| "ranges.fit"
+				| "rules.hold";
 		};
 		/**
 		 * Job
@@ -6819,6 +7094,18 @@ export interface components {
 			 * @default false
 			 */
 			drafted_for_it: boolean;
+		};
+		/**
+		 * JoiningEdge
+		 * @description A draft edge type that joins the node type, its ends by name.
+		 */
+		JoiningEdge: {
+			/** Name */
+			name: string;
+			/** Source */
+			source: string;
+			/** Target */
+			target: string;
 		};
 		/**
 		 * LabelInfo
@@ -7046,8 +7333,12 @@ export interface components {
 			values_changed: number;
 			/** Refused */
 			refused: number;
+			/** Refused By */
+			refused_by: components["schemas"]["RefusedBy"][];
 			/** Columns */
 			columns: components["schemas"]["ColumnFit"][];
+			/** Columns Mapped */
+			columns_mapped: number;
 			/** Refusals */
 			refusals: components["schemas"]["invana__backend__graphdata__check__Refusal"][];
 		};
@@ -7066,6 +7357,8 @@ export interface components {
 			source: string;
 			/** By */
 			by: string | null;
+			/** By Name */
+			by_name: string | null;
 			/**
 			 * At
 			 * Format: date-time
@@ -7155,14 +7448,18 @@ export interface components {
 			warnings: string[];
 			/** By */
 			by: string | null;
+			/** By Name */
+			by_name: string | null;
+			/** Match Key */
+			match_key: string | null;
 			/** Written */
 			written: number;
 			/** Changes */
 			changes: number;
-			/** Refused By Code */
-			refused_by_code: {
-				[key: string]: number;
-			};
+			/** Refused By */
+			refused_by: components["schemas"]["RefusedBy"][];
+			/** Columns Mapped */
+			columns_mapped: number;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -7214,8 +7511,11 @@ export interface components {
 			rows_refused: number;
 			/** Loads With Refusals */
 			loads_with_refusals: number;
-			/** Last */
-			last: string | null;
+			/** By State */
+			by_state: {
+				[key: string]: number;
+			};
+			last: components["schemas"]["LoadRef"] | null;
 		};
 		/**
 		 * MapAgent
@@ -7402,6 +7702,29 @@ export interface components {
 			property?: string | null;
 		};
 		/**
+		 * MergeEdges
+		 * @description One declared edge type's edges on the merged records, in one direction: moved to the survivor, or dropped.
+		 */
+		MergeEdges: {
+			/** Type */
+			type: string;
+			/**
+			 * Direction
+			 * @enum {string}
+			 */
+			direction: "out" | "in";
+			/** Other */
+			other: string;
+			/** Moved */
+			moved: number;
+			/** Dropped */
+			dropped: number;
+			/** Duplicates */
+			duplicates: number;
+			/** Self Loops */
+			self_loops: number;
+		};
+		/**
 		 * MergeIn
 		 * @description Records merged into one survivor, and why.
 		 */
@@ -7437,6 +7760,8 @@ export interface components {
 			edges_moved: number;
 			/** Edges Dropped */
 			edges_dropped: number;
+			/** Edges */
+			edges: components["schemas"]["MergeEdges"][];
 			/** Other Edges */
 			other_edges: components["schemas"]["EdgeCount"][];
 		};
@@ -7468,6 +7793,30 @@ export interface components {
 			policy: components["schemas"]["PolicyOut"];
 			/** Agents */
 			agents: number;
+		};
+		/**
+		 * ModelCounts
+		 * @description A model's numbers for its page, counted together in the default World.
+		 */
+		ModelCounts: {
+			/** Types */
+			types: components["schemas"]["ModelTypeCount"][];
+			/** Records */
+			records: number;
+			/** Nodes */
+			nodes: number;
+			/** Edges */
+			edges: number;
+			/**
+			 * Counted At
+			 * Format: date-time
+			 */
+			counted_at: string;
+			/** Stitches */
+			stitches: number;
+			/** Stitched To */
+			stitched_to: string[];
+			worlds: components["schemas"]["WorldsSeeing"];
 		};
 		/**
 		 * ModelDraft
@@ -7504,6 +7853,8 @@ export interface components {
 			 * @default
 			 */
 			description: string;
+			/** Hue */
+			hue?: number | null;
 		};
 		/**
 		 * ModelLevel
@@ -7545,6 +7896,8 @@ export interface components {
 			staged: number;
 			/** Drift */
 			drift: number | null;
+			/** Hue */
+			hue: number;
 			/**
 			 * Updated At
 			 * Format: date-time
@@ -7562,6 +7915,8 @@ export interface components {
 			name?: string | null;
 			/** Description */
 			description?: string | null;
+			/** Hue */
+			hue?: number | null;
 		};
 		/**
 		 * ModelPerformance
@@ -7629,11 +7984,28 @@ export interface components {
 			staged: number;
 			/** Drift */
 			drift: number | null;
+			/** Hue */
+			hue: number;
 			/**
 			 * Updated At
 			 * Format: date-time
 			 */
 			updated_at: string;
+		};
+		/**
+		 * ModelTypeCount
+		 * @description How many records one of a model's types holds.
+		 */
+		ModelTypeCount: {
+			/**
+			 * Kind
+			 * @enum {string}
+			 */
+			kind: "node" | "edge";
+			/** Type */
+			type: string;
+			/** Count */
+			count: number;
 		};
 		/**
 		 * ModelUsage
@@ -7830,6 +8202,8 @@ export interface components {
 			properties: components["schemas"]["Property"][];
 			/** Inherited */
 			inherited: components["schemas"]["InheritedOut"][];
+			/** Icon */
+			icon: string | null;
 		};
 		/**
 		 * NodeTypePatch
@@ -8619,13 +8993,28 @@ export interface components {
 				| "max"
 				| "values"
 				| "stitch"
-				| "world";
+				| "world"
+				| "range";
 			/** Count */
 			count: number;
 			/** Refuses */
 			refuses: boolean;
 			/** Message */
 			message: string;
+			/**
+			 * Check
+			 * @description The check this finding belongs to.
+			 * @enum {string}
+			 */
+			readonly check:
+				| "names.unique"
+				| "edges.ends"
+				| "types.key"
+				| "types.shape"
+				| "stitches.ends"
+				| "worlds.reads"
+				| "ranges.fit"
+				| "rules.hold";
 		};
 		/**
 		 * Preference
@@ -9011,18 +9400,8 @@ export interface components {
 			status: "ready";
 		};
 		/**
-		 * Reason
-		 * @description Why the data drafted one choice.
-		 */
-		Reason: {
-			/** Where */
-			where: string;
-			/** Reason */
-			reason: string;
-		};
-		/**
 		 * Record
-		 * @description One record: its values with who wrote each, its provenance, and its edges counted.
+		 * @description One record: its values with who wrote each, its provenance, its edges counted, and its tabs' counts.
 		 */
 		Record: {
 			/** Key */
@@ -9034,6 +9413,7 @@ export interface components {
 				| null;
 			/** Edges */
 			edges: components["schemas"]["RecordEdges"][];
+			counts: components["schemas"]["RecordCounts"];
 		};
 		/**
 		 * RecordChange
@@ -9046,6 +9426,18 @@ export interface components {
 			before: unknown;
 			/** After */
 			after: unknown;
+		};
+		/**
+		 * RecordCounts
+		 * @description What a record's tabs count.
+		 */
+		RecordCounts: {
+			/** Values */
+			values: number;
+			/** Edges */
+			edges: number;
+			/** History */
+			history: number;
 		};
 		/**
 		 * RecordEdges
@@ -9097,6 +9489,8 @@ export interface components {
 			next: unknown | null;
 			/** Previous */
 			previous: unknown | null;
+			/** Searched */
+			searched: string[];
 		};
 		/**
 		 * RecordRow
@@ -9173,6 +9567,18 @@ export interface components {
 			refusals: components["schemas"]["RefusalRow"][];
 			/** Next */
 			next: number | null;
+		};
+		/**
+		 * RefusedBy
+		 * @description The rows refused for one reason: its code and the property at fault.
+		 */
+		RefusedBy: {
+			/** Code */
+			code: string;
+			/** Property */
+			property: string | null;
+			/** Rows */
+			rows: number;
 		};
 		/**
 		 * RefusedCount
@@ -9548,6 +9954,8 @@ export interface components {
 			pinned: boolean;
 			/** Opened At */
 			opened_at: string | null;
+			/** Icon */
+			icon?: string | null;
 		};
 		/**
 		 * SearchKind
@@ -9591,7 +9999,7 @@ export interface components {
 			 * Kind
 			 * @enum {string}
 			 */
-			kind: "draft" | "load_failed";
+			kind: "draft" | "load_failed" | "upload_data" | "new_graph";
 			/** Graph */
 			graph: string;
 			/** Title */
@@ -9600,7 +10008,7 @@ export interface components {
 			changes: number | null;
 			/** At */
 			at: string | null;
-			place: components["schemas"]["PlaceRef"];
+			place: components["schemas"]["PlaceRef"] | null;
 		};
 		/**
 		 * Section
@@ -9914,6 +10322,8 @@ export interface components {
 			done: boolean;
 			/** At */
 			at: string | null;
+			/** Detail */
+			detail: string | null;
 		};
 		/**
 		 * ShapeStats
@@ -10301,6 +10711,12 @@ export interface components {
 			/** Crossable */
 			crossable: boolean;
 			state: components["schemas"]["StitchState"];
+			/** Gone */
+			gone: ("from" | "to") | null;
+			/** Crossings */
+			crossings: number | null;
+			/** Counted At */
+			counted_at: string | null;
 		};
 		/**
 		 * StitchPatch
@@ -10995,6 +11411,22 @@ export interface components {
 			count: number;
 		};
 		/**
+		 * TypeDeleteImpact
+		 * @description What goes with a node type deleted from the draft; its records stay in the database.
+		 */
+		TypeDeleteImpact: {
+			/** Type */
+			type: string;
+			/** Edge Types */
+			edge_types: components["schemas"]["JoiningEdge"][];
+			/** Constraints */
+			constraints: components["schemas"]["TypeRule"][];
+			/** Worlds */
+			worlds: components["schemas"]["WorldUse"][];
+			/** Records */
+			records: number | null;
+		};
+		/**
 		 * TypeFields
 		 * @description Which property each of a type's filters reads in a World; a filter with none leaves the type unfiltered.
 		 */
@@ -11010,6 +11442,27 @@ export interface components {
 			fields: {
 				[key: string]: string;
 			};
+		};
+		/**
+		 * TypeIconIn
+		 * @description The icon a node type wears: a name from the type icon set.
+		 */
+		TypeIconIn: {
+			/** Icon */
+			icon: string;
+		};
+		/**
+		 * TypeIconOut
+		 * @description A node type's icon, by the type's lineage key.
+		 */
+		TypeIconOut: {
+			/**
+			 * Key
+			 * Format: uuid
+			 */
+			key: string;
+			/** Icon */
+			icon: string;
 		};
 		/**
 		 * TypeKind
@@ -11029,6 +11482,16 @@ export interface components {
 			key: string;
 			/** Name */
 			name: string;
+		};
+		/**
+		 * TypeRule
+		 * @description One rule a property of the node type holds, as it reads: ``key``, ``unique``, ``between 0 and 10``.
+		 */
+		TypeRule: {
+			/** Property */
+			property: string;
+			/** Rule */
+			rule: string;
 		};
 		/**
 		 * TypeUsage
@@ -11056,6 +11519,16 @@ export interface components {
 			last_at: string | null;
 			/** Signal */
 			signal: ("hot" | "unused" | "cold") | null;
+		};
+		/**
+		 * UndeclaredLabel
+		 * @description A label with nodes that no active model declares.
+		 */
+		UndeclaredLabel: {
+			/** Label */
+			label: string;
+			/** Count */
+			count: number;
 		};
 		/**
 		 * UndoPreview
@@ -11188,6 +11661,10 @@ export interface components {
 			published_at: string | null;
 			/** Published By */
 			published_by: string | null;
+			/** Published By Name */
+			published_by_name: string | null;
+			/** Created By Name */
+			created_by_name: string | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -11213,6 +11690,10 @@ export interface components {
 			published_at: string | null;
 			/** Published By */
 			published_by: string | null;
+			/** Published By Name */
+			published_by_name: string | null;
+			/** Created By Name */
+			created_by_name: string | null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -11289,13 +11770,13 @@ export interface components {
 		/**
 		 * WorldOut
 		 * @description A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on.
+		 *
+		 *     The default World is answered too, as it reads: every active model, nothing hidden or filtered; it is not stored,
+		 *     so it has no ``id`` or ``updated_at``.
 		 */
 		WorldOut: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
+			/** Id */
+			id: string | null;
 			/** Name */
 			name: string;
 			/** Description */
@@ -11324,11 +11805,8 @@ export interface components {
 					| components["schemas"]["AnyOf-Output"];
 			};
 			neighbourhood: components["schemas"]["NeighbourhoodIn-Output"] | null;
-			/**
-			 * Updated At
-			 * Format: date-time
-			 */
-			updated_at: string;
+			/** Updated At */
+			updated_at: string | null;
 			lens: components["schemas"]["GlobalModelOut"];
 			counts: components["schemas"]["LensCounts"];
 			/** Filters */
@@ -11447,12 +11925,34 @@ export interface components {
 			updated_at: string;
 		};
 		/**
+		 * WorldUse
+		 * @description A World that hides or filters on the node type, and how, as it reads.
+		 */
+		WorldUse: {
+			/** Name */
+			name: string;
+			/** How */
+			how: string;
+		};
+		/**
 		 * WorldsOut
 		 * @description The Graph's stored Worlds, by name; the default World is not listed.
 		 */
 		WorldsOut: {
 			/** Worlds */
 			worlds: components["schemas"]["WorldSummary"][];
+		};
+		/**
+		 * WorldsSeeing
+		 * @description Which Worlds see a model, the default World counted.
+		 */
+		WorldsSeeing: {
+			/** Seeing */
+			seeing: number;
+			/** Of */
+			of: number;
+			/** Hidden In */
+			hidden_in: string[];
 		};
 		/**
 		 * WriteCount
@@ -12352,6 +12852,41 @@ export interface operations {
 		};
 	};
 	audit_api_access_audit_get: {
+		parameters: {
+			query?: {
+				action?: components["schemas"]["AccessAction"][] | null;
+				outcome?: components["schemas"]["Outcome"] | null;
+				until?: string | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["AccessEventsOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	events_api_access_events_get: {
 		parameters: {
 			query?: {
 				action?: components["schemas"]["AccessAction"][] | null;
@@ -14000,6 +14535,7 @@ export interface operations {
 				format: components["schemas"]["Format"];
 				version?: number | null;
 				syntax?: components["schemas"]["Syntax"];
+				type?: string | null;
 			};
 			header?: never;
 			path: {
@@ -14017,6 +14553,38 @@ export interface operations {
 				};
 				content: {
 					"application/json": unknown;
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	drafted_api_graphs__graph__models__model__drafted_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["Drafted"];
 				};
 			};
 			/** @description Validation Error */
@@ -14196,9 +14764,80 @@ export interface operations {
 			};
 		};
 	};
-	draft_api_graphs__graph__models__model__draft_post: {
+	put_type_icon_api_graphs__graph__models__model__types__key__icon_put: {
 		parameters: {
 			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["TypeIconIn"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["TypeIconOut"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	delete_type_icon_api_graphs__graph__models__model__types__key__icon_delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	draft_api_graphs__graph__models__model__draft_post: {
+		parameters: {
+			query?: {
+				/** @description a version number to copy in place of the active */
+				from?: number | null;
+			};
 			header?: never;
 			path: {
 				graph: string;
@@ -14246,6 +14885,39 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	node_delete_impact_api_graphs__graph__models__model__draft_node_types__key__delete_impact_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+				key: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["TypeDeleteImpact"];
+				};
 			};
 			/** @description Validation Error */
 			422: {
@@ -15010,7 +15682,9 @@ export interface operations {
 	};
 	stitch_suggestions_api_graphs__graph__stitches_suggestions_get: {
 		parameters: {
-			query?: never;
+			query?: {
+				model?: string | null;
+			};
 			header?: never;
 			path: {
 				graph: string;
@@ -16337,6 +17011,38 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["TypeCount"][];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	model_totals_api_graphs__graph__models__model__counts_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				graph: string;
+				model: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ModelCounts"];
 				};
 			};
 			/** @description Validation Error */

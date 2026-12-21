@@ -204,6 +204,7 @@ class Model(HasId, HasTimestamps, Base):
     name: Mapped[str]  # unique per Graph
     description: Mapped[str] = mapped_column(default="")
     drift: Mapped[int | None]  # this model's findings at the last drift check
+    hue: Mapped[int]  # 1 to 8: its slot in the theme's categorical ramp, given at creation, never changed
 
 
 class ModelVersion(HasId, HasCreatedAt, Base):
@@ -234,8 +235,11 @@ class ModelVersion(HasId, HasCreatedAt, Base):
     note: Mapped[str] = mapped_column(default="")  # the publisher's
     published_at: Mapped[datetime | None]
     published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # who made it: started the draft, created the model, imported or drafted it; null before it was kept
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     edited_at: Mapped[datetime | None]  # a draft's last edit
     changes: Mapped[int] = mapped_column(default=0, server_default=text("0"))  # a draft's diff against the active
+    drafted: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # a v1 drafted from the data: what was read and why
 
 
 def _status_enum() -> Enum:

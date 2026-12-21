@@ -136,6 +136,22 @@ def to_linkml(name: str, description: str, content: Content) -> str:
     return yaml.safe_dump(schema, sort_keys=False, allow_unicode=True)
 
 
+def type_as_linkml(name: str, description: str, content: Content, type_name: str) -> str | None:
+    """One node or edge type of ``content`` as LinkML: its class and the enums its slots use; ``None`` when there is
+    no type ``type_name``."""
+    schema = yaml.safe_load(to_linkml(name, description, content))
+    cls = schema["classes"].get(type_name)
+    if cls is None:
+        return None
+    used = {slot.get("range") for slot in (cls.get("attributes") or {}).values() if isinstance(slot, dict)}
+    schema["classes"] = {type_name: cls}
+    enums = {k: v for k, v in (schema.get("enums") or {}).items() if k in used}
+    schema.pop("enums", None)
+    if enums:
+        schema["enums"] = enums
+    return yaml.safe_dump(schema, sort_keys=False, allow_unicode=True)
+
+
 def _geo(value: Any) -> Geo | None:
     """``invana_geo`` (``lat,lon``) as a ``Geo``; anything else is none."""
     if not isinstance(value, str) or value.count(",") != 1:

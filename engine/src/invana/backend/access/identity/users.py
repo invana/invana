@@ -12,6 +12,7 @@ Switching a user off calls ``UserHooks.deactivating`` first, in the same transac
 
 import re
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Protocol
@@ -136,6 +137,23 @@ async def create_user(
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     """Return the user with ``user_id``, or None."""
     return await session.get(User, user_id)
+
+
+@dataclass(frozen=True)
+class Person:
+    """How a user is named to others: the username, and the display name they chose."""
+
+    username: str
+    name: str
+
+
+async def people(session: AsyncSession, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, Person]:
+    """The users ``ids`` names, by id; an id whose user is gone, or None, is left out."""
+    wanted = {i for i in ids if i is not None}
+    if not wanted:
+        return {}
+    rows = await session.execute(select(User.id, User.username, User.display_name).where(User.id.in_(wanted)))
+    return {uid: Person(username=username, name=name) for uid, username, name in rows}
 
 
 async def get_user_by_username(session: AsyncSession, username: str) -> User | None:

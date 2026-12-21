@@ -9,6 +9,7 @@ import type { components } from "@invana-studio/api-client";
 import {
 	type QueryClient,
 	useMutation,
+	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
@@ -126,7 +127,11 @@ export function useGraph(graph: string) {
 export function useCreateGraph() {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: (body: { name: string; connection_id: string }) =>
+		mutationFn: (body: {
+			name: string;
+			connection_id: string;
+			description?: string;
+		}) =>
 			unwrap(api.POST("/api/graphs", { body: { description: "", ...body } })),
 		onSuccess: () => {
 			void queries.invalidateQueries({ queryKey: modelKeys.graphs });
@@ -175,7 +180,7 @@ export function useCreateModel(graph: string) {
 	return useMutation({
 		mutationFn: (
 			input:
-				| { from: "blank"; name: string; description: string }
+				| { from: "blank"; name: string; description: string; hue?: number }
 				| { from: "starter"; starter: string }
 				| {
 						from: "file";
@@ -210,11 +215,60 @@ export function useCreateModel(graph: string) {
 			return unwrap(
 				api.POST("/api/graphs/{graph}/models", {
 					...path(graph),
-					body: { name: input.name, description: input.description },
+					body: {
+						name: input.name,
+						description: input.description,
+						hue: input.hue,
+					},
 				}),
 			);
 		},
 		onSuccess: (model) => settle(queries, graph, model),
+	});
+}
+
+/**
+ * A node type's icon, outside the draft: `PUT` a name of the type icon set, or clear it
+ * (`null`) so the type draws the hexagon. It applies at once, so every board, World and
+ * tree of the Graph is refetched.
+ */
+export function useSetTypeIcon(graph: string, model: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: ({ key, icon }: { key: string; icon: string | null }) => {
+			const params = { params: { path: { graph, model, key } } };
+			return icon === null
+				? unwrap(
+						api.DELETE(
+							"/api/graphs/{graph}/models/{model}/types/{key}/icon",
+							params,
+						),
+					)
+				: unwrap(
+						api.PUT("/api/graphs/{graph}/models/{model}/types/{key}/icon", {
+							...params,
+							body: { icon },
+						}),
+					);
+		},
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: modelKeys.graph(graph) }),
+	});
+}
+
+/** A model's colour (its `hue`, 1 to 8), outside the draft; every place that draws the model is refetched. */
+export function useSetModelHue(graph: string) {
+	const queries = useQueryClient();
+	return useMutation({
+		mutationFn: ({ model, hue }: { model: string; hue: number }) =>
+			unwrap(
+				api.PATCH("/api/graphs/{graph}/models/{model}", {
+					...path(graph, model),
+					body: { hue },
+				}),
+			),
+		onSuccess: () =>
+			void queries.invalidateQueries({ queryKey: modelKeys.graph(graph) }),
 	});
 }
 
@@ -239,6 +293,23 @@ export function useDraftFromData(graph: string) {
 	});
 }
 
+/** What drafting a model from the data read and chose, kept on its v1. */
+export type Drafted = components["schemas"]["Drafted"];
+
+/** A model's drafted record; `not_found` when it was not drafted from the data. */
+export function useDrafted(graph: string, model: string) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "drafted"],
+		queryFn: () =>
+			unwrap(
+				api.GET(
+					"/api/graphs/{graph}/models/{model}/drafted",
+					path(graph, model),
+				),
+			),
+	});
+}
+
 // ── versions ────────────────────────────────────────────────────────────────
 
 export function useVersions(graph: string, model: string) {
@@ -254,43 +325,87 @@ export function useVersions(graph: string, model: string) {
 	});
 }
 
+/** What changed from ``against`` (the version before, when left out) to ``number``. */
 export function useVersionDiff(
 	graph: string,
 	model: string,
 	number: number | null,
+	against?: number,
 ) {
 	return useQuery({
-		queryKey: [...modelKeys.model(graph, model), "diff", number],
+		queryKey: [...modelKeys.model(graph, model), "diff", number, against],
 		enabled: number !== null,
 		queryFn: () =>
 			unwrap(
 				api.GET("/api/graphs/{graph}/models/{model}/versions/{number}/diff", {
-					params: { path: { graph, model, number: number ?? 1 } },
+					params: {
+						path: { graph, model, number: number ?? 1 },
+						query: { against },
+					},
 				}),
 			),
 	});
 }
 
-/** The draft's staged changes, its issues and the database changes publishing would make. */
-export function useDraftCheck(graph: string, model: string, enabled: boolean) {
+/** A model's numbers for its page, all the engine's: records per type and in all, its stitches and the Worlds that see it. */
+export function useModelCounts(graph: string, model: string, enabled = true) {
 	return useQuery({
-		queryKey: [...modelKeys.model(graph, model), "check"],
 		enabled,
-		staleTime: 0,
+		queryKey: [...modelKeys.model(graph, model), "counts"],
 		queryFn: () =>
 			unwrap(
 				api.GET(
-					"/api/graphs/{graph}/models/{model}/draft/check",
+					"/api/graphs/{graph}/models/{model}/counts",
 					path(graph, model),
 				),
 			),
 	});
 }
 
+/** The draft check's query, shared by {@link useDraftCheck} and the boards' staged marks. */
+export const draftCheckQuery = (
+	graph: string,
+	model: string,
+	enabled: boolean,
+) => ({
+	queryKey: [...modelKeys.model(graph, model), "check"],
+	enabled,
+	staleTime: 0,
+	queryFn: () =>
+		unwrap(
+			api.GET(
+				"/api/graphs/{graph}/models/{model}/draft/check",
+				path(graph, model),
+			),
+		),
+});
+
+/** Each drafted model's staged changes, by model name — the draft check the model page also reads. */
+export function useStagedByModel(
+	graph: string,
+	models: ModelInfo[],
+): Map<string, Change[]> {
+	const drafted = models.filter((m) => m.draft !== null);
+	const checks = useQueries({
+		queries: drafted.map((m) => draftCheckQuery(graph, m.name, true)),
+	});
+	const byModel = new Map<string, Change[]>();
+	drafted.forEach((m, i) => {
+		const staged = checks[i]?.data?.staged;
+		if (staged) byModel.set(m.name, staged);
+	});
+	return byModel;
+}
+
+/** The draft's staged changes, its issues and the database changes publishing would make. */
+export function useDraftCheck(graph: string, model: string, enabled: boolean) {
+	return useQuery(draftCheckQuery(graph, model, enabled));
+}
+
 // ── the draft ───────────────────────────────────────────────────────────────
 
 export type DraftEdit =
-	| { op: "start" }
+	| { op: "start"; from?: number }
 	| { op: "discard" }
 	| { op: "add-node"; body: components["schemas"]["NodeTypeIn"] }
 	| {
@@ -308,6 +423,27 @@ export type DraftEdit =
 	| { op: "remove-edge"; key: string }
 	| { op: "publish"; note: string };
 
+/** What goes with a node type deleted from the draft: its edge types, constraints and World settings, and the records it holds (null: not counted). */
+export function useTypeDeleteImpact(
+	graph: string,
+	model: string,
+	key: string | null,
+	enabled: boolean,
+) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "delete-impact", key],
+		enabled: enabled && key !== null,
+		staleTime: 0,
+		queryFn: () =>
+			unwrap(
+				api.GET(
+					"/api/graphs/{graph}/models/{model}/draft/node-types/{key}/delete-impact",
+					{ params: { path: { graph, model, key: key ?? "" } } },
+				),
+			),
+	});
+}
+
 /** Every change to a model's draft, and publishing it. */
 export function useDraft(graph: string, model: string) {
 	const queries = useQueryClient();
@@ -320,7 +456,10 @@ export function useDraft(graph: string, model: string) {
 			switch (edit.op) {
 				case "start":
 					return unwrap(
-						api.POST("/api/graphs/{graph}/models/{model}/draft", at),
+						api.POST("/api/graphs/{graph}/models/{model}/draft", {
+							...at,
+							params: { ...at.params, query: { from: edit.from } },
+						}),
 					);
 				case "discard":
 					await unwrap(
@@ -407,6 +546,34 @@ export function useImportPreview(graph: string) {
 					body: { ...body, dry_run: true },
 				}),
 			),
+	});
+}
+
+/** One type of a version as LinkML text, for a type page's LinkML tab; `version` is the one drawn. */
+export function useTypeLinkml(
+	graph: string,
+	model: string,
+	type: string,
+	version: number | undefined,
+	enabled: boolean,
+) {
+	return useQuery({
+		queryKey: [...modelKeys.model(graph, model), "linkml", type, version],
+		enabled: enabled && version !== undefined,
+		queryFn: async () => {
+			const { data, error } = await api.GET(
+				"/api/graphs/{graph}/models/{model}/export",
+				{
+					params: {
+						path: { graph, model },
+						query: { format: "linkml", type, version },
+					},
+					parseAs: "text",
+				},
+			);
+			if (error !== undefined) throw error;
+			return data as string;
+		},
 	});
 }
 
@@ -621,6 +788,7 @@ export function useHistory(
 			filter,
 			offset,
 			until ?? "",
+			limit,
 		],
 		queryFn: () =>
 			unwrap(
@@ -753,6 +921,24 @@ export function useStitchSuggestions(graph: string, enabled: boolean) {
 		enabled,
 		queryFn: () =>
 			unwrap(api.GET("/api/graphs/{graph}/stitches/suggestions", path(graph))),
+	});
+}
+
+/** The anchors the data suggests for one model (a never-published model is read by its draft's types). */
+export function useModelStitchSuggestions(
+	graph: string,
+	model: string,
+	enabled: boolean,
+) {
+	return useQuery({
+		queryKey: [...modelKeys.stitches(graph), "suggestions", model],
+		enabled,
+		queryFn: () =>
+			unwrap(
+				api.GET("/api/graphs/{graph}/stitches/suggestions", {
+					params: { path: { graph }, query: { model } },
+				}),
+			),
 	});
 }
 

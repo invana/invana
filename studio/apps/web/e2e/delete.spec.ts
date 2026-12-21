@@ -152,8 +152,7 @@ test("a World is blocked by a board that reads it, then deleted", async ({
 
 	// The board blocks the World's delete.
 	await page.goto(worldPage);
-	await page.getByRole("button", { name: `Actions for ${name}` }).click();
-	await page.getByRole("menuitem", { name: "Delete World" }).click();
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
 	const blocked = page.getByRole("alertdialog");
 	await expect(blocked.getByText(`Delete World ${name}?`)).toBeVisible();
 	await expect(blocked.getByText("Blocked by 1")).toBeVisible();
@@ -174,8 +173,7 @@ test("a World is blocked by a board that reads it, then deleted", async ({
 
 	// Nothing blocks the World now.
 	await page.goto(worldPage);
-	await page.getByRole("button", { name: `Actions for ${name}` }).click();
-	await page.getByRole("menuitem", { name: "Delete World" }).click();
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
 	const confirm = page.getByRole("alertdialog");
 	await expect(confirm.getByText(/Blocked by/)).toHaveCount(0);
 	const remove = confirm.getByRole("button", { name: "Delete", exact: true });

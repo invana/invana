@@ -19,14 +19,13 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.access.identity.models import User
 from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import MatchFilter, Scope, ScopeRule, Search
 from invana.backend.connectors.tools import feature
@@ -35,25 +34,17 @@ from invana.backend.core.errors import ValidationFailed
 from invana.backend.graphdata.check import ValueRefused, read_value
 from invana.backend.graphdata.errors import RecordNotFound
 from invana.backend.graphdata.features import RECORDS
-from invana.backend.graphdata.loads import How, Load, LoadChange, LoadRecord, RecordKind
+from invana.backend.graphdata.loads import LoadChange, LoadRecord, LoadRef, RecordKind, load_refs
 from invana.backend.graphdata.run import Acting, guarded_graph
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import WorldTooLarge
-from invana.backend.ontology.models.base import Property, Range, is_provenance
+from invana.backend.ontology.models.base import Model, Property, Range, is_provenance
+from invana.backend.ontology.models.store import get_model
 from invana.backend.ontology.queryplan.ir import Filter
 from invana.backend.ontology.scope.neighbourhood import CAP
 from invana.backend.ontology.scope.scope import ScopedType, WorldScope, world_scope
-from invana.backend.ontology.scope.world import WorldIn, create_world
-
-
-class LoadRef(BaseModel):
-    """The load behind a value or a record: what it was, who ran it and when."""
-
-    id: uuid.UUID
-    how: How
-    source: str
-    by: str | None  # the username; null when the user is gone
-    at: datetime  # when it finished, or was made
+from invana.backend.ontology.scope.world import World, WorldHiddenType, WorldIn, WorldModel, create_world
+from invana.backend.ontology.stitches import StitchState, list_stitches
 
 
 class RecordRow(BaseModel):
@@ -72,6 +63,7 @@ class RecordPage(BaseModel):
     counted_at: datetime
     next: Any | None  # the key to read after; null on the last page
     previous: Any | None  # the key to read before; null on the first page
+    searched: list[str]  # the properties ``q`` reads, by name
 
 
 class TypeCount(BaseModel):
@@ -99,6 +91,35 @@ class EdgeTypeCount(BaseModel):
     source: str
     target: str
     count: int
+
+
+class ModelTypeCount(BaseModel):
+    """How many records one of a model's types holds."""
+
+    kind: Literal["node", "edge"]
+    type: str
+    count: int
+
+
+class WorldsSeeing(BaseModel):
+    """Which Worlds see a model, the default World counted."""
+
+    seeing: int  # the Worlds that see it, the default World included
+    of: int  # the Graph's Worlds, the default World included
+    hidden_in: list[str]  # the Worlds hiding any of its types, by name
+
+
+class ModelCounts(BaseModel):
+    """A model's numbers for its page, counted together in the default World."""
+
+    types: list[ModelTypeCount]  # each type of the active version that the database can count
+    records: int  # its nodes and edges
+    nodes: int
+    edges: int
+    counted_at: datetime
+    stitches: int  # active, with an end in the model
+    stitched_to: list[str]  # the models at those stitches' other ends, by name
+    worlds: WorldsSeeing
 
 
 class RecordValue(BaseModel):
@@ -130,13 +151,22 @@ class RecordEdges(BaseModel):
     count: int
 
 
+class RecordCounts(BaseModel):
+    """What a record's tabs count."""
+
+    values: int  # the values it holds of the properties the World shows
+    edges: int  # its edges inside the World, over every type and direction
+    history: int  # the writes the load log holds for it
+
+
 class Record(BaseModel):
-    """One record: its values with who wrote each, its provenance, and its edges counted."""
+    """One record: its values with who wrote each, its provenance, its edges counted, and its tabs' counts."""
 
     key: Any
     values: list[RecordValue]
     provenance: Provenance | None
     edges: list[RecordEdges]
+    counts: RecordCounts
 
 
 class RecordChange(BaseModel):
@@ -191,19 +221,6 @@ def _values(t: _Type, raw: dict[str, Any]) -> dict[str, Any]:
     return {p.name: raw[p.db_key] for p in t.scoped.properties if p.db_key in raw}
 
 
-async def load_refs(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, LoadRef]:
-    """The loads ``ids`` names, with who ran each."""
-    if not ids:
-        return {}
-    rows = await session.execute(
-        select(Load, User.username).outerjoin(User, User.id == Load.created_by).where(Load.id.in_(ids))
-    )
-    return {
-        load.id: LoadRef(id=load.id, how=load.how, source=load.source, by=by, at=load.finished_at or load.created_at)
-        for load, by in rows
-    }
-
-
 def _uuid(value: Any) -> uuid.UUID | None:
     try:
         return uuid.UUID(str(value))
@@ -211,13 +228,17 @@ def _uuid(value: Any) -> uuid.UUID | None:
         return None
 
 
+def _searched(t: _Type) -> list[Property]:
+    """The properties a search reads: the key and the first other single-valued string property, when text."""
+    text = [p for p in t.scoped.properties if p.range is Range.STRING and not p.multivalued]
+    return [p for p in text if p.db_key == t.key.db_key][:1] + [p for p in text if p.db_key != t.key.db_key][:1]
+
+
 def _search(t: _Type, q: str | None) -> Search | None:
-    """The key and the first string property, when they are text."""
+    """``q`` over the properties ``_searched`` names."""
     if not q:
         return None
-    keys = [p.db_key for p in t.scoped.properties if p.range is Range.STRING and not p.multivalued]
-    picked = [k for k in keys if k == t.key.db_key][:1] + [k for k in keys if k != t.key.db_key][:1]
-    return Search(keys=picked, text=q)
+    return Search(keys=[p.db_key for p in _searched(t)], text=q)
 
 
 def _narrowed(scope: Scope, t: _Type, within: list[Filter] | None) -> Scope:
@@ -301,6 +322,7 @@ async def _list(
         counted_at=utcnow(),
         next=rows[-1].key if rows and has_next else None,
         previous=rows[0].key if rows and has_previous else None,
+        searched=[p.name for p in _searched(t)],
     )
 
 
@@ -381,11 +403,17 @@ async def _get(
         for c in await g.edge_counts(t.scoped.db, t.key.db_key, value)
         if c.type in by_type and c.other in by_label
     ]
+    history = await acting.session.scalar(
+        select(func.count())
+        .select_from(LoadRecord)
+        .where(LoadRecord.graph_id == graph.id, LoadRecord.type_key == t.type_key, LoadRecord.record_key == str(value))
+    )
     return Record(
         key=raw.get(t.key.db_key),
         values=values,
         provenance=Provenance.model_validate(stamp) if stamp else None,
         edges=edges,
+        counts=RecordCounts(values=len(values), edges=sum(e.count for e in edges), history=history or 0),
     )
 
 
@@ -473,10 +501,12 @@ async def _counts(acting: Acting, graph: Graph, connector: Guarded, *, world: st
     return await _type_counts(ws, g, await ws.scope(g))
 
 
-async def _type_counts(ws: WorldScope, g: Guarded, scope: Scope) -> list[TypeCount]:
-    """Per node type ``ws`` sees that has a key, its records inside ``scope``."""
+async def _type_counts(ws: WorldScope, g: Guarded, scope: Scope, *, only: str | None = None) -> list[TypeCount]:
+    """Per node type ``ws`` sees that has a key, its records inside ``scope``; of the model ``only``, when given."""
     found = []
     for model, content in ws.lens.models:
+        if only is not None and model.name != only:
+            continue
         for shape in content.node_types:
             scoped = ws.nodes.get(f"{model.name}.{shape.name}")
             key = next((p for p in shape.properties if p.key), None)
@@ -525,9 +555,17 @@ async def _edge_counts(acting: Acting, graph: Graph, connector: Guarded, *, worl
     ws = await world_scope(acting.session, graph, world, acting.principal)
     ws.require_whole()
     g = connector.within(ws.world.id if ws.world else None)
-    scope = await ws.scope(g)
+    return await _edge_type_counts(ws, g, await ws.scope(g))
+
+
+async def _edge_type_counts(
+    ws: WorldScope, g: Guarded, scope: Scope, *, only: str | None = None
+) -> list[EdgeTypeCount]:
+    """Per edge type ``ws`` sees with both ends labelled, its edges inside ``scope``; of ``only``, when given."""
     found = []
     for model, content in ws.lens.models:
+        if only is not None and model.name != only:
+            continue
         names = {n.key: n.name for n in content.node_types}
         for shape in content.edge_types:
             source, target = names.get(shape.source_key), names.get(shape.target_key)
@@ -538,3 +576,50 @@ async def _edge_counts(acting: Acting, graph: Graph, connector: Guarded, *, worl
             count = await g.count_edge_type(scoped.db, ends[0].db, ends[1].db, scope=scope)  # type: ignore[union-attr]
             found.append(EdgeTypeCount(model=model.name, type=shape.name, source=source, target=target, count=count))
     return found
+
+
+async def model_counts(acting: Acting, graph: Graph, model: str) -> ModelCounts:
+    """``model``'s numbers for its page: its records per type and in all, counted in the database in the default
+    World, its active stitches and the Worlds that see it. A model with no active version counts no records."""
+    found = await get_model(acting.session, graph, model)
+    connector = await guarded_graph(acting, graph.id)
+    return await _model_counts(acting, graph, connector, model=found)
+
+
+@feature(RECORDS)
+async def _model_counts(acting: Acting, graph: Graph, connector: Guarded, *, model: Model) -> ModelCounts:
+    session = acting.session
+    ws = await world_scope(session, graph, None, acting.principal)
+    g = connector.within(None)
+    scope = await ws.scope(g)
+    nodes = await _type_counts(ws, g, scope, only=model.name)
+    edges = await _edge_type_counts(ws, g, scope, only=model.name)
+    stitches = [
+        s
+        for s in await list_stitches(session, graph)
+        if s.state == StitchState.ACTIVE and model.name in (s.from_model, s.to_model)
+    ]
+    in_graph = World.graph_id == graph.id
+    worlds = await session.scalar(select(func.count()).select_from(World).where(in_graph)) or 0
+    seeing = await session.scalar(
+        select(func.count()).select_from(WorldModel).join(World).where(in_graph, WorldModel.model_id == model.id)
+    )
+    hidden_in = await session.scalars(
+        select(World.name)
+        .join(WorldHiddenType)
+        .where(in_graph, WorldHiddenType.model_id == model.id)
+        .distinct()
+        .order_by(World.name)
+    )
+    n, e = sum(c.count for c in nodes), sum(c.count for c in edges)
+    return ModelCounts(
+        types=[ModelTypeCount(kind="node", type=c.type, count=c.count) for c in nodes]
+        + [ModelTypeCount(kind="edge", type=c.type, count=c.count) for c in edges],
+        records=n + e,
+        nodes=n,
+        edges=e,
+        counted_at=utcnow(),
+        stitches=len(stitches),
+        stitched_to=sorted({s.to_model if s.from_model == model.name else s.from_model for s in stitches}),
+        worlds=WorldsSeeing(seeing=(seeing or 0) + 1, of=worlds + 1, hidden_in=list(hidden_in)),
+    )

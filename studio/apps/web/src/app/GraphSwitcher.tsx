@@ -7,6 +7,7 @@
 import { RichSelect } from "@invana/ui";
 import { House, Plus } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
+import { useConnectorTitle } from "@/connections/queries";
 import { useNewGraphRoute } from "@/model/NewGraphDialog";
 import { useGraphs } from "@/model/queries";
 import { ago } from "./ago";
@@ -20,7 +21,11 @@ export function GraphSwitcher({ none }: { none: string }) {
 	const been = new Map((useHome().data?.graphs ?? []).map((g) => [g.name, g]));
 	const newGraph = useNewGraphRoute();
 	const open = useOpenGraph();
-	const kinds = new Map(graphs.map((g) => [g.name, g.connection_kind]));
+	/** The connector's title ("Neo4j") for a connection kind ("neo4j"); the kind when it is unknown. */
+	const titleOf = useConnectorTitle();
+	const kinds = new Map(
+		graphs.map((g) => [g.name, titleOf(g.connection_kind)]),
+	);
 	return (
 		<span className="flex items-center gap-1 text-base font-normal">
 			<RichSelect
@@ -49,7 +54,7 @@ export function GraphSwitcher({ none }: { none: string }) {
 						label: g.name,
 						description: last ? (
 							<>
-								{g.connection_kind} · {last.place.label}
+								{titleOf(g.connection_kind)} · {last.place.label}
 								{last.reachable === false && (
 									<span className="block text-warning">
 										Can’t reach the database
@@ -57,7 +62,7 @@ export function GraphSwitcher({ none }: { none: string }) {
 								)}
 							</>
 						) : (
-							g.connection_kind
+							titleOf(g.connection_kind)
 						),
 						badge: last && ago(last.place.visited_at),
 					};

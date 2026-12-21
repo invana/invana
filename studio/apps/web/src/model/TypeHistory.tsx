@@ -5,6 +5,8 @@
  * what it was and became. The engine returns the rows; this words them.
  */
 import {
+	Avatar,
+	AvatarFallback,
 	Badge,
 	EmptyState,
 	Table,
@@ -14,10 +16,48 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
+import { ago } from "@/app/ago";
 import { ErrorAlert, Loading } from "@/app/states";
 import { when } from "./Health";
 import { describeChange, Who } from "./history";
-import { useTypeHistory } from "./queries";
+import { type DraftChange, useTypeHistory } from "./queries";
+
+type Fields = Record<string, unknown>;
+
+/** A value as a reader says it: a constraint as `≥ 1900-01-01` or `one of a, b`, else its text; `—` when empty. */
+function show(key: string, v: unknown): string {
+	if (v == null || v === "") return "—";
+	if (key === "constraint" && typeof v === "object") {
+		const c = v as { min?: unknown; max?: unknown; values?: unknown };
+		const parts = [
+			c.min != null && `≥ ${c.min}`,
+			c.max != null && `≤ ${c.max}`,
+			Array.isArray(c.values) &&
+				c.values.length > 0 &&
+				`one of ${c.values.join(", ")}`,
+		].filter(Boolean);
+		return parts.join(" · ") || "—";
+	}
+	return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+/** What an edit changed, as `index none` / `constraint ≥ 1900-01-01` per changed field. */
+function was(c: DraftChange): { was: string; became: string } {
+	const before = (c.before ?? {}) as Fields;
+	const after = (c.after ?? {}) as Fields;
+	if (c.kind === "property" && c.op !== "change")
+		return {
+			was: c.before ? show("range", before.range ?? "string") : "—",
+			became: c.after ? show("range", after.range ?? "string") : "—",
+		};
+	if (c.op === "add" || c.op === "remove") return { was: "—", became: "—" };
+	const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+		.filter((k) => k !== "properties" && k !== "key")
+		.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+	const words = (of: Fields) =>
+		keys.map((k) => `${k} ${show(k, of[k])}`).join(" · ") || "—";
+	return { was: words(before), became: words(after) };
+}
 
 export function TypeHistory({
 	graph,
@@ -61,6 +101,7 @@ export function TypeHistory({
 					<TableBody>
 						{history.data.map((c) => {
 							const words = describeChange(c);
+							const delta = was(c);
 							return (
 								<TableRow key={c.id}>
 									<TableCell>
@@ -72,22 +113,30 @@ export function TypeHistory({
 										</Badge>
 									</TableCell>
 									<TableCell className="text-muted-foreground text-sm">
-										{when(c.created_at)}
+										{ago(c.created_at)}
 										{c.published_at &&
 											` · v${c.version} published ${when(c.published_at)}`}
 									</TableCell>
 									<TableCell>
-										<Who
-											name={c.actor}
-											apiKey={c.actor_kind === "api_key"}
-											assistant={c.proposal_id != null}
-										/>
+										<span className="inline-flex items-center gap-2">
+											<Avatar size="xs">
+												<AvatarFallback className="font-semibold">
+													{(c.actor ?? "?").trim().charAt(0).toUpperCase() ||
+														"?"}
+												</AvatarFallback>
+											</Avatar>
+											<Who
+												name={c.actor}
+												apiKey={c.actor_kind === "api_key"}
+												assistant={c.proposal_id != null}
+											/>
+										</span>
 									</TableCell>
 									<TableCell>{words.what}</TableCell>
 									<TableCell className="text-muted-foreground">
-										{words.was}
+										{delta.was}
 									</TableCell>
-									<TableCell>{words.became}</TableCell>
+									<TableCell>{delta.became}</TableCell>
 								</TableRow>
 							);
 						})}

@@ -1,5 +1,5 @@
 /**
- * Health › Conformance on the shared airways Graph: opened from the views column, a check
+ * Health › Conformance on the shared airways Graph: opened from Health › Overview, a check
  * (Check now or Check again) shows the four tiles and the Breaking a rule section.
  */
 import { expect, test } from "@playwright/test";
@@ -8,8 +8,11 @@ import { signIn } from "./users";
 
 test("Conformance checks the Graph and shows its tiles", async ({ page }) => {
 	await signIn(page, E2E_USER);
-	await page.goto(`/g/${E2E_GRAPH}/model`);
-	await page.getByRole("button", { name: "Conformance" }).first().click();
+	await page.goto(`/g/${E2E_GRAPH}/model/health`);
+	await page
+		.getByRole("link", { name: /^(Open Conformance|Not checked yet)$/ })
+		.first()
+		.click();
 	await expect(page).toHaveURL(/\/model\/conformance/);
 	await expect(
 		page.getByRole("heading", { name: "Conformance", level: 1 }),

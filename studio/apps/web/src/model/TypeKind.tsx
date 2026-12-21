@@ -3,13 +3,11 @@
  * abstract. In a draft, you change the parent and the
  * Abstract switch; each saves to the draft at once. `InheritedProperties`
  * lists what the type inherits, read only, each leading to the type it comes
- * from. `TypeGeo` picks the two numbers that place its nodes on a map (`geo`),
- * offering the engine's suggested pair; an inherited one shows where it is from.
+ * from, with the Role each has on this type.
  *
  * ```tsx
  * <TypeKind model={m} node={airline} editable onChange={(body) => save(body)} />
- * <TypeGeo node={airport} editable onChange={(body) => save(body)} />
- * <InheritedProperties graph="airways" model={m} node={airline} />
+ * <InheritedProperties graph="airways" model={m} node={airline} roleOf={(name) => "—"} />
  * ```
  */
 import {
@@ -20,7 +18,6 @@ import {
 	useForm,
 } from "@invana/forms";
 import {
-	Button,
 	Table,
 	TableBody,
 	TableCell,
@@ -28,7 +25,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router";
 import { drawnVersion } from "./board";
 import { describe } from "./describe";
@@ -125,19 +122,27 @@ export function InheritedProperties({
 	graph,
 	model,
 	node,
+	roleOf,
 }: {
 	graph: string;
 	model: ModelInfo;
 	node: NodeTypeInfo;
+	/** A property's Role on this type, as its table says it. */
+	roleOf: (name: string) => string;
 }) {
 	if (node.inherited.length === 0) return null;
 	const types = drawnVersion(model)?.node_types ?? [];
 	const keyOf = (name: string) => types.find((t) => t.name === name)?.key;
 	return (
 		<section aria-labelledby="inherited-title" className="flex flex-col gap-2">
-			<h2 id="inherited-title" className="font-semibold">
-				Inherited · {node.inherited.length}
-			</h2>
+			<div className="flex items-baseline gap-2">
+				<h2 id="inherited-title" className="font-semibold">
+					Inherited · {node.inherited.length}
+				</h2>
+				<span className="text-muted-foreground text-sm">
+					read only here · edit them on the type they come from
+				</span>
+			</div>
 			<div className="overflow-x-auto">
 				<Table>
 					<TableHeader>
@@ -146,6 +151,8 @@ export function InheritedProperties({
 							<TableHead>Range</TableHead>
 							<TableHead>Property in DB</TableHead>
 							<TableHead>Flags</TableHead>
+							<TableHead>Index on {node.name}</TableHead>
+							<TableHead>Role</TableHead>
 							<TableHead>From</TableHead>
 						</TableRow>
 					</TableHeader>
@@ -166,11 +173,17 @@ export function InheritedProperties({
 									<TableCell className="text-muted-foreground">
 										{describe.flags(p)}
 									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{describe.index(p)}
+									</TableCell>
+									<TableCell className="text-muted-foreground">
+										{roleOf(p.name)}
+									</TableCell>
 									<TableCell>
 										{key ? (
 											<Link
 												to={modelPaths.type(graph, model.name, key)}
-												className="hover:underline"
+												className="text-primary hover:underline"
 											>
 												{source}
 											</Link>
@@ -185,109 +198,10 @@ export function InheritedProperties({
 				</Table>
 			</div>
 			<p className="text-muted-foreground text-sm">
-				Edit them on the type they come from. Publish makes their indexes on
-				this type's label too; a unique one is unique within each label, not
-				across its siblings.
+				Publish creates {node.extends ?? "the parent"}'s indexes on the{" "}
+				{node.label} label too. A unique property is unique within {node.name},
+				not across its siblings.
 			</p>
-		</section>
-	);
-}
-
-type Geo = { lat: string; lon: string };
-const NUMBERS = new Set(["float", "int"]);
-
-/** Where a node type's nodes are: its latitude and longitude, both or neither, saved to the draft. */
-export function TypeGeo({
-	node,
-	editable,
-	onChange,
-}: {
-	node: NodeTypeInfo;
-	editable: boolean;
-	onChange: (body: { geo: Geo | null }) => void;
-}) {
-	const numbers = [
-		...node.inherited.map((i) => i.property),
-		...node.properties,
-	].filter((p) => NUMBERS.has(p.range ?? "string") && !p.multivalued);
-	const saved = node.geo
-		? { lat: node.geo.lat ?? "", lon: node.geo.lon ?? "" }
-		: null;
-	const [half, setHalf] = useState<Partial<Geo> | null>(null);
-	const shown = half ?? saved ?? {};
-	const pick = (side: keyof Geo, value: string) => {
-		const next = { ...shown, [side]: value === NONE ? undefined : value };
-		if (next.lat && next.lon) {
-			setHalf(null);
-			onChange({ geo: { lat: next.lat, lon: next.lon } });
-		} else if (!next.lat && !next.lon) {
-			setHalf(null);
-			onChange({ geo: null });
-		} else setHalf(next);
-	};
-	const suggested = node.geo_suggested;
-	const form = useForm<FieldValues>({
-		defaultValues: { geo: { lat: NONE, lon: NONE } },
-	});
-	// The form shows what is saved, or the half a person has picked so far.
-	useEffect(() => {
-		form.reset({
-			geo: { lat: shown.lat || NONE, lon: shown.lon || NONE },
-		});
-	}, [shown.lat, shown.lon, form]);
-	const fields: FieldConfig[] = (["lat", "lon"] as const).map(
-		(side): FieldConfig => ({
-			name: side,
-			type: "select",
-			label: side === "lat" ? "Latitude" : "Longitude",
-			disabled: !editable || numbers.length === 0,
-			options: [
-				{ label: "None", value: NONE },
-				...numbers.map((p) => ({ label: p.name, value: p.name })),
-			],
-		}),
-	);
-	return (
-		<section
-			aria-label="Geo"
-			className="grid gap-y-3 rounded-control border p-3"
-		>
-			<Form {...form}>
-				<FormField.ObjectField
-					control={form.control}
-					name="geo"
-					fields={fields}
-					labelPosition="top"
-					columns={2}
-					onFieldChange={(name, value) =>
-						pick(name as keyof Geo, String(value))
-					}
-				/>
-			</Form>
-			<div className="grid content-start gap-1.5 text-sm">
-				<p className="text-muted-foreground">
-					{node.geo_from
-						? `Inherited from ${node.geo_from}; pick both to set its own.`
-						: half
-							? "Pick both, or neither."
-							: "Places its nodes on a map, and a World's box filters by it."}
-				</p>
-				{editable && !node.geo && suggested?.lat && suggested.lon && (
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="justify-self-start"
-						onClick={() =>
-							onChange({
-								geo: { lat: suggested.lat ?? "", lon: suggested.lon ?? "" },
-							})
-						}
-					>
-						Use {suggested.lat}, {suggested.lon}
-					</Button>
-				)}
-			</div>
 		</section>
 	);
 }

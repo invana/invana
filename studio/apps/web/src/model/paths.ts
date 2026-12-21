@@ -17,6 +17,9 @@ export const modelPaths = {
 	world: (graph: string, world: string) => `/g/${graph}/model/worlds/${world}`,
 	model: (graph: string, model: string, tab?: string) =>
 		`/g/${graph}/model/models/${model}${tab ? `?tab=${tab}` : ""}`,
+	/** What drafting the model from the data read and chose. */
+	drafted: (graph: string, model: string) =>
+		`/g/${graph}/model/models/${model}/drafted`,
 	type: (graph: string, model: string, key: string) =>
 		`/g/${graph}/model/models/${model}/types/${key}`,
 	records: (graph: string, model?: string, type?: string) =>

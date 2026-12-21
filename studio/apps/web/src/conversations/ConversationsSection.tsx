@@ -70,7 +70,8 @@ const STATES = [
 	{ value: "running", label: "Running" },
 ];
 
-export function ConversationsSection() {
+/** `header`: off when Settings › Activity draws the one header above its switch. */
+export function ConversationsSection({ header = true }: { header?: boolean }) {
 	const [filters, setFilters] = useState<ConversationFilters>({
 		q: "",
 		graph: "",
@@ -115,7 +116,7 @@ export function ConversationsSection() {
 
 	return (
 		<div className="space-y-4">
-			<SectionHeader title="Conversations" />
+			{header && <SectionHeader title="Conversations" />}
 			<p className="text-muted-foreground">
 				Your conversations with the assistant, in every Graph. Open one to see
 				its tool calls on a timeline. Only you can read them.

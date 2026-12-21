@@ -21,27 +21,32 @@ from invana.api.deps import (
     AccessContextDep,
     DatabaseDep,
     RecorderDep,
+    call_record,
     graph_connector,
     require_graph_connector,
 )
 from invana.backend.access.identity.models import Principal, User
+from invana.backend.access.identity.users import Person, people
 from invana.backend.access.record.recorder import AccessAction, AccessContext, AccessRecorder, EventPage
 from invana.backend.connectors.sources.graph.base import IndexInfo, IndexKind
 from invana.backend.core.db import utcnow
 from invana.backend.core.deleting import DeleteImpact, refuse_blocked
-from invana.backend.core.errors import NotFound
+from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.core.logging import get_logger
+from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.activity import Activity, graph_activity
-from invana.backend.graphs.deleting import model_impact, world_impact
+from invana.backend.graphs.deleting import TypeDeleteImpact, model_impact, node_type_impact, world_impact
 from invana.backend.graphs.graphs import Graph, get_graph
 from invana.backend.graphs.history import graph_history, history_csv
 from invana.backend.ontology import conformance
 from invana.backend.ontology.actors import caller_of
 from invana.backend.ontology.conformance import ConformanceOut
 from invana.backend.ontology.exchange import FORMATS, Format, read, write
+from invana.backend.ontology.exchange.linkml import type_as_linkml
 from invana.backend.ontology.exchange.rdf import Syntax
 from invana.backend.ontology.exchange.report import ImportReport
-from invana.backend.ontology.introspect import Finding, Reason, adopt, draft_from_data, drift
+from invana.backend.ontology.icons import clear_icon, model_icons, node_type_now, set_icon
+from invana.backend.ontology.introspect import Drafted, Finding, adopt, draft_from_data, drafted_record, drift
 from invana.backend.ontology.models.base import Content, Geo, Model, ModelVersion, Property, Status
 from invana.backend.ontology.models.changes import DraftChangeOut, TypeChangeOut, type_history, version_changes
 from invana.backend.ontology.models.diff import Change, diff
@@ -98,6 +103,7 @@ from invana.backend.ontology.scope.fields import Candidates, field_candidates
 from invana.backend.ontology.scope.reads import ExpandRow, ScopedRead, expand_counts, scoped_neighbours, scoped_nodes
 from invana.backend.ontology.scope.scope import TypeFields, world_scope
 from invana.backend.ontology.scope.world import (
+    DEFAULT_WORLD,
     LensCounts,
     WorldIn,
     WorldPatch,
@@ -116,7 +122,6 @@ from invana.backend.ontology.stitches import (
     StitchIn,
     StitchOut,
     StitchPatch,
-    StitchState,
     Suggestion,
     check_edge_type,
     check_stitch,
@@ -160,6 +165,7 @@ class NodeTypeOut(BaseModel):
     tags: list[str]  # its own; a parent's reach it too
     properties: list[Property]
     inherited: list[InheritedOut]
+    icon: str | None  # a type icon name; null draws the hexagon
 
 
 class EdgeTypeOut(BaseModel):
@@ -187,6 +193,8 @@ class VersionOut(BaseModel):
     note: str
     published_at: datetime | None
     published_by: str | None  # a username
+    published_by_name: str | None  # the publisher's display name, else their username
+    created_by_name: str | None  # who made the version, as above; null before it was kept
     created_at: datetime
 
 
@@ -210,6 +218,7 @@ class ModelSummaryOut(BaseModel):
     fields: int  # properties across its node and edge types
     staged: int  # changes in the draft against the active version
     drift: int | None  # findings at the last drift check
+    hue: int  # 1 to 8: its slot in the theme's categorical ramp
     updated_at: datetime
 
 
@@ -225,6 +234,7 @@ class ModelIn(BaseModel):
 
     name: str
     description: str = ""
+    hue: int | None = Field(default=None, ge=1, le=8)  # its colour slot; the free one when absent
 
 
 class ModelPatch(BaseModel):
@@ -232,6 +242,20 @@ class ModelPatch(BaseModel):
 
     name: str | None = None
     description: str | None = None
+    hue: int | None = Field(default=None, ge=1, le=8)  # its colour slot, changed outside the versions
+
+
+class TypeIconIn(BaseModel):
+    """The icon a node type wears: a name from the type icon set."""
+
+    icon: str
+
+
+class TypeIconOut(BaseModel):
+    """A node type's icon, by the type's lineage key."""
+
+    key: uuid.UUID
+    icon: str
 
 
 class ImportIn(BaseModel):
@@ -266,10 +290,10 @@ class FromDataIn(BaseModel):
 
 
 class FromDataOut(BaseModel):
-    """The model drafted from the data, and why each choice was made."""
+    """The model drafted from the data, and its drafted record: what was read and why each choice was made."""
 
     model: ModelOut
-    reasons: list[Reason]
+    drafted: Drafted
 
 
 class DriftOut(BaseModel):
@@ -299,15 +323,31 @@ class AdoptIn(BaseModel):
     kind: IndexKind
 
 
+class UndeclaredLabel(BaseModel):
+    """A label with nodes that no active model declares."""
+
+    label: str
+    count: int  # its nodes
+
+
 class GlobalModelOut(BaseModel):
     """Every model's active version and the active stitches, for the global model board."""
 
     models: list[ModelOut]
     stitches: list[StitchOut]
+    undeclared: list[UndeclaredLabel] | None = None  # as the last drift check found them; null before the first
+    undeclared_checked_at: datetime | None = None
 
 
 class WorldOut(WorldSummary):
-    """A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on."""
+    """A World with its Lens: the global model as the World sees it, the counts, and what each type is filtered on.
+
+    The default World is answered too, as it reads: every active model, nothing hidden or filtered; it is not stored,
+    so it has no ``id`` or ``updated_at``.
+    """
+
+    id: uuid.UUID | None  # null for the default World
+    updated_at: datetime | None  # null for the default World
 
     lens: GlobalModelOut
     counts: LensCounts
@@ -324,7 +364,8 @@ class WorldsOut(BaseModel):
 # ── helpers ─────────────────────────────────────────────────────────────────
 
 
-def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]]:
+def _content_out(content: Content, icons: dict[uuid.UUID, str]) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]]:
+    """A version's types as answered; ``icons`` are the model's, by node type key."""
     names = {t.key: t.name for t in content.node_types}
     types = effective(content)
     nodes = [
@@ -343,6 +384,7 @@ def _content_out(content: Content) -> tuple[list[NodeTypeOut], list[EdgeTypeOut]
             tags=t.tags,
             properties=t.properties,
             inherited=[InheritedOut(source=i.source, property=i.property) for i in types[t.key].inherited],
+            icon=icons.get(t.key),
         )
         for t in content.node_types
     ]
@@ -371,6 +413,12 @@ async def _username(session: AsyncSession, user_id: uuid.UUID | None) -> str | N
     return user.username if user else None
 
 
+async def _display_name(session: AsyncSession, user_id: uuid.UUID | None) -> str | None:
+    """A user as people read them: the display name, else the username."""
+    user = await session.get(User, user_id) if user_id else None
+    return (user.display_name or user.username) if user else None
+
+
 async def _version_out(session: AsyncSession, version: ModelVersion) -> VersionOut:
     return VersionOut(
         number=version.number,
@@ -378,12 +426,14 @@ async def _version_out(session: AsyncSession, version: ModelVersion) -> VersionO
         note=version.note,
         published_at=version.published_at,
         published_by=await _username(session, version.published_by),
+        published_by_name=await _display_name(session, version.published_by),
+        created_by_name=await _display_name(session, version.created_by),
         created_at=version.created_at,
     )
 
 
 async def _version_content_out(session: AsyncSession, version: ModelVersion) -> VersionContentOut:
-    nodes, edges = _content_out(await version_content(session, version))
+    nodes, edges = _content_out(await version_content(session, version), await model_icons(session, version.model_id))
     return VersionContentOut(**(await _version_out(session, version)).model_dump(), node_types=nodes, edge_types=edges)
 
 
@@ -403,6 +453,7 @@ async def _model_out(session: AsyncSession, model: Model) -> ModelOut:
         fields=sum(len(t.properties) for t in [*shown.node_types, *shown.edge_types]),
         staged=len(diff(active_content, draft_content)) if draft_content else 0,
         drift=model.drift,
+        hue=model.hue,
         updated_at=model.updated_at,
         active_version=await _version_content_out(session, active) if active else None,
         draft_version=await _version_content_out(session, draft) if draft else None,
@@ -451,7 +502,9 @@ async def create(
     """Create an empty model; its v1 is a draft."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
-        model = await create_model(session, g, name=body.name, description=body.description)
+        model = await create_model(
+            session, g, name=body.name, description=body.description, created_by=principal.user_id, hue=body.hue
+        )
         await _created(session, recorder, context, principal, g, model, "blank")
         await session.refresh(model)
         return await _model_out(session, model)
@@ -521,7 +574,7 @@ async def from_data(
     """Draft a new model from the picked labels and the relationship types joining them; each choice says why."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
-        model, reasons = await draft_from_data(
+        model, drafted = await draft_from_data(
             session,
             g,
             await require_graph_connector(request, session, g, principal),
@@ -531,7 +584,7 @@ async def from_data(
         )
         await _created(session, recorder, context, principal, g, model, "from the data")
         await session.refresh(model)
-        return FromDataOut(model=await _model_out(session, model), reasons=reasons)
+        return FromDataOut(model=await _model_out(session, model), drafted=drafted)
 
 
 @router.get("/models/{model}")
@@ -545,17 +598,24 @@ async def model(graph: str, model: str, principal: CurrentPrincipal, database: D
 
 @router.patch("/models/{model}")
 async def update(
-    graph: str, model: str, body: ModelPatch, principal: CurrentPrincipal, database: DatabaseDep
+    graph: str,
+    model: str,
+    body: ModelPatch,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
 ) -> ModelOut:
-    """Rename a model or change its description."""
+    """Rename a model, change its description, or change its colour (recorded, outside the versions)."""
     async with database.session() as session:
-        changed = await update_model(
-            session,
-            await get_graph(session, graph, principal.user_id),
-            model,
-            new_name=body.name,
-            description=body.description,
-        )
+        g = await get_graph(session, graph, principal.user_id)
+        before = (await get_model(session, g, model)).hue
+        changed = await update_model(session, g, model, new_name=body.name, description=body.description, hue=body.hue)
+        if changed.hue != before:
+            detail = {"model": changed.name, "before": before, "after": changed.hue}
+            await _record_change(
+                session, recorder, context, principal, g, AccessAction.MODEL_HUE_CHANGED, detail, changed
+            )
         await session.refresh(changed)
         return await _model_out(session, changed)
 
@@ -618,8 +678,12 @@ async def export(
     database: DatabaseDep,
     version: int | None = None,
     syntax: Syntax = Syntax.TURTLE,
+    type: str | None = None,
 ) -> Response:
-    """A version as a file in ``format``: the one asked for, else the active one, else the draft."""
+    """A version as a file in ``format``: the one asked for, else the active one, else the draft; ``type`` narrows
+    LinkML to one node or edge type, as a type's page shows it."""
+    if type is not None and fmt is not Format.LINKML:
+        raise ValidationFailed("Only LinkML exports one type.")
     async with database.session() as session:
         m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
         chosen = (
@@ -629,9 +693,16 @@ async def export(
         )
         if chosen is None:
             raise NotFound(f"{m.name} has no version.")
-        text = write(fmt, m.name, m.description, await version_content(session, chosen), syntax)
+        content = await version_content(session, chosen)
+        if type is None:
+            text = write(fmt, m.name, m.description, content, syntax)
+        else:
+            one = type_as_linkml(m.name, m.description, content, type)
+            if one is None:
+                raise NotFound(f"{m.name} v{chosen.number} has no type {type}.")
+            text = one
     exchange = FORMATS[fmt]
-    filename = exchange.filename(m.name, chosen.number, syntax)
+    filename = exchange.filename(m.name if type is None else f"{m.name}-{type}", chosen.number, syntax)
     return Response(
         text,
         media_type=exchange.media_type(syntax),
@@ -640,6 +711,14 @@ async def export(
 
 
 # ── versions ────────────────────────────────────────────────────────────────
+
+
+@router.get("/models/{model}/drafted")
+async def drafted(graph: str, model: str, principal: CurrentPrincipal, database: DatabaseDep) -> Drafted:
+    """What drafting the model from the data read and chose, kept on its v1 after it is published."""
+    async with database.session() as session:
+        m = await get_model(session, await get_graph(session, graph, principal.user_id), model)
+        return await drafted_record(session, m)
 
 
 @router.get("/models/{model}/versions")
@@ -693,6 +772,63 @@ async def type_edits(
         return await type_history(session, m, key)
 
 
+@router.put("/models/{model}/types/{key}/icon")
+async def put_type_icon(
+    graph: str,
+    model: str,
+    key: uuid.UUID,
+    body: TypeIconIn,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> TypeIconOut:
+    """Set a node type's icon. It is kept outside the draft and every version: it applies at once."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        m = await get_model(session, g, model)
+        before, after = await set_icon(session, m, key, body.icon, principal.user_id)
+        if before != after:
+            await _record_icon(session, recorder, context, principal, g, m, key, before, after)
+        return TypeIconOut(key=key, icon=after)
+
+
+@router.delete("/models/{model}/types/{key}/icon", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_type_icon(
+    graph: str,
+    model: str,
+    key: uuid.UUID,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    recorder: RecorderDep,
+    context: AccessContextDep,
+) -> None:
+    """Clear a node type's icon, so it draws the hexagon."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        m = await get_model(session, g, model)
+        before = await clear_icon(session, m, key)
+        if before is not None:
+            await _record_icon(session, recorder, context, principal, g, m, key, before, None)
+
+
+async def _record_icon(
+    session: AsyncSession,
+    recorder: AccessRecorder,
+    context: AccessContext,
+    principal: Principal,
+    graph: Graph,
+    model: Model,
+    key: uuid.UUID,
+    before: str | None,
+    after: str | None,
+) -> None:
+    """Record an icon set or cleared, naming the type as the model reads it now."""
+    node = await node_type_now(session, model, key)
+    detail = {"model": model.name, "type": node.name, "before": before, "after": after}
+    await _record_change(session, recorder, context, principal, graph, AccessAction.TYPE_ICON_CHANGED, detail, model)
+
+
 # ── the draft ───────────────────────────────────────────────────────────────
 
 
@@ -704,12 +840,16 @@ async def draft(
     database: DatabaseDep,
     recorder: RecorderDep,
     context: AccessContextDep,
+    source: Annotated[
+        int | None, Query(alias="from", description="a version number to copy in place of the active")
+    ] = None,
 ) -> ModelOut:
-    """Start a draft as a copy of the active version."""
+    """Start a draft as a copy of the active version, or of version ``from``; it stages against the active either
+    way."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
         m = await get_model(session, g, model)
-        started = await start_draft(session, m)
+        started = await start_draft(session, m, source=source, created_by=principal.user_id)
         await _record_change(
             session,
             recorder,
@@ -750,6 +890,20 @@ async def discard(
             {"model": model, "number": gone.number, "changes": [{"op": c.kind, "target": c.where} for c in changes]},
             m,
         )
+
+
+@router.get("/models/{model}/draft/node-types/{key}/delete-impact")
+async def node_delete_impact(
+    graph: str, model: str, key: uuid.UUID, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+) -> TypeDeleteImpact:
+    """What goes with a node type deleted from the draft: the draft's edge types joining it, its key and rules, the
+    Worlds that hide or filter it, and its records as the model's counts read them; nothing changes."""
+    async with database.session() as session:
+        g = await get_graph(session, graph, principal.user_id)
+        m = await get_model(session, g, model)
+        state = request.app.state
+        acting = Acting(session, state.connector_pool, principal, state.settings, call_record(request))
+        return await node_type_impact(acting, g, m, key)
 
 
 @router.post("/models/{model}/draft/node-types", status_code=status.HTTP_201_CREATED)
@@ -943,7 +1097,8 @@ class HistoryEventOut(BaseModel):
     id: uuid.UUID
     occurred_at: datetime
     action: AccessAction
-    username: str | None  # the person; for an API key, its owner
+    username: str | None  # the person; for an API key, its owner; null when the user is gone
+    name: str | None  # that person's display name; null when the user is gone
     via: str | None  # password · access_token · api_key …
     status: int  # 409 for an assistant step that went stale
     detail: dict[str, Any]
@@ -957,14 +1112,16 @@ class HistoryOut(BaseModel):
     until: uuid.UUID | None
 
 
-def _history_out(page: EventPage) -> HistoryOut:
+def _history_out(page: EventPage, who: dict[uuid.UUID, Person]) -> HistoryOut:
+    """``page`` as the API answers it, each change naming its person from ``who`` (by ``user_id``)."""
     return HistoryOut(
         events=[
             HistoryEventOut(
                 id=e.id,
                 occurred_at=e.occurred_at,
                 action=e.action,
-                username=e.username,
+                username=e.username or (who[e.user_id].username if e.user_id in who else None),
+                name=who[e.user_id].name if e.user_id in who else None,
                 via=e.via,
                 status=e.status,
                 detail=e.detail,
@@ -993,7 +1150,8 @@ async def history(
         page = await graph_history(
             session, g, actions=action or (), model=model, until=until, offset=offset, limit=limit
         )
-    return _history_out(page)
+        who = await people(session, (e.user_id for e in page.events))
+    return _history_out(page, who)
 
 
 @router.get("/history.csv")
@@ -1115,7 +1273,9 @@ async def global_model(graph: str, principal: CurrentPrincipal, database: Databa
         g = await get_graph(session, graph, principal.user_id)
         return GlobalModelOut(
             models=[await _model_out(session, m) for m in await list_models(session, g)],
-            stitches=[s for s in await list_stitches(session, g) if s.state is StitchState.ACTIVE],
+            stitches=await list_stitches(session, g),
+            undeclared=None if g.undeclared is None else [UndeclaredLabel(**u) for u in g.undeclared],
+            undeclared_checked_at=g.drift_checked_at if g.undeclared is not None else None,
         )
 
 
@@ -1141,12 +1301,14 @@ async def stitch_check(
 
 @router.get("/stitches/suggestions")
 async def stitch_suggestions(
-    graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+    graph: str, request: Request, principal: CurrentPrincipal, database: DatabaseDep, model: str | None = None
 ) -> list[Suggestion]:
-    """Anchors the data suggests: key properties in two models whose sampled values overlap."""
+    """Anchors the data suggests: key properties in two models whose sampled values overlap; ``model`` keeps the
+    ones with a side in it. A model never published is read by its draft's types."""
     async with database.session() as session:
         g = await get_graph(session, graph, principal.user_id)
-        return await suggest_anchors(session, g, await require_graph_connector(request, session, g, principal))
+        connector = await require_graph_connector(request, session, g, principal)
+        return await suggest_anchors(session, g, connector, model=model)
 
 
 @router.post("/stitches", status_code=status.HTTP_201_CREATED)
@@ -1235,16 +1397,34 @@ async def remove_stitch(
 # ── worlds ──────────────────────────────────────────────────────────────────
 
 
+def _default_world(models: list[str]) -> dict[str, Any]:
+    """The default World's summary: every model seen, nothing hidden, filtered or stored."""
+    return {
+        "id": None,
+        "name": DEFAULT_WORLD,
+        "description": "",
+        "models": sorted(models),
+        "hidden": [],
+        "fields": [],
+        "window_from": None,
+        "window_to": None,
+        "bbox": None,
+        "regions": [],
+        "include_missing": False,
+        "conditions": {},
+        "neighbourhood": None,
+        "updated_at": None,
+    }
+
+
 async def _world_out(session: AsyncSession, graph: Graph, world_name: str, principal: Principal) -> WorldOut:
     ws = await world_scope(session, graph, world_name, principal)
-    if ws.world is None:
-        raise NotFound("The default World is not stored: it sees every model; its access is in the Worlds list.")
     models = []
     for model, content in ws.lens.models:
         full = await _model_out(session, model)
         if full.active_version is None:  # a Lens draws active versions only
             continue
-        nodes, edges = _content_out(content)
+        nodes, edges = _content_out(content, await model_icons(session, model.id))
         active = full.active_version.model_copy(update={"node_types": nodes, "edge_types": edges})
         models.append(
             full.model_copy(
@@ -1256,9 +1436,13 @@ async def _world_out(session: AsyncSession, graph: Graph, world_name: str, princ
                 }
             )
         )
-    summary = await world_summary(session, graph, ws.world)
+    summary = (
+        (await world_summary(session, graph, ws.world)).model_dump()
+        if ws.world is not None
+        else _default_world([m.name for m in await list_models(session, graph)])
+    )
     return WorldOut(
-        **summary.model_dump(),
+        **summary,
         lens=GlobalModelOut(models=models, stitches=ws.lens.stitches),
         counts=ws.lens.counts,
         filters=ws.type_fields(),
@@ -1344,7 +1528,7 @@ async def create_a_world(
 
 @router.get("/worlds/{world}")
 async def world(graph: str, world: str, principal: CurrentPrincipal, database: DatabaseDep) -> WorldOut:
-    """A World with its Lens and the fields each type is filtered on."""
+    """A World with its Lens and the fields each type is filtered on; ``default`` answers the default World."""
     async with database.session() as session:
         return await _world_out(session, await get_graph(session, graph, principal.user_id), world, principal)
 

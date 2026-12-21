@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from invana.backend.access.identity.models import User
 from invana.backend.access.record.recorder import GOVERNANCE_ACTIONS, AccessAction, AccessEvent, EventPage
 from invana.backend.graphs.graphs import Graph
 
@@ -75,15 +76,19 @@ async def history_csv(
     writer = csv.writer(out)
     writer.writerow(CSV_COLUMNS)
     if until is not None:
-        rows = await session.stream_scalars(
-            select(AccessEvent).where(*_where(graph, actions, model, until)).order_by(AccessEvent.id.desc())
+        # A change recorded without a username, such as a load that settled, reads it from its user.
+        rows = await session.stream(
+            select(AccessEvent, User.username)
+            .outerjoin(User, User.id == AccessEvent.user_id)
+            .where(*_where(graph, actions, model, until))
+            .order_by(AccessEvent.id.desc())
         )
-        async for e in rows:
+        async for e, username in rows:
             writer.writerow(
                 [
                     e.occurred_at.isoformat(),
                     e.action.value,
-                    e.username or "",
+                    e.username or username or "",
                     e.via or "",
                     json.dumps(e.detail, sort_keys=True, default=str),
                 ]

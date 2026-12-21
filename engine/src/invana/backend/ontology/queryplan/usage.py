@@ -337,7 +337,9 @@ class GraphUsage(BaseModel):
     """Each model's ``ok`` runs over the last ``days``: the Health tree's counts."""
 
     days: int
-    models: list[ModelRuns]
+    runs: int  # the Graph's ok runs in the window, each once (a run touching several models counts once)
+    slow: int  # distinct shapes across the Graph whose p95 over ok and failed runs is over SLOW_MS
+    models: list[ModelRuns]  # each model, most runs first; a model with none reads 0
 
 
 async def graph_usage(session: AsyncSession, graph: Graph, *, days: int = 30) -> GraphUsage:
@@ -348,7 +350,16 @@ async def graph_usage(session: AsyncSession, graph: Graph, *, days: int = 30) ->
     per_model = select(mid).subquery()
     counted = dict((await session.execute(select(per_model.c.mid, func.count()).group_by(per_model.c.mid))).all())
     models = await session.scalars(select(Model).where(Model.graph_id == graph.id).order_by(Model.name))
-    return GraphUsage(days=days, models=[ModelRuns(model=m.name, runs=counted.get(m.id, 0)) for m in models])
+    total = await session.scalar(select(func.count()).select_from(runs)) or 0
+    timed = _runs(graph, since, [RunStatus.OK, RunStatus.FAILED]).subquery()
+    per_shape = (
+        select(func.percentile_cont(0.95).within_group(timed.c.took_ms).label("p95"))
+        .group_by(timed.c.shape_hash)
+        .subquery()
+    )
+    slow = await session.scalar(select(func.count()).select_from(per_shape).where(per_shape.c.p95 > SLOW_MS)) or 0
+    ranked = sorted(((m, counted.get(m.id, 0)) for m in models), key=lambda pair: -pair[1])  # stable: by name on ties
+    return GraphUsage(days=days, runs=total, slow=slow, models=[ModelRuns(model=m.name, runs=n) for m, n in ranked])
 
 
 def advice_for(plan: QueryPlan, contents: dict[str, Content], used: Iterable[str] = ()) -> list[Advice]:

@@ -46,6 +46,13 @@ class StitchInvalid(ValidationFailed):
     title = "Stitch not valid"
 
 
+class TypeIconUnknown(ValidationFailed):
+    """A node type's icon is not one of the type icon set."""
+
+    code = "type.icon_unknown"
+    title = "Unknown type icon"
+
+
 class WorldInvalid(ValidationFailed):
     """A World cannot be saved as asked; the detail says why."""
 

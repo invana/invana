@@ -1,4 +1,5 @@
-"""What deleting a Graph, a model, a World or a connection takes and what blocks it.
+"""What deleting a Graph, a model, a World or a connection takes and what blocks it; and what goes with a node
+type deleted from a draft.
 
 Each returns a ``DeleteImpact``: ``blocked_by`` the separate things that use it,
 ``goes_with`` what it owns. The routes answer ``…/delete-impact`` with it and
@@ -8,21 +9,30 @@ check it with ``refuse_blocked`` before they delete::
     refuse_blocked(impact, f"The model {model.name}")
 """
 
+import uuid
+
+from pydantic import BaseModel
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.access.identity.models import User
 from invana.backend.ai.sessions import Session as AssistantSession
 from invana.backend.boards.models import Board
-from invana.backend.connectors.connections import Connection
+from invana.backend.connectors.connections import Connection, database_counts, get_connection
 from invana.backend.connectors.sources.llm.access import LlmDefault
 from invana.backend.connectors.sources.tools.sign_in import OAuthPending
 from invana.backend.connectors.storage import StorageSetting
-from invana.backend.core.deleting import Blocker, DeleteImpact, goes_with
+from invana.backend.core.deleting import Blocker, DatabaseHeld, DeleteImpact, goes_with
+from invana.backend.core.errors import NotFound
 from invana.backend.graphdata.loads import Load
+from invana.backend.graphdata.records import model_counts
+from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import Graph
-from invana.backend.ontology.models.base import Model, ModelVersion
-from invana.backend.ontology.scope.world import World, WorldModel
+from invana.backend.ontology.models.base import IndexChoice, Model, ModelVersion, Property
+from invana.backend.ontology.models.store import active_version, require_draft, version_content
+from invana.backend.ontology.scope.conditions import WorldCondition
+from invana.backend.ontology.scope.fields import WorldField
+from invana.backend.ontology.scope.world import World, WorldHiddenType, WorldModel
 from invana.backend.ontology.stitches import Stitch
 
 
@@ -47,7 +57,10 @@ async def graph_impact(session: AsyncSession, graph: Graph) -> DeleteImpact:
     }
     found = {kind: await _names(session, query) for kind, query in by_graph.items()}
     stitches = [_stitch_name(s) for s in await session.scalars(select(Stitch).where(Stitch.graph_id == graph.id))]
+    connection = await get_connection(session, graph.connection_id, graph.owner_id)
+    held = database_counts(connection)
     return DeleteImpact(
+        database=DatabaseHeld(nodes=held[0], edges=held[1], read_at=held[2]) if held else None,
         goes_with=[
             *goes_with("model", found["model"]),
             *goes_with("stitch", stitches),
@@ -55,7 +68,7 @@ async def graph_impact(session: AsyncSession, graph: Graph) -> DeleteImpact:
             *goes_with("board", found["board"]),
             *goes_with("load", found["load"]),
             *goes_with("assistant_session", found["assistant_session"]),
-        ]
+        ],
     )
 
 
@@ -117,4 +130,113 @@ async def connection_impact(session: AsyncSession, connection: Connection) -> De
             *goes_with("tool", sorted(connection.tool_access or {})),
             *goes_with("storage_setting", storage),
         ],
+    )
+
+
+class JoiningEdge(BaseModel):
+    """A draft edge type that joins the node type, its ends by name."""
+
+    name: str
+    source: str
+    target: str
+
+
+class TypeRule(BaseModel):
+    """One rule a property of the node type holds, as it reads: ``key``, ``unique``, ``between 0 and 10``."""
+
+    property: str
+    rule: str
+
+
+class WorldUse(BaseModel):
+    """A World that hides or filters on the node type, and how, as it reads."""
+
+    name: str
+    how: str
+
+
+class TypeDeleteImpact(BaseModel):
+    """What goes with a node type deleted from the draft; its records stay in the database."""
+
+    type: str
+    edge_types: list[JoiningEdge]  # the draft's edge types from or to it
+    constraints: list[TypeRule]  # its key, unique, required, index and value rules
+    worlds: list[WorldUse]  # the Worlds that hide it, filter on it or grow a neighbourhood from it
+    records: int | None  # its label's count, from the model's counts; null when they do not count it (not active)
+
+
+def _rules(prop: Property) -> list[str]:
+    rules = [name for name, held in (("key", prop.key), ("unique", prop.unique), ("required", prop.required)) if held]
+    if prop.index is not IndexChoice.NONE:
+        rules.append(f"{prop.index.value} index")
+    bounds = prop.constraint
+    if bounds is not None:
+        if bounds.min is not None and bounds.max is not None:
+            rules.append(f"between {bounds.min} and {bounds.max}")
+        elif bounds.min is not None:
+            rules.append(f"at least {bounds.min}")
+        elif bounds.max is not None:
+            rules.append(f"at most {bounds.max}")
+        if bounds.values:
+            rules.append(f"one of {', '.join(bounds.values)}")
+    return rules
+
+
+async def _worlds_using(session: AsyncSession, graph: Graph, model: Model, key: uuid.UUID) -> list[WorldUse]:
+    in_graph = World.graph_id == graph.id
+    found: list[WorldUse] = []
+    for name in await session.scalars(
+        select(World.name)
+        .join(WorldHiddenType)
+        .where(in_graph, WorldHiddenType.model_id == model.id, WorldHiddenType.type_key == key)
+    ):
+        found.append(WorldUse(name=name, how="hides it"))
+    for name, field, prop in await session.execute(
+        select(World.name, WorldField.field, WorldField.property)
+        .join(WorldField)
+        .where(in_graph, WorldField.model_id == model.id, WorldField.type_key == key)
+    ):
+        found.append(WorldUse(name=name, how=f"filters on {prop} as its {field.value.replace('_', ' ')}"))
+    for name in await session.scalars(
+        select(World.name)
+        .join(WorldCondition)
+        .where(in_graph, WorldCondition.model_id == model.id, WorldCondition.type_key == key)
+    ):
+        found.append(WorldUse(name=name, how="filters it by a condition"))
+    for world in await session.scalars(select(World).where(in_graph, World.neighbourhood.is_not(None))):
+        seed = (world.neighbourhood or {}).get("seed") or {}
+        if seed.get("model") == str(model.id) and seed.get("type") == str(key):
+            found.append(WorldUse(name=world.name, how="grows its neighbourhood from it"))
+    return sorted(found, key=lambda w: (w.name, w.how))
+
+
+async def node_type_impact(acting: Acting, graph: Graph, model: Model, key: uuid.UUID) -> TypeDeleteImpact:
+    """What goes with the node type ``key`` deleted from ``model``'s draft: the draft's edge types joining it, its
+    rules, the Worlds that use it and its records as the model's counts read them; nothing changes. ``NotFound``
+    when the draft has no node type ``key``."""
+    session = acting.session
+    draft = await version_content(session, await require_draft(session, model))
+    names = {t.key: t.name for t in draft.node_types}
+    node = next((t for t in draft.node_types if t.key == key), None)
+    if node is None:
+        raise NotFound(f"{model.name}'s draft has no node type {key}.")
+    edges = [
+        JoiningEdge(name=e.name, source=names.get(e.source_key, "?"), target=names.get(e.target_key, "?"))
+        for e in draft.edge_types
+        if key in (e.source_key, e.target_key)
+    ]
+    rules = [TypeRule(property=p.name, rule=r) for p in node.properties for r in _rules(p)]
+    active = await active_version(session, model)
+    counted = None
+    if active is not None:
+        was = next((t for t in (await version_content(session, active)).node_types if t.key == key), None)
+        if was is not None:
+            counts = await model_counts(acting, graph, model.name)
+            counted = next((c.count for c in counts.types if c.kind == "node" and c.type == was.name), None)
+    return TypeDeleteImpact(
+        type=node.name,
+        edge_types=edges,
+        constraints=rules,
+        worlds=await _worlds_using(session, graph, model, key),
+        records=counted,
     )

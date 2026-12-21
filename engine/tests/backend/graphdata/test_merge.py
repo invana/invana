@@ -87,6 +87,9 @@ def test_a_merge_moves_edges_to_the_survivor_drops_one_it_has_and_its_undo_makes
     back = client.portal.call(_graph, _state)  # type: ignore[union-attr]
 
     assert (preview.merged, preview.edges_moved, preview.edges_dropped, preview.other_edges) == (1, 1, 1, [])
+    assert [(e.type, e.direction, e.other, e.moved, e.dropped, e.duplicates, e.self_loops) for e in preview.edges] == [
+        ("In", "out", "Country", 1, 1, 1, 0)  # SXF → FR moves; SXF → DE is BER's already
+    ]
     assert [(v.property, v.value) for v in preview.values if v.changed] == [("name", "Schönefeld")]
     assert (merged.state, merged.merged, merged.edges_moved, merged.edges_dropped) == (LoadState.WRITTEN, 1, 1, 1)
     assert "SXF" not in after["nodes"] and after["nodes"]["BER"]["name"] == "Schönefeld"

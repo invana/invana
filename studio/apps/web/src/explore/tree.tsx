@@ -36,7 +36,7 @@ import { count } from "@/app/PageTitle";
 import { ErrorAlert } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
 import { useEdgeCounts, useRecordCounts } from "@/graphdata/queries";
-import { hueOf } from "@/model/board";
+import { useHues } from "@/model/hues";
 import { explorePaths } from "./paths";
 import { type BoardSummary, useBoards, useCreateBoard } from "./queries";
 import { worldLabel } from "./toKit";
@@ -271,6 +271,7 @@ function useBoardsExplorer(): TreeViewProps {
 function useModelExplorer(): TreeViewProps {
 	const { graph = "" } = useParams();
 	const { world } = useExploreWorld(graph);
+	const hue = useHues(graph);
 	const nodesRead = useRecordCounts(graph, world);
 	const edgesRead = useEdgeCounts(graph, world);
 	const nodes = nodesRead.data ?? [];
@@ -294,7 +295,7 @@ function useModelExplorer(): TreeViewProps {
 					<Circle
 						aria-hidden
 						className="size-3 shrink-0"
-						style={{ color: dataVar(hueOf(model)) }}
+						style={{ color: dataVar(hue(model)) }}
 					/>
 				),
 				title: `Draw up to ${DRAW_LIMIT} ${n.type} nodes`,

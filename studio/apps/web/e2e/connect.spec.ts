@@ -168,15 +168,17 @@ test("Connect declares a stitch across models, adds an edge type inside one, and
 	// Across two models: an anchor stitch, checked, then declared.
 	await drag(page, "Fleet.Aircraft", "Ports.Port");
 	const stitch = page.getByRole("form", { name: "Declare a stitch" });
+	// The form is the card's body; its actions are the card's footer.
+	const stitchCard = page.getByRole("region", { name: "Declare a stitch" });
 	await stitch.getByLabel("Aircraft property").click();
 	await page.getByRole("option", { name: "tail" }).click();
 	await stitch.getByLabel("Port property").click();
 	await page.getByRole("option", { name: "code" }).click();
-	await stitch.getByRole("button", { name: "Check" }).click();
+	await stitchCard.getByRole("button", { name: "Check" }).click();
 	await expect(stitch.getByRole("status")).toContainText(
 		"sampled values match",
 	);
-	await stitch.getByRole("button", { name: "Declare" }).click();
+	await stitchCard.getByRole("button", { name: "Declare" }).click();
 	await expect(stitch).toHaveCount(0);
 	const stitches = await ok(api.get(`/api/graphs/${GRAPH}/stitches`));
 	expect(
@@ -189,10 +191,11 @@ test("Connect declares a stitch across models, adds an edge type inside one, and
 	// Inside one model: an edge type for its draft.
 	await drag(page, "Fleet.Aircraft", "Fleet.Operator");
 	const edge = page.getByRole("form", { name: "New edge type" });
+	const edgeCard = page.getByRole("region", { name: "New edge type" });
 	await edge.getByLabel("Name").fill("OPERATED_BY");
-	await edge.getByRole("button", { name: "Check" }).click();
+	await edgeCard.getByRole("button", { name: "Check" }).click();
 	await expect(edge.getByRole("status")).toContainText("in a sample of");
-	await edge.getByRole("button", { name: "Add to the draft" }).click();
+	await edgeCard.getByRole("button", { name: "Add to the draft" }).click();
 	await expect(edge).toHaveCount(0);
 	const fleet = await ok(api.get(`/api/graphs/${GRAPH}/models/Fleet`));
 	expect(

@@ -454,7 +454,7 @@ async def accept_model(
         raise Stale(f"{model.name}'s draft changed since this was proposed: it was published or discarded.")
     new = None
     if draft is None:
-        draft = await start_draft(session, model)
+        draft = await start_draft(session, model, created_by=ctx.principal.user_id)
         new = str(draft.id)
     content = await version_content(session, draft)
     keys = {str(t.key) for t in [*content.node_types, *content.edge_types]}

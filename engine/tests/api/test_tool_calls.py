@@ -75,3 +75,36 @@ def test_the_sweep_deletes_events_past_the_keep_days_and_leaves_usage_whole(
     assert forever[0] == 0 and forever[1] > 0  # -1 keeps every event
     assert pruned[0] > 0 and pruned[1] == 0  # past 365 days, every event goes
     assert usage == 1  # the day's figures stay
+
+
+@pytest.mark.usefixtures("neo4j_graph")
+def test_events_lists_sign_ins_and_tool_calls_together_newest_first(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    owner = _bearer(client, add_user("grace"))
+    created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner)
+    client.get(f"/api/connections/{created.json()['id']}/schema", headers=owner)
+
+    page = client.get("/api/access/events", params={"limit": 2}, headers=owner).json()
+    later = client.get("/api/access/events", params={"offset": 2, "until": page["until"]}, headers=owner).json()
+    calls_only = client.get("/api/access/events", params={"action": "tool_called"}, headers=owner).json()
+    audit = client.get("/api/access/audit", headers=owner).json()
+
+    actions = [e["action"] for e in page["events"] + later["events"]]
+    ids = [e["id"] for e in page["events"] + later["events"]]
+    assert "tool_called" in actions and "sign_in" in actions and ids == sorted(ids, reverse=True)
+    assert page["total"] == len(ids) and page["until"] == later["until"]
+    assert calls_only["total"] == 1 and "tool_called" not in {e["action"] for e in audit["events"]}
+
+
+@pytest.mark.usefixtures("neo4j_graph")
+def test_events_never_lists_another_persons_events(client: TestClient, add_user: Callable[..., Account]) -> None:
+    owner = _bearer(client, add_user("grace"))
+    other = _bearer(client, add_user("ada"))
+    created = client.post("/api/connections", json={"name": "people", "kind": "neo4j", "config": NEO4J}, headers=owner)
+    client.get(f"/api/connections/{created.json()['id']}/schema", headers=owner)
+
+    theirs = client.get("/api/access/events", headers=other).json()
+
+    assert theirs["events"] and {e["username"] for e in theirs["events"]} == {"ada"}
+    assert "tool_called" not in {e["action"] for e in theirs["events"]}

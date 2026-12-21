@@ -13,6 +13,7 @@ import {
 	useForm,
 } from "@invana/forms";
 import {
+	Badge,
 	Button,
 	Dialog,
 	DialogContent,
@@ -20,24 +21,34 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	MetricGrid,
+	MetricTile,
 	StageTrail,
 	type StageTrailStep,
+	StatusDot,
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
 } from "@invana/ui";
+import { useAuth } from "@invana-studio/auth";
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
 import { ProblemAlert } from "@/app/ProblemAlert";
 import { modelPaths } from "@/model/paths";
-import { useModel, useModels } from "@/model/queries";
+import { useGraph, useModel, useModels } from "@/model/queries";
 import { counted } from "./format";
-import { HandPreview, Settling, useHandSteps } from "./HandSteps";
-import type { HandRow, LoadView } from "./queries";
+import { Settling, useHandSteps } from "./HandSteps";
+import type { HandRow, LoadPreview, LoadView } from "./queries";
 
 type Step = "into" | "records" | "preview";
 type Typed = Record<string, string>;
 
-function trail(at: Step, asked: boolean): StageTrailStep[] {
+function trail(at: Step): StageTrailStep[] {
 	const steps: { id: Step; label: string }[] = [
-		...(asked ? [{ id: "into" as Step, label: "Into a type" }] : []),
+		{ id: "into", label: "Into a type" },
 		{ id: "records", label: "Records" },
 		{ id: "preview", label: "Preview" },
 	];
@@ -47,6 +58,96 @@ function trail(at: Step, asked: boolean): StageTrailStep[] {
 		label: `${i + 1} · ${s.label}`,
 		state: i < index ? "done" : i === index ? "current" : "todo",
 	}));
+}
+
+/**
+ * What an add would do: the engine's counts, then a row per typed record, new
+ * or refused with the engine's reason. A typed record is its row, from 1.
+ */
+function AddPreview({
+	preview,
+	records,
+	keyName,
+	shown,
+	type,
+}: {
+	preview: LoadPreview;
+	records: Typed[];
+	/** The key property's name. */
+	keyName: string;
+	/** The required properties shown beside the key. */
+	shown: string[];
+	type: string;
+}) {
+	return (
+		<div className="flex flex-col gap-3">
+			<MetricGrid columns={3}>
+				<MetricTile
+					label="To add"
+					value={preview.created.toLocaleString()}
+					caption={`new ${type} records`}
+				/>
+				<MetricTile
+					label="Refused"
+					value={preview.refused.toLocaleString()}
+					caption={
+						preview.refused ? "kept out, with its reason" : "nothing kept out"
+					}
+					tone={preview.refused ? "warning" : undefined}
+					flagged={preview.refused > 0}
+				/>
+				<MetricTile
+					label="Changed"
+					value={preview.updated.toLocaleString()}
+					caption="an add never changes a record"
+				/>
+			</MetricGrid>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>#</TableHead>
+						<TableHead>{keyName}</TableHead>
+						{shown.map((name) => (
+							<TableHead key={name}>{name}</TableHead>
+						))}
+						<TableHead>Result</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{records.map((r, index) => {
+						const refusal = preview.refusals.find((x) => x.row === index + 1);
+						return (
+							<TableRow
+								// biome-ignore lint/suspicious/noArrayIndexKey: a typed record is its place
+								key={index}
+							>
+								<TableCell className="font-mono text-muted-foreground">
+									{index + 1}
+								</TableCell>
+								<TableCell className="font-mono font-semibold">
+									{r[keyName] ?? ""}
+								</TableCell>
+								{shown.map((name) => (
+									<TableCell key={name}>{r[name] ?? ""}</TableCell>
+								))}
+								<TableCell>
+									<span
+										className={`inline-flex items-center gap-1.5 ${refusal ? "text-warning" : "text-muted-foreground"}`}
+									>
+										<StatusDot
+											tone={refusal ? "warning" : "success"}
+											size="xs"
+										/>
+										{refusal ? `Refused: ${refusal.message}` : "New record"}
+									</span>
+								</TableCell>
+							</TableRow>
+						);
+					})}
+				</TableBody>
+			</Table>
+		</div>
+	);
 }
 
 export function AddDialog({
@@ -60,6 +161,8 @@ export function AddDialog({
 	onClose: () => void;
 }) {
 	const navigate = useNavigate();
+	const { user } = useAuth();
+	const connection = useGraph(graph).data?.connection_name;
 	const [target, setTarget] = useState(into ?? { model: "", type: "" });
 	const [step, setStep] = useState<Step>(into ? "records" : "into");
 	const form = useForm<FieldValues>({
@@ -131,9 +234,9 @@ export function AddDialog({
 							than a few? Upload a file.
 						</DialogDescription>
 					</DialogHeader>
-					<StageTrail steps={trail(step, !into)} aria-label="Steps" />
+					<StageTrail steps={trail(step)} aria-label="Steps" />
 
-					<div className="flex min-h-0 flex-col gap-4 overflow-auto">
+					<div className="flex min-h-0 flex-col gap-4 overflow-auto [&>*]:shrink-0">
 						{step === "into" && (
 							<FormField.ObjectField
 								control={form.control}
@@ -172,6 +275,21 @@ export function AddDialog({
 
 						{step === "records" && (
 							<>
+								<div className="flex items-center gap-2">
+									<span className="text-muted-foreground text-sm">Into</span>
+									<Badge variant="outline" size="sm">
+										{target.model}
+										{version ? ` v${version.number}` : ""} › {target.type}
+										{key ? ` · key ${key.name}` : ""}
+									</Badge>
+									<Button
+										size="xs"
+										variant="ghost"
+										onClick={() => setStep("into")}
+									>
+										Change
+									</Button>
+								</div>
 								{records.map((_record, index) => (
 									<section
 										// biome-ignore lint/suspicious/noArrayIndexKey: the forms have no identity but their place
@@ -231,16 +349,25 @@ export function AddDialog({
 							</>
 						)}
 
-						{step === "preview" && steps.preview && (
-							<HandPreview preview={steps.preview} how="add" />
+						{step === "preview" && steps.preview && key && (
+							<AddPreview
+								preview={steps.preview}
+								records={records}
+								keyName={key.name}
+								shown={properties
+									.filter((p) => p.required && !p.key)
+									.map((p) => p.name)}
+								type={target.type}
+							/>
 						)}
 					</div>
 
 					{steps.error && <ProblemAlert error={steps.error} />}
 					<DialogFooter className="items-center">
 						<span className="mr-auto text-muted-foreground text-sm">
-							Runs as you, through create_records. Shows in Loads as Added by
-							hand; Undo load removes the records again.
+							Runs as {user?.display_name ?? "you"} through create_records
+							{connection ? ` on ${connection}` : ""}. Shows in Loads as “Added
+							by hand”; Undo load removes the records again.
 						</span>
 						{steps.writing && (
 							<Settling graph={graph} id={steps.writing} onSettled={settled} />
@@ -255,11 +382,9 @@ export function AddDialog({
 						)}
 						{step === "records" && (
 							<>
-								{!into && (
-									<Button variant="outline" onClick={() => setStep("into")}>
-										Back
-									</Button>
-								)}
+								<Button variant="outline" onClick={() => setStep("into")}>
+									Back
+								</Button>
 								<Button disabled={!keyed || steps.busy} onClick={preview}>
 									Preview
 								</Button>

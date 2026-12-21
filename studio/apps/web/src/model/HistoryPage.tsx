@@ -1,7 +1,8 @@
 /**
- * Model › History: the Graph's changes, newest first, grouped by day: when,
- * what, who (the person; a mark for an API key or the assistant) and a link
- * to the thing. Above the list, a year of changes as an activity grid;
+ * Model › History: the Graph's changes, newest first, 25 a page, grouped by
+ * day: the time, what, who (the person; a badge for an API key or the
+ * assistant) and a link to the thing. Above the list, a year of changes as an
+ * activity grid;
  * **Export CSV** downloads every change the filters match. The
  * tree column holds the filters (`?action=` a category, `?model=`); the engine
  * pages the list and counts every number.
@@ -11,6 +12,7 @@ import {
 	Button,
 	EmptyState,
 	Eyebrow,
+	linkVariants,
 	Table,
 	TableBody,
 	TableCell,
@@ -18,13 +20,13 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { ChevronRight, Download, Info } from "lucide-react";
+import { Download } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import { clock, when } from "@/app/ago";
 import { count, PageTitle } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { ActivityGrid, dayName } from "./ActivityGrid";
-import { when } from "./Health";
 import { CATEGORIES, describeEvent, Who } from "./history";
 import {
 	downloadHistory,
@@ -35,7 +37,7 @@ import {
 } from "./queries";
 
 const YEAR = 371;
-const PAGE = 50;
+const PAGE = 25;
 
 /** The filter a URL's `?action=` and `?model=` mean. */
 export function historyFilter(params: URLSearchParams): HistoryFilter {
@@ -46,22 +48,9 @@ export function historyFilter(params: URLSearchParams): HistoryFilter {
 	};
 }
 
-/** `Today`, `Yesterday`, or `12 Nov`, of an event's local day. */
+/** An event's local day as `when` words it without the time: `Today`, `Yesterday`, `Mon` within the week, else `12 Nov 2026`. */
 function dayLabel(at: string): string {
-	const day = new Date(at);
-	const now = new Date();
-	const diff = Math.round(
-		(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
-			new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()) /
-			86_400_000,
-	);
-	if (diff === 0) return "Today";
-	if (diff === 1) return "Yesterday";
-	return day.toLocaleDateString(undefined, {
-		day: "numeric",
-		month: "short",
-		year: "numeric",
-	});
+	return when(at).replace(` ${clock(at)}`, "");
 }
 
 function groupByDay(events: HistoryEvent[]): [string, HistoryEvent[]][] {
@@ -84,7 +73,7 @@ function EventsList({
 }) {
 	const [after, setAfter] = useState<{ offset: number; until?: string }[]>([]);
 	const here = after[after.length - 1] ?? { offset: 0 };
-	const page = useHistory(graph, filter, here.offset, here.until);
+	const page = useHistory(graph, filter, here.offset, here.until, PAGE);
 	const data = page.data;
 	const error = page.error;
 
@@ -106,7 +95,7 @@ function EventsList({
 					<div className="flex items-center gap-2">
 						<Eyebrow>{label}</Eyebrow>
 						<span className="text-muted-foreground text-xs">
-							{count(events.length, "event")}
+							{count(events.length, "change")}
 						</span>
 					</div>
 					<Table>
@@ -125,7 +114,7 @@ function EventsList({
 								return (
 									<TableRow key={e.id}>
 										<TableCell className="text-muted-foreground text-sm">
-											{when(e.occurred_at)}
+											{clock(e.occurred_at)}
 										</TableCell>
 										<TableCell>
 											<span className="flex items-center gap-2.5">
@@ -146,14 +135,16 @@ function EventsList({
 										</TableCell>
 										<TableCell>
 											<Who
-												name={e.username}
+												name={e.name ?? e.username}
 												apiKey={e.via === "api_key"}
 												assistant={e.action.startsWith("proposal_")}
 											/>
 										</TableCell>
 										<TableCell className="text-right">
 											{view.link && (
-												<Link to={view.link.to}>{view.link.label}</Link>
+												<Link to={view.link.to} className={linkVariants()}>
+													{view.link.label}
+												</Link>
 											)}
 										</TableCell>
 									</TableRow>
@@ -163,35 +154,33 @@ function EventsList({
 					</Table>
 				</section>
 			))}
-			{(after.length > 0 || next < data.total) && (
-				<div className="flex items-center justify-end gap-2">
-					<span className="mr-auto text-muted-foreground text-sm">
-						{here.offset + 1}–{here.offset + data.events.length} of{" "}
-						{data.total.toLocaleString()}
-					</span>
-					<Button
-						size="sm"
-						variant="outline"
-						disabled={!after.length}
-						onClick={() => setAfter(after.slice(0, -1))}
-					>
-						Newer
-					</Button>
-					<Button
-						size="sm"
-						variant="outline"
-						disabled={next >= data.total}
-						onClick={() =>
-							setAfter([
-								...after,
-								{ offset: next, until: data.until ?? undefined },
-							])
-						}
-					>
-						Older <ChevronRight />
-					</Button>
-				</div>
-			)}
+			<div className="flex items-center justify-end gap-2">
+				<span className="mr-auto text-muted-foreground text-sm">
+					{here.offset + 1}–{here.offset + data.events.length} of{" "}
+					{data.total.toLocaleString()}
+				</span>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={!after.length}
+					onClick={() => setAfter(after.slice(0, -1))}
+				>
+					Newer
+				</Button>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={next >= data.total}
+					onClick={() =>
+						setAfter([
+							...after,
+							{ offset: next, until: data.until ?? undefined },
+						])
+					}
+				>
+					Older
+				</Button>
+			</div>
 		</>
 	);
 }
@@ -202,7 +191,7 @@ export function HistoryPage() {
 	const filter = historyFilter(params);
 	const category = CATEGORIES.find((c) => c.id === params.get("action"));
 	const year = useActivity(graph, YEAR, filter.model);
-	const all = useHistory(graph, filter, 0, undefined, 1);
+	const all = useHistory(graph, filter, 0, undefined, PAGE);
 	const [exporting, setExporting] = useState(false);
 
 	const exportCsv = async () => {
@@ -218,9 +207,10 @@ export function HistoryPage() {
 		<div className="flex h-full flex-col gap-4 overflow-auto p-6">
 			<PageTitle
 				title="History"
+				inline
 				lead={[
 					all.data ? count(all.data.total, "change") : null,
-					"kept for ever",
+					filter.model ?? "every model",
 				]
 					.filter(Boolean)
 					.join(" · ")}
@@ -248,9 +238,9 @@ export function HistoryPage() {
 				<ActivityGrid
 					title="Changes per day"
 					summary={[
-						"the last 53 weeks",
-						count(year.data.totals.events, "change"),
+						"the last year",
 						filter.model ?? "every model",
+						"darker is busier",
 					].join(" · ")}
 					days={year.data.days}
 					value={(d) => d.events}
@@ -263,12 +253,6 @@ export function HistoryPage() {
 				graph={graph}
 				filter={filter}
 			/>
-			<p className="flex items-center gap-2 border px-3 py-2 text-muted-foreground text-sm">
-				<Info className="size-3.5 shrink-0" />
-				You own {graph} and publish alone: there is no reviewer while a Graph
-				has one owner. Each change is written to History with the change itself,
-				so none is ever missing.
-			</p>
 		</div>
 	);
 }

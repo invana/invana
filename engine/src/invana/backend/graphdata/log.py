@@ -20,8 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.storage import storage
 from invana.backend.core.errors import NotFound
-from invana.backend.graphdata.loads import Load, LoadChange, LoadRecord, LoadRefusal, RecordKind
-from invana.backend.graphdata.records import LoadRef, load_refs
+from invana.backend.graphdata.loads import Load, LoadChange, LoadRecord, LoadRef, LoadRefusal, RecordKind, load_refs
 from invana.backend.graphdata.run import Acting
 
 CSV_PAGE = 1_000  # refusals read at a time for the CSV

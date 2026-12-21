@@ -5,21 +5,34 @@
  */
 import type { NavDialogItem } from "@invana/ui";
 import {
+	Activity,
 	Database,
 	HardDrive,
-	MessageSquare,
-	ShieldCheck,
+	Palette,
 	Sparkles,
 	User,
-	Wrench,
 } from "lucide-react";
 
 export const SETTINGS_SECTIONS: NavDialogItem[] = [
 	{ key: "profile", label: "Profile", icon: User },
+	{ key: "appearance", label: "Appearance", icon: Palette },
 	{ key: "connections", label: "Connections", icon: Database },
+	{ key: "agents", label: "Agents", icon: Sparkles },
 	{ key: "assistant", label: "Assistant", icon: Sparkles },
-	{ key: "conversations", label: "Conversations", icon: MessageSquare },
-	{ key: "calls", label: "Tool calls", icon: Wrench },
-	{ key: "audit", label: "Audit", icon: ShieldCheck },
+	{ key: "activity", label: "Activity", icon: Activity },
 	{ key: "storage", label: "Storage", icon: HardDrive },
 ];
+
+/**
+ * Sections that moved into Activity, by their old `?settings=` key. Each old key still opens its own list (so a
+ * call's or a conversation's drill-in keeps working) under Activity's nav row.
+ */
+export const ACTIVITY_VIEWS = ["audit", "conversations", "calls"] as const;
+export type ActivityView = (typeof ACTIVITY_VIEWS)[number];
+
+/** The nav row a `?settings=` key lights: its own, or Activity for a key that moved into it. */
+export function navKey(section: string): string {
+	return (ACTIVITY_VIEWS as readonly string[]).includes(section)
+		? "activity"
+		: section;
+}

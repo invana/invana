@@ -42,7 +42,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from invana.backend.access.identity.models import Principal, User
+from invana.backend.access.identity.models import Principal
+from invana.backend.access.identity.users import people
 from invana.backend.access.record.recorder import AccessAction, AccessContext, add_day, add_governance_event
 from invana.backend.connectors.connections import Connection, connector_kind, get_connection
 from invana.backend.connectors.guard import CallRecord, Guarded
@@ -97,7 +98,9 @@ from invana.backend.graphdata.loads import (
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology import conformance
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, Range, Status, is_provenance
+from invana.backend.ontology.models.hierarchy import flatten
 from invana.backend.ontology.models.store import active_version, get_model, version_view
+from invana.backend.ontology.stitches import recount_stitches
 
 if TYPE_CHECKING:
     from invana.backend.graphdata.merge import MergePreview
@@ -136,6 +139,22 @@ class ColumnFit(BaseModel):
     refused: dict[str, int]  # refusal code → rows
 
 
+class RefusedBy(BaseModel):
+    """The rows refused for one reason: its code and the property at fault."""
+
+    code: str
+    property: str | None  # null: the whole row, such as a missing key
+    rows: int
+
+
+def refused_by(counts: dict[tuple[str, str | None], int]) -> list[RefusedBy]:
+    """Refused rows per reason, the most rows first."""
+    return [
+        RefusedBy(code=code, property=prop, rows=rows)
+        for (code, prop), rows in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1] or ""))
+    ]
+
+
 class LoadPreview(BaseModel):
     """What a load would write; nothing is written."""
 
@@ -146,7 +165,9 @@ class LoadPreview(BaseModel):
     unchanged: int
     values_changed: int
     refused: int  # rows
+    refused_by: list[RefusedBy]  # refused rows per reason and property
     columns: list[ColumnFit]
+    columns_mapped: int  # source columns the mapping reads
     refusals: list[Refusal]  # the first ``SHOWN_REFUSALS``
 
 
@@ -188,9 +209,12 @@ class LoadView(BaseModel):
     error: str | None
     warnings: list[str]  # the deprecated type or properties it writes; it runs all the same
     by: str | None  # the username of who made it
+    by_name: str | None  # their display name
+    match_key: str | None  # the property its rows matched records by; null for an edge type, matched by its ends
     written: int  # records created or updated
     changes: int  # values logged as changed, created records' values among them
-    refused_by_code: dict[str, int]  # refused rows by the code of their reasons
+    refused_by: list[RefusedBy]  # refused rows per reason and property
+    columns_mapped: int  # source columns the mapping reads
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
@@ -198,18 +222,18 @@ class LoadView(BaseModel):
 
 async def load_views(session: AsyncSession, loads: list[Load]) -> list[LoadView]:
     """Loads as the API and the CLI show them, with their model and type by name and who made them."""
-    users = dict(
-        (await session.execute(select(User.id, User.username).where(User.id.in_({x.created_by for x in loads})))).all()
-    )
-    names: dict[uuid.UUID, tuple[str, int, dict[uuid.UUID, str]]] = {}
+    who = await people(session, (x.created_by for x in loads))
+    # Per pinned version: the model's name, the version's number, each type's name and a node type's key.
+    names: dict[uuid.UUID, tuple[str, int, dict[uuid.UUID, str], dict[uuid.UUID, str]]] = {}
     for load in loads:
         if load.version_id not in names:
             model = await session.get(Model, load.model_id)
             version = await session.get(ModelVersion, load.version_id)
             assert model is not None and version is not None
-            content = await version_view(session, version)
+            content = flatten(await version_view(session, version))
             types = {t.key: t.name for t in [*content.node_types, *content.edge_types]}
-            names[load.version_id] = (model.name, version.number, types)
+            keys = {t.key: p.name for t in content.node_types for p in t.properties if p.key}
+            names[load.version_id] = (model.name, version.number, types, keys)
     ids = [x.id for x in loads]
     changes = dict(
         (
@@ -218,16 +242,18 @@ async def load_views(session: AsyncSession, loads: list[Load]) -> list[LoadView]
             )
         ).all()
     )
-    refused: dict[uuid.UUID, dict[str, int]] = {}
-    for load_id, code, rows in await session.execute(
-        select(LoadRefusal.load_id, LoadRefusal.code, func.count(func.distinct(LoadRefusal.row)))
+    refused: dict[uuid.UUID, dict[tuple[str, str | None], int]] = {}
+    for load_id, code, prop, rows in await session.execute(
+        select(LoadRefusal.load_id, LoadRefusal.code, LoadRefusal.property, func.count(func.distinct(LoadRefusal.row)))
         .where(LoadRefusal.load_id.in_(ids))
-        .group_by(LoadRefusal.load_id, LoadRefusal.code)
+        .group_by(LoadRefusal.load_id, LoadRefusal.code, LoadRefusal.property)
     ):
-        refused.setdefault(load_id, {})[code] = rows
+        refused.setdefault(load_id, {})[(code, prop)] = rows
     out = []
     for load in loads:
-        model, number, types = names[load.version_id]
+        model, number, types, keys = names[load.version_id]
+        person = who.get(load.created_by) if load.created_by else None
+        mapping = Mapping.model_validate(load.mapping)
         out.append(
             LoadView.model_validate(
                 {
@@ -235,11 +261,14 @@ async def load_views(session: AsyncSession, loads: list[Load]) -> list[LoadView]
                     "model": model,
                     "type": types.get(load.type_key, "?"),
                     "version": number,
-                    "mapping": Mapping.model_validate(load.mapping),
-                    "by": users.get(load.created_by),
+                    "mapping": mapping,
+                    "by": person.username if person else None,
+                    "by_name": person.name if person else None,
+                    "match_key": keys.get(load.type_key),
                     "written": load.created + load.updated,
                     "changes": changes.get(load.id, 0),
-                    "refused_by_code": refused.get(load.id, {}),
+                    "refused_by": refused_by(refused.get(load.id, {})),
+                    "columns_mapped": len(set(load.columns or []) & mapping.read()),
                 }
             )
         )
@@ -367,15 +396,19 @@ def suggest_mapping(target: Target, columns: list[str]) -> Mapping:
 async def check_conformance(
     pool: ConnectorPool, principal: Principal, record: CallRecord | None, settings: Settings, load_id: uuid.UUID
 ) -> None:
-    """Count again the rules of the type a load wrote, before it settles; a failed check is logged, the last kept."""
+    """Count again the Graph's stitches and the rules of the type a load wrote, before it settles; a failed check is
+    logged, the last kept."""
     try:
         async with pool.database.session() as session:
             acting = Acting(session, pool, principal, settings, record)
             load = await session.get(Load, load_id)
             graph = await session.get(Graph, load.graph_id) if load else None
-            if load is None or graph is None or load.type_kind is not TypeKind.NODE:
+            if load is None or graph is None:
                 return
-            await conformance.check(session, graph, await guarded_graph(acting, graph.id), type_keys={load.type_key})
+            connector = await guarded_graph(acting, graph.id)
+            await recount_stitches(session, graph, connector)  # an edge load changes a relationship stitch's count
+            if load.type_kind is TypeKind.NODE:
+                await conformance.check(session, graph, connector, type_keys={load.type_key})
     except Exception as error:  # the load has settled; its counts wait for the next check
         log.warning("conformance_check_failed", load=str(load_id), error=str(error))
 
@@ -729,7 +762,8 @@ class Tally:
     refusals: list[Refusal] = field(default_factory=list)
     samples: dict[str, list[Any]] = field(default_factory=dict)
     fits: Counter[str] = field(default_factory=Counter)
-    refused_by: dict[str, Counter[str]] = field(default_factory=dict)
+    refused_by: dict[str, Counter[str]] = field(default_factory=dict)  # column → refusal code → rows
+    reasons: Counter[tuple[str, str | None]] = field(default_factory=Counter)  # (code, property) → rows
 
     def columns_of(self) -> dict[str, str | None]:
         """Source column → the property it feeds; an edge's end columns and unloaded ones feed none."""
@@ -748,6 +782,8 @@ class Tally:
         self.unchanged += plan.unchanged
         for found in plan.refusals.values():
             self.refusals.extend(found[: SHOWN_REFUSALS - len(self.refusals)])
+            for reason in {(r.code, r.property) for r in found}:
+                self.reasons[reason] += 1
         for number, row in rows:
             faulted = {r.property: r.code for r in plan.refusals.get(number, [])}
             for column, prop in self.columns_of().items():
@@ -791,7 +827,9 @@ class Tally:
             unchanged=self.unchanged,
             values_changed=self.values_changed,
             refused=self.refused,
+            refused_by=refused_by(self.reasons),
             columns=columns,
+            columns_mapped=len(self.mapping.read()),
             refusals=self.refusals,
         )
 

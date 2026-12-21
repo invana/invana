@@ -52,6 +52,14 @@ class Mapping(BaseModel):
     target: str | None = None  # an edge type: the column holding its target's key
     points: dict[str, Annotated[list[str], Field(min_length=2, max_length=2)]] = {}  # a point → its lat, lon columns
 
+    def read(self) -> set[str]:
+        """The columns it reads: those feeding a property, a point's two, an edge type's two ends."""
+        used = {column for column, prop in self.columns.items() if prop}
+        for pair in self.points.values():
+            used.update(pair)
+        used.update(end for end in (self.source, self.target) if end)
+        return used
+
 
 class Refusal(BaseModel):
     """Why one row is kept out."""

@@ -59,18 +59,19 @@ class AccessEventsOut(BaseModel):
     until: uuid.UUID | None
 
 
-@router.get("/audit")
-async def audit(
+async def _own_events(
     principal: CurrentPrincipal,
     database: DatabaseDep,
-    action: Annotated[list[AccessAction] | None, Query()] = None,
-    outcome: Outcome | None = None,
-    until: uuid.UUID | None = None,
-    offset: Annotated[int, Query(ge=0)] = 0,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    *,
+    with_tool_calls: bool,
+    action: list[AccessAction] | None,
+    outcome: Outcome | None,
+    until: uuid.UUID | None,
+    offset: int,
+    limit: int,
 ) -> AccessEventsOut:
-    """The caller's own security and change events, newest first, a page at a time; tool calls are in Tool calls."""
-    actions = [a for a in (action or list(AccessAction)) if a is not AccessAction.TOOL_CALLED]
+    """One page of the caller's own events, newest first; ``with_tool_calls`` keeps ``tool_called`` rows in."""
+    actions = [a for a in (action or list(AccessAction)) if with_tool_calls or a is not AccessAction.TOOL_CALLED]
     if not actions:
         return AccessEventsOut(events=[], total=0, until=until)
     async with database.session() as session:
@@ -85,6 +86,52 @@ async def audit(
         )
     return AccessEventsOut(
         events=[AccessEventOut.model_validate(e) for e in page.events], total=page.total, until=page.until
+    )
+
+
+@router.get("/audit")
+async def audit(
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    action: Annotated[list[AccessAction] | None, Query()] = None,
+    outcome: Outcome | None = None,
+    until: uuid.UUID | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AccessEventsOut:
+    """The caller's own security and change events, newest first, a page at a time; tool calls are in Tool calls."""
+    return await _own_events(
+        principal,
+        database,
+        with_tool_calls=False,
+        action=action,
+        outcome=outcome,
+        until=until,
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get("/events")
+async def events(
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    action: Annotated[list[AccessAction] | None, Query()] = None,
+    outcome: Outcome | None = None,
+    until: uuid.UUID | None = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AccessEventsOut:
+    """Every event of the caller's own, tool calls included, newest first, a page at a time."""
+    return await _own_events(
+        principal,
+        database,
+        with_tool_calls=True,
+        action=action,
+        outcome=outcome,
+        until=until,
+        offset=offset,
+        limit=limit,
     )
 
 

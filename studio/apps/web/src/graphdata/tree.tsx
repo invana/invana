@@ -4,18 +4,18 @@
  * | Hook | Shows |
  * |---|---|
  * | `useRecordsTreeView` | every model's node types, each with its record count |
- * | `useLoadsTreeView` | loads by the model they wrote into and by state |
+ * | `useLoadsTreeView` | every load, then loads by the model they wrote into and by state |
  *
  * Every row's count is the engine's; each group's header counts the rows under it.
  */
 import { dataVar } from "@invana/styling/color";
 import type { TreeItem, TreeViewProps } from "@invana/ui";
-import { Circle } from "lucide-react";
+import { Circle, Upload } from "lucide-react";
 import type { MouseEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { hueOf } from "@/model/board";
+import { useHues } from "@/model/hues";
 import { modelPaths } from "@/model/paths";
-import { groupCounts } from "@/model/shell";
+import { groupCounts, rowIcon } from "@/model/shell";
 import { type LoadState, useLoadCounts, useRecordCounts } from "./queries";
 
 export const STATES: Record<
@@ -44,6 +44,7 @@ function useLink() {
 /** Records: each model's node types, with how many records each holds. */
 export function useRecordsTreeView(): TreeViewProps {
 	const { graph = "", model = "", type = "" } = useParams();
+	const hue = useHues(graph);
 	const counts = useRecordCounts(graph).data ?? [];
 	const link = useLink();
 	const items: TreeItem[] = counts.map((c) => ({
@@ -54,7 +55,7 @@ export function useRecordsTreeView(): TreeViewProps {
 			<Circle
 				aria-hidden
 				className="size-3 shrink-0"
-				style={{ color: dataVar(hueOf(c.model)) }}
+				style={{ color: dataVar(hue(c.model)) }}
 			/>
 		),
 		meta: c.count.toLocaleString(),
@@ -78,22 +79,34 @@ export function useLoadsTreeView(): TreeViewProps {
 	const link = useLink();
 	const at = (query: string) =>
 		link(`${modelPaths.loads(graph)}${query ? `?${query}` : ""}`);
+	const hue = useHues(graph);
 	const items: TreeItem[] = [
+		{
+			id: "all",
+			label: "All loads",
+			icon: <Upload aria-hidden className="size-3.5 shrink-0" />,
+			meta: counts?.total.toLocaleString(),
+			...at(""),
+		},
 		...Object.entries(counts?.by_model ?? {}).map(([name, n]) => ({
 			id: `model:${name}`,
 			label: name,
 			group: "Into",
+			icon: rowIcon("model", dataVar(hue(name))),
 			meta: n.toLocaleString(),
 			...at(`model=${encodeURIComponent(name)}`),
 		})),
-		...Object.entries(counts?.by_state ?? {}).map(([state, n]) => ({
-			id: `state:${state}`,
-			label: STATES[state as LoadState]?.label ?? state,
-			group: "State",
-			tone: STATES[state as LoadState]?.tone,
-			meta: n.toLocaleString(),
-			...at(`state=${state}`),
-		})),
+		// In the order a load goes through, as STATES lists them.
+		...(Object.keys(STATES) as LoadState[])
+			.filter((state) => counts?.by_state[state])
+			.map((state) => ({
+				id: `state:${state}`,
+				label: STATES[state].label,
+				group: "State",
+				tone: STATES[state].tone,
+				meta: counts?.by_state[state]?.toLocaleString(),
+				...at(`state=${state}`),
+			})),
 	];
 	const model = search.get("model");
 	const state = search.get("state");
@@ -112,6 +125,6 @@ export function useLoadsTreeView(): TreeViewProps {
 				"state",
 			),
 		},
-		activeId: model ? `model:${model}` : state ? `state:${state}` : undefined,
+		activeId: model ? `model:${model}` : state ? `state:${state}` : "all",
 	};
 }

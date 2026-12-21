@@ -199,6 +199,34 @@ class LoadRefusal(Base):
     values: Mapped[dict[str, Any]] = mapped_column(JSONB)  # the row as read
 
 
+class LoadRef(BaseModel):
+    """The load behind a value or a record: what it was, who ran it and when."""
+
+    id: uuid.UUID
+    how: How
+    source: str
+    by: str | None  # the username; null when the user is gone
+    by_name: str | None  # their display name; null when the user is gone
+    at: datetime  # when it finished, or was made
+
+
+async def load_refs(session: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, LoadRef]:
+    """The loads ``ids`` names, with who ran each."""
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(Load, User.username, User.display_name)
+        .outerjoin(User, User.id == Load.created_by)
+        .where(Load.id.in_(ids))
+    )
+    return {
+        load.id: LoadRef(
+            id=load.id, how=load.how, source=load.source, by=by, by_name=name, at=load.finished_at or load.created_at
+        )
+        for load, by, name in rows
+    }
+
+
 class LoadsSummary(BaseModel):
     """The Loads tiles: what loads did since a moment."""
 
@@ -207,7 +235,8 @@ class LoadsSummary(BaseModel):
     records_written: int  # records created or updated
     rows_refused: int
     loads_with_refusals: int
-    last: datetime | None  # when the newest load was made
+    by_state: dict[str, int]  # those loads per state
+    last: LoadRef | None  # the newest of them
 
 
 class LoadsCounts(BaseModel):
@@ -302,17 +331,22 @@ async def loads_summary(session: AsyncSession, graph: Graph, *, since: datetime)
                 func.coalesce(func.sum(Load.created + Load.updated), 0),
                 func.coalesce(func.sum(Load.refused), 0),
                 func.count().filter(Load.refused > 0),
-                func.max(Load.created_at),
             ).where(*since_then)
         )
     ).one()
+    by_state = dict(
+        (await session.execute(select(Load.state, func.count()).where(*since_then).group_by(Load.state))).all()
+    )
+    newest = await session.scalar(select(Load.id).where(*since_then).order_by(Load.id.desc()).limit(1))
+    last = (await load_refs(session, {newest})).get(newest) if newest is not None else None
     return LoadsSummary(
         loads=row[0],
         running=row[1],
         records_written=row[2],
         rows_refused=row[3],
         loads_with_refusals=row[4],
-        last=row[5],
+        by_state={str(state): n for state, n in by_state.items()},
+        last=last,
     )
 
 

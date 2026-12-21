@@ -244,3 +244,16 @@ async def count_by_kind(session: AsyncSession, owner_id: uuid.UUID) -> dict[str,
 def open_values(connection: Connection, box: SecretBox) -> dict[str, Any]:
     """A connection's settings and decrypted secrets, as one dict for its connector."""
     return {**connection.config, **box.decrypt(connection.secrets)}
+
+
+def database_counts(connection: Connection) -> tuple[int | float, int | float, datetime] | None:
+    """The nodes, relationships and read time last stored on ``connection``; ``None`` until read or when the
+    source reports no such figures."""
+    if connection.last_stats is None or connection.stats_read_at is None:
+        return None
+    stats = Stats.model_validate(connection.last_stats)
+    figures = {f.key: f.value for f in stats.figures}
+    nodes, edges = figures.get("nodes"), figures.get("relationships")
+    if not isinstance(nodes, int | float) or not isinstance(edges, int | float):
+        return None
+    return nodes, edges, connection.stats_read_at

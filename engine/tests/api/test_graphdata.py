@@ -31,10 +31,37 @@ def _settled(client: TestClient, load_id: str, headers: dict[str, str]) -> dict[
 
 
 @pytest.mark.usefixtures("bucket", "air")
+def test_a_model_is_counted_for_its_page(client: TestClient, add_user: Callable[..., Account]) -> None:
+    owner = _bearer(client, add_user("grace"))
+    _model(client, owner)
+    hiding = {"name": "no-countries", "models": ["Air"], "hidden": [{"model": "Air", "type": "Country"}]}
+    assert client.post(f"{GRAPH}/worlds", json=hiding, headers=owner).status_code == 201
+    load = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner).json()
+    client.post(f"{GRAPH}/loads/{load['id']}/run", headers=owner)
+    _settled(client, load["id"], owner)
+
+    counted = client.get(f"{GRAPH}/models/Air/counts", headers=owner).json()
+    nowhere = client.get(f"{GRAPH}/models/Nowhere/counts", headers=owner)
+
+    assert {(c["kind"], c["type"], c["count"]) for c in counted["types"]} == {
+        ("node", "Airport", 2),
+        ("node", "Country", 0),
+        ("edge", "In", 0),
+    }
+    assert (counted["records"], counted["nodes"], counted["edges"], counted["stitches"]) == (2, 2, 0, 0)
+    assert counted["worlds"] == {"seeing": 2, "of": 2, "hidden_in": ["no-countries"]}
+    assert nowhere.status_code == 404
+
+
+REFUSED_RUNWAYS = [{"code": "value.range", "property": "runways", "rows": 1}]  # XXX's runways read "two"
+
+
+@pytest.mark.usefixtures("bucket", "air")
 def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     owner = _bearer(client, add_user("grace"))
+    client.patch("/api/auth/me", json={"display_name": "Grace Hopper"}, headers=owner)
     _model(client, owner)
 
     made = client.post(f"{GRAPH}/loads/upload", params=AIRPORT, content=AIRPORTS, headers=owner)
@@ -61,13 +88,25 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     after = client.get(f"{GRAPH}/loads/{load['id']}", headers=owner).json()
     air_history = client.get(f"{GRAPH}/history", params={"model": "Air"}, headers=owner).json()
 
-    assert made.status_code == 201 and load["state"] == "draft" and load["by"] == "grace"
+    assert (made.status_code, load["state"], load["by"], load["by_name"], load["match_key"]) == (
+        201,
+        "draft",
+        "grace",
+        "Grace Hopper",
+        "code",  # the key of the version it pinned
+    )
     assert load["columns"] == ["code", "name", "runways", "lat", "lon"] and load["type"] == "Airport"
     assert remapped["mapping"]["columns"]["name"] is None and remapped["preview"] is None
     assert (preview["created"], preview["refused"]) == (2, 1)
+    assert (preview["refused_by"], preview["columns_mapped"]) == (REFUSED_RUNWAYS, 4)  # name is not loaded
     assert started.status_code == 202 and started.json()["state"] == "running"
     assert (written["state"], written["created"], written["refused"]) == ("partly", 2, 1)
-    assert (written["written"], written["changes"], written["refused_by_code"]) == (2, 6, {"value.range": 1})
+    assert (written["written"], written["changes"], written["refused_by"], written["columns_mapped"]) == (
+        2,
+        6,
+        REFUSED_RUNWAYS,
+        4,
+    )
     assert [(c["record_key"], c["before"], c["after"]) for c in runways["changes"]] == [
         ("BER", None, 2),
         ("CDG", None, 4),
@@ -77,15 +116,43 @@ def test_an_upload_is_mapped_previewed_run_read_back_and_undone(
     assert refused_csv.text.splitlines()[1].startswith("XXX,Nowhere,two,,,")
     assert the_file.content == AIRPORTS
     assert {(c["type"], c["count"]) for c in type_counts} == {("Airport", 2), ("Country", 0)}
-    assert records["total"] == 2 and [r["key"] for r in records["records"]] == ["BER", "CDG"]
+    assert (records["total"], [r["key"] for r in records["records"]], records["searched"]) == (
+        2,
+        ["BER", "CDG"],
+        ["code", "name"],  # the key and the first other string property
+    )
     assert "name" not in {v["property"] for v in ber["values"]}  # unmapped, so never written
+    assert ber["counts"] == {"values": len(ber["values"]), "edges": 0, "history": 1}  # the tabs, counted
     assert [e["kind"] for e in history] == ["created"]
-    assert (undo_preview["removed"], undo_preview["restored"]) == (2, 0)
-    assert undoing.status_code == 202 and (undone["state"], undone["removed"]) == ("written", 2)
+    assert (
+        undo_preview["removed"],
+        undo_preview["restored"],
+        undoing.status_code,
+        undone["state"],
+        undone["removed"],
+    ) == (
+        2,
+        0,
+        202,
+        "written",
+        2,
+    )
     assert [x["how"] for x in listed.json()["loads"]] == ["undo", "upload"]
     assert load_counts == {"total": 2, "by_model": {"Air": 2}, "by_state": {"written": 1, "undone": 1}}
     assert tiles["loads"] == 1 and tiles["rows_refused"] == 1 and after["state"] == "undone"
-    assert {"load_settled", "load_undone"} <= {e["action"] for e in air_history["events"]}  # the model's loads kept
+    assert (tiles["by_state"], tiles["last"]["id"], tiles["last"]["by"], tiles["last"]["by_name"]) == (
+        {"undone": 1},
+        load["id"],
+        "grace",
+        "Grace Hopper",
+    )
+    # The model's loads kept, each named though no request made it.
+    assert {
+        (e["action"], e["username"], e["name"]) for e in air_history["events"] if e["action"].startswith("load_")
+    } == {
+        ("load_settled", "grace", "Grace Hopper"),
+        ("load_undone", "grace", "Grace Hopper"),
+    }
 
 
 @pytest.mark.usefixtures("bucket", "air")

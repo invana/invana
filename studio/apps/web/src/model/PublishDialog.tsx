@@ -1,13 +1,14 @@
 /**
- * Publish a draft: what it changes against the active version (an edit made
- * and undone shows no change), each edit and who made it, why it cannot be
- * published yet if it cannot, and what the data holds against its rules (a broken
- * rule only warns). Indexes and constraints are not shown: Invana does not
- * change a database's schema.
+ * Publish a draft, as the canvas board *Publish AirRoutes v2* draws it: what it changes against the active version
+ * (an edit made and undone shows no change), every check the engine ran with its outcome
+ * (a refusing one lists what to fix), what reads the model, the required note and whether the draft is breaking.
+ * Every number and verdict is the engine's. Indexes and constraints are not shown: Invana does not change a
+ * database's schema, so an enterprise app draws them in the `publishChanges` slot.
  */
 
 import { type FieldValues, Form, FormField, useForm } from "@invana/forms";
 import {
+	Badge,
 	Button,
 	Dialog,
 	DialogContent,
@@ -17,6 +18,7 @@ import {
 	DialogTitle,
 	Eyebrow,
 	Spinner,
+	StatusDot,
 	Table,
 	TableBody,
 	TableCell,
@@ -26,16 +28,29 @@ import {
 } from "@invana/ui";
 import { useNavigate } from "react-router";
 import { ProblemAlert } from "@/app/ProblemAlert";
-import { when } from "./Health";
-import { describeChange, Who } from "./history";
 import { modelPaths } from "./paths";
 import {
+	type DraftCheck,
 	type ModelInfo,
 	useDraft,
 	useDraftCheck,
-	useVersionChanges,
+	useModelCounts,
 } from "./queries";
 import { useSchemaSlots } from "./SchemaSlots";
+
+/** A staged change's kind, as the board colours it. */
+const KIND_TONE = {
+	added: "success",
+	changed: "warning",
+	removed: "destructive",
+} as const;
+
+/** A check's outcome, as the board colours it. */
+const OUTCOME_TONE = {
+	passed: "success",
+	warns: "warning",
+	refused: "error",
+} as const;
 
 export function PublishDialog({
 	graph,
@@ -48,24 +63,29 @@ export function PublishDialog({
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 }) {
-	const navigate = useNavigate();
 	const PublishChanges = useSchemaSlots().publishChanges;
 	const check = useDraftCheck(graph, model.name, open);
+	const counts = useModelCounts(graph, model.name);
 	const draft = useDraft(graph, model.name);
-	const edits = useVersionChanges(graph, model.name, model.draft, open);
 	const form = useForm<FieldValues>({
 		defaultValues: { publish: { note: "" } },
 	});
 	const { note } = form.watch("publish") as { note: string };
-	const prechecks = check.data?.prechecks ?? [];
-	const refusals = prechecks.filter((c) => c.refuses);
-	const warnings = prechecks.filter((c) => !c.refuses);
+	const refusals = (check.data?.prechecks ?? []).filter((c) => c.refuses);
 	// A draft that stages nothing against the active version is refused (version.nothing_staged).
 	const empty = model.active != null && check.data?.staged.length === 0;
 	const blocked =
 		(check.data?.issues.length ?? 0) > 0 || refusals.length > 0 || empty;
 	// The note is required: why this version, kept on it and in History.
 	const unnoted = note.trim() === "";
+	const stitches = check.data?.checks.find((c) => c.code === "stitches.ends");
+
+	// Why Publish is off, as its tooltip: it never replaces the breaking line in the footer.
+	const reason = empty
+		? `Nothing is staged against v${model.active}: change something, or discard the draft.`
+		: unnoted && !blocked
+			? "Write a note for the history, to publish."
+			: undefined;
 
 	const publish = () =>
 		draft.mutate(
@@ -75,7 +95,7 @@ export function PublishDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-2xl">
+			<DialogContent className="sm:max-w-[760px]">
 				<Form {...form}>
 					<DialogHeader>
 						<DialogTitle>
@@ -93,133 +113,14 @@ export function PublishDialog({
 					) : check.isError ? (
 						<ProblemAlert error={check.error} />
 					) : (
-						<div className="flex max-h-[60vh] flex-col gap-5 overflow-auto">
-							<section className="flex flex-col gap-2">
-								<Eyebrow>
-									What it changes · {check.data.staged.length} · against{" "}
-									{model.active ? `v${model.active}` : "nothing published"}
-								</Eyebrow>
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Change</TableHead>
-											<TableHead>Where</TableHead>
-											<TableHead>Was</TableHead>
-											<TableHead>Becomes</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{check.data.staged.map((c) => (
-											<TableRow key={`${c.kind}:${c.target}:${c.where}`}>
-												<TableCell className="text-muted-foreground">
-													{c.kind}
-												</TableCell>
-												<TableCell className="font-mono">{c.where}</TableCell>
-												<TableCell className="text-muted-foreground">
-													{c.before ?? "—"}
-												</TableCell>
-												<TableCell>{c.after ?? "—"}</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-							</section>
-							<section className="flex flex-col gap-2">
-								<Eyebrow>
-									Edits · {edits.data?.length ?? 0} · each with who made it
-								</Eyebrow>
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>When</TableHead>
-											<TableHead>Change</TableHead>
-											<TableHead>Who</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{(edits.data ?? []).map((c) => {
-											const words = describeChange(c);
-											return (
-												<TableRow key={c.id}>
-													<TableCell className="text-muted-foreground text-sm">
-														{when(c.created_at)}
-													</TableCell>
-													<TableCell>
-														<span className="font-semibold">{words.what}</span>
-														{c.op === "change" && (
-															<span className="text-muted-foreground">
-																{" "}
-																· {words.was} → {words.became}
-															</span>
-														)}
-													</TableCell>
-													<TableCell>
-														<Who
-															name={c.actor}
-															apiKey={c.actor_kind === "api_key"}
-															assistant={c.proposal_id != null}
-														/>
-													</TableCell>
-												</TableRow>
-											);
-										})}
-									</TableBody>
-								</Table>
-							</section>
-
-							{blocked && (
-								<section className="flex flex-col gap-2">
-									<Eyebrow>
-										Fix before publishing ·{" "}
-										{check.data.issues.length + refusals.length}
-									</Eyebrow>
-									<ul className="flex flex-col gap-1 text-destructive text-sm">
-										{check.data.issues.map((i) => {
-											// `where` is the type, or `type.property`: its page is where it is fixed.
-											const owner = i.where.split(".")[0];
-											const found = model.draft_version?.node_types.find(
-												(t) => t.name === owner,
-											);
-											return (
-												<li key={`${i.code}:${i.where}`}>
-													{i.message}
-													{found && (
-														<Button
-															variant="link"
-															size="sm"
-															onClick={() => {
-																onOpenChange(false);
-																navigate(
-																	modelPaths.type(graph, model.name, found.key),
-																);
-															}}
-														>
-															Go to {found.name}
-														</Button>
-													)}
-												</li>
-											);
-										})}
-										{refusals.map((c) => (
-											<li key={`${c.rule}:${c.where}`}>{c.message}</li>
-										))}
-									</ul>
-								</section>
-							)}
-
-							{warnings.length > 0 && (
-								<section className="flex flex-col gap-2">
-									<Eyebrow>The data · {warnings.length}</Eyebrow>
-									<ul className="flex flex-col gap-1 text-sm text-warning">
-										{warnings.map((c) => (
-											<li key={`${c.rule}:${c.where}`}>{c.message}</li>
-										))}
-									</ul>
-									<p className="text-muted-foreground text-sm">
-										The database does not enforce these; publishing goes ahead.
-									</p>
-								</section>
-							)}
+						<div className="flex max-h-[68vh] flex-col gap-5 overflow-auto">
+							<Staged check={check.data} model={model} />
+							<Checks
+								graph={graph}
+								check={check.data}
+								model={model}
+								onClose={() => onOpenChange(false)}
+							/>
 
 							{PublishChanges && (
 								<PublishChanges
@@ -229,6 +130,31 @@ export function PublishDialog({
 								/>
 							)}
 
+							{counts.data && (
+								<section className="flex flex-col gap-2">
+									<Eyebrow>What reads this model</Eyebrow>
+									<ul className="flex flex-col gap-1 text-sm">
+										<li>
+											{counts.data.worlds.seeing} world
+											{counts.data.worlds.seeing === 1 ? " sees" : "s see"}{" "}
+											{model.name}
+										</li>
+										<li>
+											{counts.data.stitches} stitch
+											{counts.data.stitches === 1 ? " ends" : "es end"} here
+											{counts.data.stitches > 0 && stitches && (
+												<span className="text-muted-foreground">
+													,{" "}
+													{stitches.outcome === "passed"
+														? "all kept"
+														: `${stitches.detail} kept`}
+												</span>
+											)}
+										</li>
+									</ul>
+								</section>
+							)}
+
 							<FormField.ObjectField
 								control={form.control}
 								name="publish"
@@ -236,7 +162,7 @@ export function PublishDialog({
 									{
 										name: "note",
 										type: "textarea",
-										label: "Why this version · required",
+										label: "Note for the history",
 										colSpan: 2,
 									},
 								]}
@@ -259,32 +185,150 @@ export function PublishDialog({
 							}}
 						/>
 					)}
-					<DialogFooter>
-						<Button variant="outline" onClick={() => onOpenChange(false)}>
-							Cancel
-						</Button>
-						{empty && (
-							<span className="text-muted-foreground mr-auto self-center text-sm">
-								Nothing is staged against v{model.active}: change something, or
-								discard the draft.
-							</span>
-						)}
-						{unnoted && !blocked && (
-							<span className="text-muted-foreground mr-auto self-center text-sm">
-								Write why this version, to publish: it goes into History.
-							</span>
-						)}
-						<Button
-							onClick={publish}
-							disabled={
-								check.isPending || blocked || unnoted || draft.isPending
+					<DialogFooter className="sm:items-center sm:justify-between">
+						<span
+							className={
+								check.data?.breaking?.breaking
+									? "text-sm text-warning"
+									: "text-muted-foreground text-sm"
 							}
 						>
-							Publish v{model.draft}
-						</Button>
+							{check.data?.breaking?.why}
+						</span>
+						<span className="flex items-center gap-2">
+							<Button variant="outline" onClick={() => onOpenChange(false)}>
+								Cancel
+							</Button>
+							<Button
+								onClick={publish}
+								disabled={
+									check.isPending || blocked || unnoted || draft.isPending
+								}
+								title={reason}
+							>
+								Publish v{model.draft}
+							</Button>
+						</span>
 					</DialogFooter>
 				</Form>
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+/** What the draft changes against the active version, its version numbers as column heads. */
+function Staged({ check, model }: { check: DraftCheck; model: ModelInfo }) {
+	return (
+		<section className="flex flex-col gap-2">
+			<Eyebrow>What changes · {check.staged.length}</Eyebrow>
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead>Change</TableHead>
+						<TableHead>Where</TableHead>
+						<TableHead>
+							{model.active ? `v${model.active}` : "Before"}
+						</TableHead>
+						<TableHead>v{model.draft}</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{check.staged.map((c) => (
+						<TableRow key={`${c.kind}:${c.target}:${c.where}`}>
+							<TableCell>
+								<Badge tone={KIND_TONE[c.kind]} variant="soft" size="xs">
+									{c.kind}
+								</Badge>
+							</TableCell>
+							<TableCell className="font-mono">{c.where}</TableCell>
+							<TableCell className="text-muted-foreground">
+								{c.before ?? "—"}
+							</TableCell>
+							<TableCell>{c.after ?? "—"}</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+		</section>
+	);
+}
+
+/** Every check the engine ran, with its outcome; one that refuses or warns lists what it found under it. */
+function Checks({
+	graph,
+	check,
+	model,
+	onClose,
+}: {
+	graph: string;
+	check: DraftCheck;
+	model: ModelInfo;
+	onClose: () => void;
+}) {
+	const navigate = useNavigate();
+	return (
+		<section className="flex flex-col gap-2">
+			<Eyebrow>Checks</Eyebrow>
+			<ul className="flex flex-col text-sm">
+				{check.checks.map((c) => {
+					const issues = check.issues.filter((i) => i.check === c.code);
+					const found = check.prechecks.filter((p) => p.check === c.code);
+					return (
+						<li key={c.code} className="flex flex-col gap-1 py-1">
+							<span className="flex items-center gap-2">
+								<StatusDot tone={OUTCOME_TONE[c.outcome]} size="xs" />
+								{c.label}
+								<span className="ml-auto text-muted-foreground">
+									{c.detail ?? c.outcome}
+								</span>
+							</span>
+							{(issues.length > 0 || found.length > 0) && (
+								<ul className="flex flex-col gap-1 pl-4">
+									{issues.map((i) => {
+										// `where` is the type, or `type.property`: its page is where it is fixed.
+										const owner = i.where.split(".")[0];
+										const type = model.draft_version?.node_types.find(
+											(t) => t.name === owner,
+										);
+										return (
+											<li
+												key={`${i.code}:${i.where}`}
+												className="text-destructive"
+											>
+												{i.message}
+												{type && (
+													<Button
+														variant="link"
+														size="sm"
+														onClick={() => {
+															onClose();
+															navigate(
+																modelPaths.type(graph, model.name, type.key),
+															);
+														}}
+													>
+														Go to {type.name}
+													</Button>
+												)}
+											</li>
+										);
+									})}
+									{found.map((p) => (
+										<li
+											key={`${p.rule}:${p.where}`}
+											className={
+												p.refuses ? "text-destructive" : "text-warning"
+											}
+										>
+											{p.message}
+										</li>
+									))}
+								</ul>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		</section>
 	);
 }

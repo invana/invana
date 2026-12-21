@@ -8,8 +8,9 @@ so Studio marks the row and an assistant can fix it without parsing prose::
 """
 
 from collections import Counter
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from invana.backend.ontology.models.base import (
     Content,
@@ -22,6 +23,29 @@ from invana.backend.ontology.models.base import (
 )
 from invana.backend.ontology.models.hierarchy import EffectiveType, effective, in_cycle
 
+CheckCode = Literal[
+    "names.unique",
+    "edges.ends",
+    "types.key",
+    "types.shape",
+    "stitches.ends",
+    "worlds.reads",
+    "ranges.fit",
+    "rules.hold",
+]
+"""The checks a draft goes through before publishing, in the order the draft check lists them."""
+
+
+def issue_check(code: str) -> CheckCode:
+    """The check an issue's ``code`` belongs to."""
+    if code == "property.duplicate":
+        return "names.unique"
+    if code == "edge.bad_end":
+        return "edges.ends"
+    if code in ("type.no_key", "type.many_keys"):
+        return "types.key"
+    return "types.shape"
+
 
 class Issue(BaseModel):
     """One reason a version cannot be published."""
@@ -29,6 +53,12 @@ class Issue(BaseModel):
     code: str  # type.*, extends.*, property.* (property.reserved: an _inv_ key), geo.*, edge.bad_end
     where: str  # type, or type.property
     message: str
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def check(self) -> CheckCode:
+        """The check this issue fails."""
+        return issue_check(self.code)
 
 
 INDEX_RANGES = {

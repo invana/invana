@@ -38,12 +38,19 @@ import uuid
 from collections.abc import Callable
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.guard import Guarded
-from invana.backend.connectors.sources.graph.base import IndexChange, IndexInfo, IndexKind, ValueRule
+from invana.backend.connectors.sources.graph.base import (
+    PROFILE_SAMPLE,
+    IndexChange,
+    IndexInfo,
+    IndexKind,
+    ValueRule,
+    ValueType,
+)
 from invana.backend.connectors.sources.graph.tools import LIST_INDEXES, PROFILE_DATA
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.db import utcnow
@@ -68,8 +75,8 @@ from invana.backend.ontology.models.diff import Change, diff
 from invana.backend.ontology.models.hierarchy import effective, flatten
 from invana.backend.ontology.models.schema import NO_SCHEMA, SchemaService, is_read_only
 from invana.backend.ontology.models.store import active_version, require_draft, version_content
-from invana.backend.ontology.models.validate import Issue, validate_content
-from invana.backend.ontology.stitches import remove_dropped_stitches, stitches_dropped_by
+from invana.backend.ontology.models.validate import CheckCode, Issue, validate_content
+from invana.backend.ontology.stitches import remove_dropped_stitches, stitches_dropped_by, stitches_kept_by
 
 CHECK_DRAFT = Feature("check_draft", "Check a draft against the data", (LIST_INDEXES, PROFILE_DATA))
 PUBLISH = Feature("publish", "Publish a model", (LIST_INDEXES, PROFILE_DATA))
@@ -84,7 +91,43 @@ class IndexPlan(BaseModel):
     create: list[IndexInfo] = []
 
 
-Rule = Literal["unique", "shared", "required", "min", "max", "values", "stitch", "world"]
+Rule = Literal["unique", "shared", "required", "min", "max", "values", "stitch", "world", "range"]
+
+RULE_CHECK: dict[Rule, CheckCode] = {
+    "unique": "types.key",
+    "shared": "types.key",
+    "required": "rules.hold",
+    "min": "rules.hold",
+    "max": "rules.hold",
+    "values": "rules.hold",
+    "stitch": "stitches.ends",
+    "world": "worlds.reads",
+    "range": "ranges.fit",
+}
+
+TAKES: dict[Range, set[ValueType]] = {
+    Range.INT: {"int"},
+    Range.FLOAT: {"int", "float"},
+    Range.MONEY: {"int", "float"},
+    Range.BOOL: {"bool"},
+    Range.DATE: {"date"},
+    Range.DATETIME: {"date", "datetime"},
+    Range.STRING: {"string"},
+    Range.ENUM: {"string"},
+    Range.POINT: {"other"},
+}
+"""The sampled value types each range takes; a value of another type does not fit it."""
+
+CHECK_LABELS: dict[CheckCode, str] = {
+    "names.unique": "Every type and property name is unique",
+    "edges.ends": "Every edge type joins types that exist",
+    "types.key": "Every node type has one key",
+    "types.shape": "Every type is well formed",
+    "stitches.ends": "Stitch ends still exist",
+    "worlds.reads": "Worlds still find what they filter on",
+    "ranges.fit": "Sampled data fits the new ranges",
+    "rules.hold": "New rules hold in the data",
+}
 
 
 class Precheck(BaseModel):
@@ -92,9 +135,31 @@ class Precheck(BaseModel):
 
     where: str  # type.property
     rule: Rule
-    count: int  # repeating values for unique, else the nodes breaking the rule
+    count: int  # repeating values for unique, values that do not fit for range, else the nodes breaking the rule
     refuses: bool
     message: str
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def check(self) -> CheckCode:
+        """The check this finding belongs to."""
+        return RULE_CHECK[self.rule]
+
+
+class Check(BaseModel):
+    """One check the draft went through: passed, refused (it cannot be published) or warns (publish goes ahead)."""
+
+    code: CheckCode
+    label: str
+    outcome: Literal["passed", "refused", "warns"]
+    detail: str | None = None  # the engine's words: "4 of 4", "2,000 values read"
+
+
+class Breaking(BaseModel):
+    """Whether publishing the draft breaks what reads the active version, and why, in words."""
+
+    breaking: bool
+    why: str
 
 
 class DraftCheck(BaseModel):
@@ -105,6 +170,8 @@ class DraftCheck(BaseModel):
     issues: list[Issue]
     indexes: IndexPlan
     prechecks: list[Precheck]
+    checks: list[Check]
+    breaking: Breaking | None  # null before the first publish: nothing reads the model yet
 
 
 def wanted_indexes(content: Content) -> set[IndexInfo]:
@@ -287,6 +354,81 @@ def shared_uniques(content: Content) -> list[Precheck]:
     return found
 
 
+async def range_fits(
+    draft: Content, active: Content | None, connector: Guarded | None
+) -> tuple[list[Precheck], int, bool, int]:
+    """Each property whose range the draft changes, its type's nodes sampled with ``profile()`` against the new range.
+
+    Answers what does not fit, how many values were read, whether every node was read (no label hit the sample
+    cap) and how many ranges changed. A property only the draft has is not a range change.
+    """
+    if connector is None or active is None:
+        return [], 0, True, 0
+    found: list[Precheck] = []
+    read, whole, changed = 0, True, 0
+    draft, active = flatten(draft), flatten(active)
+    for t in draft.node_types:
+        before = next((a for a in active.node_types if a.key == t.key), None)
+        if t.abstract or before is None:
+            continue
+        for p in t.properties:
+            was = next((q for q in before.properties if q.name == p.name), None)
+            if was is None or was.range is p.range:
+                continue
+            changed += 1
+            (profile,) = await connector.profile(t.db_label, (p.db_key,))
+            read += sum(profile.types.values())
+            whole = whole and profile.sampled < PROFILE_SAMPLE
+            unfit = {k: n for k, n in profile.types.items() if k not in TAKES[p.range]}
+            if unfit:
+                where, count = f"{t.name}.{p.name}", sum(unfit.values())
+                message = (
+                    f"{where}: {p.range.value}, but {count} of {sum(profile.types.values())} sampled values are "
+                    f"{', '.join(sorted(unfit))}."
+                )
+                found.append(Precheck(where=where, rule="range", count=count, refuses=False, message=message))
+    return found, read, whole, changed
+
+
+def _checks(
+    issues: list[Issue], prechecks: list[Precheck], stitches: tuple[int, int], ranges: tuple[int, bool, bool]
+) -> list[Check]:
+    """Every check, in order, with its outcome: refused by an issue or a refusing precheck, warns on the rest."""
+    kept, total = stitches
+    read, whole, changed = ranges
+    details: dict[CheckCode, str | None] = {
+        "stitches.ends": f"{kept:,} of {total:,}" if total else "none end here",
+        "ranges.fit": "no range changes"
+        if not changed
+        else "no values to read"
+        if read == 0
+        else f"every value read ({read:,})"
+        if whole
+        else f"{read:,} values read",
+    }
+    checks = []
+    for code, label in CHECK_LABELS.items():
+        refused = any(i.check == code for i in issues) or any(c.check == code and c.refuses for c in prechecks)
+        warns = any(c.check == code and not c.refuses for c in prechecks)
+        outcome: Literal["passed", "refused", "warns"] = "refused" if refused else "warns" if warns else "passed"
+        checks.append(Check(code=code, label=label, outcome=outcome, detail=details.get(code)))
+    return checks
+
+
+def _breaking(staged: list[Change], unfit: list[Precheck], ranges_changed: bool) -> Breaking:
+    """Breaking when the draft removes a type or property, or changes a range the sampled data does not fit."""
+    removed = [c.where for c in staged if c.kind == "removed"]
+    if not removed and not unfit:
+        ranges = "every range change can be read from the existing data" if ranges_changed else "no range changes"
+        return Breaking(breaking=False, why=f"Not breaking: nothing removed, and {ranges}.")
+    parts = []
+    if removed:
+        parts.append(f"it removes {', '.join(removed)}")
+    if unfit:
+        parts.append(f"the data does not fit the new range of {', '.join(c.where for c in unfit)}")
+    return Breaking(breaking=True, why=f"Breaking: {'; '.join(parts)}.")
+
+
 @feature(CHECK_DRAFT)
 async def check_draft(
     session: AsyncSession, model: Model, connector: Guarded | None, schema: SchemaService = NO_SCHEMA
@@ -309,12 +451,21 @@ async def check_draft(
     ]
     dropped += await _world_reads_dropped(session, model, flatten(draft_content))
     dropped += shared_uniques(draft_content)
+    unfit, read, whole, changed = await range_fits(draft_content, active_content, connector)
+    staged = diff(active_content, draft_content)
+    issues = validate_content(draft_content)
+    prechecks = await precheck(draft_content, active_content, plan, connector) + dropped + unfit
+    ranges_changed = changed > 0
     return DraftCheck(
         number=draft.number,
-        staged=diff(active_content, draft_content),
-        issues=validate_content(draft_content),
+        staged=staged,
+        issues=issues,
         indexes=plan,
-        prechecks=await precheck(draft_content, active_content, plan, connector) + dropped,
+        prechecks=prechecks,
+        checks=_checks(
+            issues, prechecks, await stitches_kept_by(session, model, draft_content), (read, whole, ranges_changed)
+        ),
+        breaking=_breaking(staged, unfit, ranges_changed) if active_content else None,
     )
 
 

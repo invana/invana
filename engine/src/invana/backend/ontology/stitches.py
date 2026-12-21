@@ -16,11 +16,12 @@ marks it ``removed``, kept for history::
 import json
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import Enum, ForeignKey, or_, select
+from sqlalchemy import DateTime, Enum, ForeignKey, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,12 +29,22 @@ from invana.backend.connectors.guard import Guarded
 from invana.backend.connectors.sources.graph.base import PROFILE_SAMPLE, Join
 from invana.backend.connectors.sources.graph.tools import PROFILE_DATA
 from invana.backend.connectors.tools import Feature, feature
-from invana.backend.core.db import Base, HasId, HasTimestamps
-from invana.backend.core.errors import NotFound
+from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
+from invana.backend.core.errors import InvanaError, NotFound
+from invana.backend.core.logging import get_logger
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.errors import StitchInvalid
 from invana.backend.ontology.models.base import Content, Model, ModelVersion, NodeType, NodeTypeShape
-from invana.backend.ontology.models.store import active_version, actives, draft_version, version_content
+from invana.backend.ontology.models.store import (
+    active_version,
+    actives,
+    draft_version,
+    list_models,
+    version_content,
+    version_view,
+)
+
+log = get_logger(__name__)
 
 CHECK_STITCH = Feature("check_stitch", "Check a stitch against the data", (PROFILE_DATA,))
 SUGGEST_ANCHORS = Feature("suggest_anchors", "Suggest anchor stitches", (PROFILE_DATA,))
@@ -84,6 +95,8 @@ class Stitch(HasId, HasTimestamps, Base):
     crossable: Mapped[bool] = mapped_column(default=True)
     state: Mapped[StitchState] = mapped_column(_enum(StitchState, "ontology_stitch_state"), default=StitchState.ACTIVE)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    crossings: Mapped[int | None]  # edges or matching nodes at the last count; null until counted
+    counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class StitchIn(BaseModel):
@@ -149,6 +162,9 @@ class StitchOut(BaseModel):
     type: str | None
     crossable: bool
     state: StitchState
+    gone: Literal["from", "to"] | None  # a removed stitch: the end that went; null while active
+    crossings: int | None  # edges or matching nodes at the last count; null until counted, 0 is no data
+    counted_at: datetime | None
 
 
 class Suggestion(BaseModel):
@@ -239,6 +255,15 @@ async def check_edge_type(
     return EdgeTypeCheck(holds=join in await connector.joins([data.type]), sampled=PROFILE_SAMPLE)
 
 
+async def _in_active(session: AsyncSession, model_id: uuid.UUID, key: uuid.UUID) -> bool:
+    """Whether the model's active version still has the node type ``key``."""
+    model = await session.get(Model, model_id)
+    version = await active_version(session, model) if model else None
+    if version is None:
+        return False
+    return any(t.key == key for t in (await version_content(session, version)).node_types)
+
+
 async def _out(session: AsyncSession, stitch: Stitch) -> StitchOut:
     async def end(model_id: uuid.UUID, key: uuid.UUID) -> tuple[str, str]:
         model = await session.get(Model, model_id)
@@ -253,6 +278,9 @@ async def _out(session: AsyncSession, stitch: Stitch) -> StitchOut:
 
     from_model, from_type = await end(stitch.from_model_id, stitch.from_type_key)
     to_model, to_type = await end(stitch.to_model_id, stitch.to_type_key)
+    gone: Literal["from", "to"] | None = None
+    if stitch.state is StitchState.REMOVED:
+        gone = "from" if not await _in_active(session, stitch.from_model_id, stitch.from_type_key) else "to"
     return StitchOut(
         id=stitch.id,
         kind=stitch.kind,
@@ -267,6 +295,9 @@ async def _out(session: AsyncSession, stitch: Stitch) -> StitchOut:
         type=stitch.type,
         crossable=stitch.crossable,
         state=stitch.state,
+        gone=gone,
+        crossings=stitch.crossings,
+        counted_at=stitch.counted_at,
     )
 
 
@@ -320,6 +351,7 @@ async def declare_stitch(
         if stitch.name and other.name == stitch.name:
             raise StitchInvalid(f"{graph.name} already has a stitch named {stitch.name!r}.")
     session.add(stitch)
+    await _count(session, stitch, connector)
     await session.flush()
     return await _out(session, stitch)
 
@@ -371,6 +403,12 @@ async def stitches_dropped_by(session: AsyncSession, model: Model, content: Cont
     return [await _out(session, s) for s in await _touching(session, model) if _dropped(s, model, content)]
 
 
+async def stitches_kept_by(session: AsyncSession, model: Model, content: Content) -> tuple[int, int]:
+    """Of the active stitches with an end in ``model``, how many publishing ``content`` keeps, and how many in all."""
+    touching = await _touching(session, model)
+    return sum(not _dropped(s, model, content) for s in touching), len(touching)
+
+
 async def remove_dropped_stitches(session: AsyncSession, model: Model, content: Content) -> None:
     """Mark removed every active stitch whose end in ``model`` is not in ``content``; on publish."""
     for stitch in await _touching(session, model):
@@ -379,13 +417,30 @@ async def remove_dropped_stitches(session: AsyncSession, model: Model, content: 
     await session.flush()
 
 
-@feature(SUGGEST_ANCHORS)
-async def suggest_anchors(session: AsyncSession, graph: Graph, connector: Guarded) -> list[Suggestion]:
-    """Key property pairs in two models whose sampled values overlap by at least half the smaller side.
+async def _suggestable(session: AsyncSession, graph: Graph) -> list[tuple[Model, Content]]:
+    """Every model of ``graph`` with the types suggestions read: its active version's, else, for a model never
+    published, its draft's."""
+    found = []
+    for model in await list_models(session, graph):
+        version = await active_version(session, model) or await draft_version(session, model)
+        if version is not None:
+            found.append((model, await version_view(session, version)))
+    return found
 
-    A pair already joined by an anchor is left out; a relationship stitch between them does not count.
+
+@feature(SUGGEST_ANCHORS)
+async def suggest_anchors(
+    session: AsyncSession, graph: Graph, connector: Guarded, *, model: str | None = None
+) -> list[Suggestion]:
+    """Key property pairs in two models whose sampled values overlap by at least half the smaller side; with
+    ``model``, only the pairs with one side in it.
+
+    A model never published is read by its draft's types. A pair already joined by an anchor is left out; a
+    relationship stitch between them does not count.
     """
-    models = await actives(session, graph)
+    models = await _suggestable(session, graph)
+    if model is not None and not any(m.name == model for m, _ in models):
+        raise NotFound(f"{graph.name} has no model named {model!r}.")
     keyed = [(m, t, key) for m, content in models for t in content.node_types for key in t.properties if key.key]
     values = {
         (m.id, t.key): {_key(v, StitchMatch.EXACT) for v in await connector.distinct_values(t.db_label, key.db_key)}
@@ -401,6 +456,8 @@ async def suggest_anchors(session: AsyncSession, graph: Graph, connector: Guarde
     for i, (m1, t1, k1) in enumerate(keyed):
         for m2, t2, k2 in keyed[i + 1 :]:
             if m1.id == m2.id or {(t1.key, t2.key), (t2.key, t1.key)} & declared:
+                continue
+            if model is not None and model not in (m1.name, m2.name):
                 continue
             left, right = values[(m1.id, t1.key)], values[(m2.id, t2.key)]
             matched = len(left & right)
@@ -419,3 +476,51 @@ async def suggest_anchors(session: AsyncSession, graph: Graph, connector: Guarde
                     )
                 )
     return found
+
+
+async def _count(session: AsyncSession, stitch: Stitch, connector: Guarded) -> None:
+    """Count what ``stitch`` crosses in the database and store it with the time; a database that does not answer,
+    or an end its model's active version no longer has, leaves the last count. A relationship counts its edges of
+    its type between the two labels; an anchor counts the from side's nodes whose ``from_property`` value some
+    to-side node holds as ``to_property``, under its ``match``."""
+    if stitch.kind is StitchKind.RELATIONSHIP and not stitch.type:
+        return
+    ends: list[NodeTypeShape] = []
+    for model_id, key in ((stitch.from_model_id, stitch.from_type_key), (stitch.to_model_id, stitch.to_type_key)):
+        model = await session.get(Model, model_id)
+        version = await active_version(session, model) if model else None
+        found = None
+        if version is not None:
+            found = next((t for t in (await version_content(session, version)).node_types if t.key == key), None)
+        if found is None:
+            return
+        ends.append(found)
+    source, target = ends
+    try:
+        if stitch.kind is StitchKind.RELATIONSHIP and stitch.type:
+            stitch.crossings = await connector.count_edge_type(stitch.type, source.db_label, target.db_label)
+        else:
+            from_key = next((p.db_key for p in source.properties if p.name == stitch.from_property), None)
+            to_key = next((p.db_key for p in target.properties if p.name == stitch.to_property), None)
+            if from_key is None or to_key is None:
+                return
+            stitch.crossings = await connector.count_anchor_matches(
+                source.db_label,
+                from_key,
+                target.db_label,
+                to_key,
+                case_insensitive=stitch.match is StitchMatch.CASE_INSENSITIVE,
+            )
+    except InvanaError as error:
+        log.warning("stitch_count_failed", stitch=str(stitch.id), error=error.detail)
+        return
+    stitch.counted_at = utcnow()
+
+
+async def recount_stitches(session: AsyncSession, graph: Graph, connector: Guarded) -> None:
+    """Count again every active stitch of ``graph``; after a load or a publish."""
+    for stitch in await session.scalars(
+        select(Stitch).where(Stitch.graph_id == graph.id, Stitch.state == StitchState.ACTIVE)
+    ):
+        await _count(session, stitch, connector)
+    await session.flush()

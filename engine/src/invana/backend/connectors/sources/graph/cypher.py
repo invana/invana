@@ -413,6 +413,21 @@ class CypherConnector(GraphConnector):
         )
         return records[0]["c"]
 
+    async def count_anchor_matches(
+        self, from_label: str, from_key: str, to_label: str, to_key: str, *, case_insensitive: bool = False
+    ) -> int:
+        def compared(value: str) -> str:  # text lower-cased, other values as they are; valueType reads on both
+            if not case_insensitive:
+                return value
+            return f"CASE WHEN valueType({value}) STARTS WITH 'STRING' THEN toLower({value}) ELSE {value} END"
+
+        theirs, ours = f"b.{quote(to_key)}", f"a.{quote(from_key)}"
+        records = await self.run(
+            f"MATCH (b:{quote(to_label)}) WHERE {theirs} IS NOT NULL WITH collect(DISTINCT {compared(theirs)}) AS vs "
+            f"MATCH (a:{quote(from_label)}) WHERE {ours} IS NOT NULL AND {compared(ours)} IN vs RETURN count(a) AS c"
+        )
+        return records[0]["c"]
+
     async def values_by_keys(self, label: str, key: str, values: list[Any]) -> dict[Any, dict[str, Any]]:
         if not values:
             return {}

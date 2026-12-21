@@ -11,6 +11,15 @@
 @import "@invana/styling/themes/presets.css";
 @import "@invana/styling/themes/data-palette.css";
 
+/* The main content's widths (Shell › Main content and the assistant): every page sits in a
+   `@container/main`, and lays out for its own width, never the window's, since the assistant
+   beside it is dragged wider. Under 800px is narrow (no variant); `@compact/main:` from 800px,
+   `@wide/main:` from 1100px (not `full`: that name would turn `w-full` into 1100px). */
+@theme {
+	--container-compact: 800px;
+	--container-wide: 1100px;
+}
+
 /* This app's own sources, named so an app that composes Studio and imports this file
    (Tailwind detects only its own project) generates them too. */
 @source "..";

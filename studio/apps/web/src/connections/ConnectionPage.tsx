@@ -303,6 +303,10 @@ function Advanced({
 	const remove = useDeleteConnection();
 	const forgets =
 		"Invana forgets this connection and its secrets. The source itself is not touched.";
+	const graphsOn = impact.data?.blocked_by.some((b) => b.kind === "graph");
+	const situation = graphsOn
+		? "A Graph needs its database. Move or delete the Graphs first."
+		: forgets;
 	const cancel = () => {
 		setConfirming(false);
 		remove.reset();
@@ -311,18 +315,28 @@ function Advanced({
 		<div className="mx-auto flex min-h-[50vh] w-full max-w-[40rem] flex-col justify-center">
 			{confirming ? (
 				<ConfirmDeleteInline
-					title={`Delete ${connection.name}?`}
-					description={impact.isError ? problemMessage(impact.error) : forgets}
+					title={`Delete connection ${connection.name}?`}
+					description={
+						impact.isError ? problemMessage(impact.error) : situation
+					}
+					blockedNote={
+						graphsOn
+							? "Delete turns on when no Graph is on it."
+							: "Delete turns on when nothing uses it."
+					}
 					goesWith={impact.data?.goes_with.map((g) => ({
 						kind: GOES_WITH[g.kind] ?? g.kind,
 						count: g.count.toLocaleString(),
-						names: g.names.join(" · "),
+						names: g.names.length ? g.names.join(" · ") : "—",
 					}))}
 					blockedBy={impact.data?.blocked_by.map((b) => ({
 						key: `${b.kind}:${b.id}`,
 						name: b.name,
 						kind: b.kind === "graph" ? "Graph" : "LLM default",
-						fix: b.kind === "graph" ? "Open the Graph" : "Change the default",
+						fix:
+							b.kind === "graph"
+								? "Delete or re-point it"
+								: "Change the default",
 						onSelect: () =>
 							b.kind === "graph"
 								? navigate(`/g/${encodeURIComponent(b.name)}/model`)
@@ -352,7 +366,7 @@ function Advanced({
 }
 
 const GOES_WITH: Record<string, string> = {
-	sign_in: "Sign-ins",
+	sign_in: "Sign-in tokens",
 	llm: "LLMs",
 	tool: "Tool switches",
 	storage_setting: "Storage settings",

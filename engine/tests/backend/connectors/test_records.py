@@ -154,3 +154,56 @@ def test_missing_records_and_ends_are_returned_never_written_and_a_scope_hides_a
     assert seen["no_end"] == [EdgeRow(source="BER", target="XX")] and seen["no_edge"] == seen["no_end"]
     assert seen["edges"] == []
     assert seen["scoped"] == [] and seen["scoped_count"] == 0 and seen["count"] == 1
+
+
+ANCHORED_AIRPORTS = [
+    {"code": "BER", "city": "Berlin"},
+    {"code": "TXL", "city": "BERLIN"},
+    {"code": "MUC", "city": "munich"},
+    {"code": "JFK", "city": 7},
+    {"code": "CDG"},
+]
+CAPITALS = [
+    {"iso": "DE", "capital": "Berlin"},
+    {"iso": "FR", "capital": "Paris"},
+    {"iso": "XX", "capital": 7},
+    {"iso": "YY", "capital": "MUNICH"},
+    {"iso": "ZZ"},
+]
+
+
+def test_anchor_matches_are_the_from_nodes_whose_value_the_to_side_holds(kind: str) -> None:
+    async def run() -> tuple[int, int]:
+        graph = _connector(kind)
+        try:
+            await _wipe(graph)
+            await graph.create_nodes(AIRPORT.label, ANCHORED_AIRPORTS)
+            await graph.create_nodes(COUNTRY.label, CAPITALS)
+            exact = await graph.count_anchor_matches(AIRPORT.label, "city", COUNTRY.label, "capital")
+            folded = await graph.count_anchor_matches(
+                AIRPORT.label, "city", COUNTRY.label, "capital", case_insensitive=True
+            )
+            return exact, folded
+        finally:
+            await graph.close()
+
+    # exact: Berlin and 7; folded adds BERLIN and munich; CDG and ZZ hold no value and match nothing
+    assert asyncio.run(run()) == (2, 4)
+
+
+def test_anchor_matches_are_zero_when_no_value_is_held_on_both_sides(kind: str) -> None:
+    async def run() -> tuple[int, int]:
+        graph = _connector(kind)
+        try:
+            await _wipe(graph)
+            await graph.create_nodes(AIRPORT.label, ANCHORED_AIRPORTS)
+            await graph.create_nodes(COUNTRY.label, CAPITALS)
+            exact = await graph.count_anchor_matches(AIRPORT.label, "code", COUNTRY.label, "iso")
+            folded = await graph.count_anchor_matches(
+                AIRPORT.label, "code", COUNTRY.label, "iso", case_insensitive=True
+            )
+            return exact, folded
+        finally:
+            await graph.close()
+
+    assert asyncio.run(run()) == (0, 0)

@@ -1,10 +1,9 @@
 /**
- * Settings › Audit: the person's own security and change events, newest first, a
- * page at a time from the engine: sign-ins, key and connection changes, and what
- * they accepted.
- * It is the access record filtered to them, never the install's, and it holds no
- * tool calls: those are in Tool calls. The table is `AuditTable`, read from
- * `GET /api/access/audit`.
+ * Settings › Activity › Events: every event of the person's own, newest first, a
+ * page at a time from the engine: sign-ins, key and connection changes, what they
+ * accepted, and their tool calls, in one list.
+ * It is the access record filtered to them, never the install's. The table is
+ * `AuditTable`, read from `GET /api/access/events`.
  */
 
 import { SectionHeader } from "@invana/ui";
@@ -16,7 +15,7 @@ export { ACTIONS, muted, time } from "./AuditTable";
 
 /** One page of the signed-in person's own events. */
 async function ownEvents(query: AuditQuery, signal: AbortSignal) {
-	const { data, error } = await api.GET("/api/access/audit", {
+	const { data, error } = await api.GET("/api/access/events", {
 		params: { query },
 		signal,
 	});
@@ -24,14 +23,14 @@ async function ownEvents(query: AuditQuery, signal: AbortSignal) {
 	return data;
 }
 
-export function AuditSection() {
+/** `header`: off when Settings › Activity draws the one header above its switch. */
+export function AuditSection({ header = true }: { header?: boolean }) {
 	return (
 		<div className="space-y-4">
-			<SectionHeader title="Audit" />
+			{header && <SectionHeader title="Events" />}
 			<p className="text-muted-foreground">
-				Your own security and change events: sign-ins, key and connection
-				changes, and what you accepted, newest first. The calls you made are in
-				Tool calls.
+				Your own events: sign-ins, key and connection changes, what you accepted
+				and the tool calls you made, newest first.
 			</p>
 			<AuditTable load={ownEvents} />
 		</div>
