@@ -26,6 +26,7 @@
  */
 import type { ConversationPatch, PatchSource } from "@invana/assistant";
 import type { WorldDefinitionData } from "@invana/ui";
+import { isNoAnswer } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
@@ -39,6 +40,7 @@ import {
 	useState,
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { healthWhenKnown } from "@/app/Disconnected";
 import { explorePaths } from "@/explore/paths";
 import { BUILTINS, type BuiltinKey, builtinOf } from "./builtins";
 import {
@@ -66,6 +68,7 @@ import {
 	type TurnEvent,
 	useStartSession,
 } from "./queries";
+import { STOPPED } from "./stream";
 
 const OPEN_KEY = "invana.assistant.open";
 
@@ -515,17 +518,30 @@ export function AssistantProvider({
 			} catch (e) {
 				log.end();
 				if (controller.signal.aborted) return;
-				setLive((now) =>
-					now
-						? {
-								...now,
-								state: "failed",
-								error: isProblem(e)
-									? e
-									: { code: "unknown", detail: "The answer stopped arriving." },
-							}
-						: now,
-				);
+				const failed = (error: { code: string; detail: string }) =>
+					setLive((now) => (now ? { ...now, state: "failed", error } : now));
+				if (isProblem(e)) failed(e);
+				else if (!isNoAnswer(e)) failed({ code: "unknown", detail: STOPPED });
+				else {
+					// The answer stopped arriving: say so, then what the engine's health check settles on.
+					const checking = {
+						code: "unknown",
+						detail: `${STOPPED} Checking the engine…`,
+					};
+					failed(checking);
+					void healthWhenKnown().then((health) =>
+						setLive((now) =>
+							now?.error === checking
+								? {
+										...now,
+										error: { code: "unknown", detail: `${STOPPED} ${health}` },
+									}
+								: now,
+						),
+					);
+				}
+				// The saved turn and its steps, as the engine kept them.
+				void queryClient.invalidateQueries({ queryKey: assistantKeys.all });
 				return;
 			}
 			log.end();

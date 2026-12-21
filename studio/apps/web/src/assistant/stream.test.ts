@@ -1,3 +1,4 @@
+import { NoAnswerError } from "@invana-studio/api-client";
 import { describe, expect, it } from "vitest";
 import { turnEvents } from "./stream";
 
@@ -21,9 +22,15 @@ describe("turnEvents", () => {
 		expect(await read(done)).toEqual(["step", "done"]);
 	});
 
-	it("fails a stream that ends without done or error, rather than leaving the turn running", async () => {
+	it("fails a stream that ends without done or error as an answer that stopped arriving, and says so", async () => {
 		const cut = stream('event: step\ndata: {"name":"read_global_model"}');
 
-		await expect(read(cut)).rejects.toThrow("The answer stopped arriving.");
+		let told = 0;
+		const reading = async () => {
+			for await (const _ of turnEvents(cut, () => told++));
+		};
+
+		await expect(reading()).rejects.toBeInstanceOf(NoAnswerError);
+		expect(told).toBe(1);
 	});
 });

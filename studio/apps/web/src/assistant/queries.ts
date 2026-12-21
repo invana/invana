@@ -24,7 +24,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { api } from "@/app/session";
+import { api, connection } from "@/app/session";
 import { modelKeys } from "@/model/queries";
 import { turnEvents } from "./stream";
 
@@ -273,7 +273,7 @@ export async function* askTurn(
 		},
 	);
 	if (error !== undefined) throw error;
-	yield* turnEvents(response);
+	yield* turnEvents(response, connection.report);
 }
 
 // ── tool requests ───────────────────────────────────────────────────────────
@@ -307,7 +307,7 @@ export async function* decideRequest(
 					signal,
 				});
 	if (error !== undefined) throw error;
-	yield* turnEvents(response);
+	yield* turnEvents(response, connection.report);
 }
 
 // ── proposals ───────────────────────────────────────────────────────────────

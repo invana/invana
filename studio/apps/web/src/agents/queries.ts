@@ -26,7 +26,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { api } from "@/app/session";
+import { api, connection } from "@/app/session";
 import type { TurnEvent } from "@/assistant/queries";
 import { turnEvents } from "@/assistant/stream";
 
@@ -407,5 +407,5 @@ export async function* runAgent(
 		signal,
 	});
 	if (error !== undefined) fail(error);
-	yield* turnEvents(response);
+	yield* turnEvents(response, connection.report);
 }

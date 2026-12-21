@@ -11,3 +11,7 @@ A turn that breaks fails in place; it is never left running, and a bug is never 
 - **Studio:** a turn's stream that ends without `done` or `error` fails the turn, `The answer stopped
   arriving.`, with the steps it had. Before, the turn stayed `running` and the composer stayed busy until a
   reload. Agent runs read their stream the same way.
+- **An answer that stops arriving asks the engine's health**: the turn reads `The answer stopped arriving.
+  Checking the engine…`, then `… The engine is running.` or `… Can't reach the Invana engine.` (with the banner),
+  and the conversation is read again so the saved turn shows as the engine kept it. Agent runs and request
+  decisions word it the same way.

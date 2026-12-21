@@ -248,6 +248,12 @@ export async function problemWordsWhenKnown(failure: unknown): Promise<string> {
 	return wordsFor(await connection.settled(), failure);
 }
 
+/** The engine's health in a line, once a running check settles: running, or what is down. */
+export async function healthWhenKnown(): Promise<string> {
+	const { outage } = await connection.settled();
+	return outage ? TITLE[outage] : "The engine is running.";
+}
+
 function wordsFor(state: ConnectionState, failure: unknown): string {
 	if (!isNoAnswer(failure)) return problemMessage(failure);
 	if (state.outage) return TITLE[state.outage];
