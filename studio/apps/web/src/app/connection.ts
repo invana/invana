@@ -44,7 +44,7 @@ export interface Connection {
 }
 
 /** The waits between checks while down, the last repeated. */
-const WAITS = [10_000, 20_000, 30_000, 60_000];
+export const WAITS = [10_000, 20_000, 30_000, 60_000];
 /** How long after a failed `/health` it is asked again before the engine counts as down. */
 const CONFIRM_AFTER = 2_000;
 /** How long one health call may take. */

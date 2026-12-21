@@ -33,6 +33,8 @@ export interface SessionState {
 	status: "loading" | "signed-in" | "signed-out";
 	user: User | null;
 	accessToken: string | null;
+	/** Why the last restore failed while `loading` (not a 401): the engine's problem or the error; null otherwise. */
+	failure: unknown;
 }
 
 export interface Auth {
@@ -63,15 +65,27 @@ export function createAuth(
 		status: "loading",
 		user: null,
 		accessToken: null,
+		failure: null,
 	}));
 	const signedIn = (token: TokenOut) =>
 		store.setState({
 			status: "signed-in",
 			user: token.user,
 			accessToken: token.access_token,
+			failure: null,
 		});
 	const signedOut = () =>
-		store.setState({ status: "signed-out", user: null, accessToken: null });
+		store.setState({
+			status: "signed-out",
+			user: null,
+			accessToken: null,
+			failure: null,
+		});
+	/** A restore that failed for any reason but a 401: kept while loading, so the page can say why and retry. */
+	const failed = (failure: unknown) => {
+		if (store.getState().status === "loading") store.setState({ failure });
+		return false;
+	};
 	let refreshing: Promise<boolean> | null = null;
 
 	/** Ask the engine to revoke the refresh cookie; whether it did. Clears the pending mark when it did. */
@@ -96,12 +110,16 @@ export function createAuth(
 						})
 					: api
 							.POST("/api/auth/refresh")
-							.then(({ data, response }) => {
-								if (data) signedIn(data);
-								else if (response.status === 401) signedOut();
-								return data !== undefined;
+							.then(({ data, error, response }) => {
+								if (data) {
+									signedIn(data);
+									return true;
+								}
+								if (response.status === 401) signedOut();
+								else failed(error);
+								return false;
 							})
-							.catch(() => false)
+							.catch(failed)
 			).finally(() => {
 				refreshing = null;
 			});

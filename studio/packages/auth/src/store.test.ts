@@ -104,6 +104,27 @@ describe("createAuth", () => {
 		});
 	});
 
+	it("keeps loading and says why when a restore answers 500", async () => {
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: async () =>
+				Response.json(
+					{ code: "internal_error", detail: "boom", request_id: "r9" },
+					{ status: 500 },
+				),
+			getAccessToken: () => null,
+			refresh: async () => false,
+		});
+		const auth = createAuth(api);
+
+		expect(await auth.refresh()).toBe(false);
+
+		expect(auth.store.getState()).toMatchObject({
+			status: "loading",
+			failure: { request_id: "r9" },
+		});
+	});
+
 	it("signs out at once when the engine can't be reached, and revokes on the next load instead of restoring", async () => {
 		const seen: string[] = [];
 		const kept = new Map<string, string>();

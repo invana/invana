@@ -4,7 +4,7 @@
  * | Piece | Shows |
  * |---|---|
  * | `EngineBanner` | the strip above every page in the shell: the outage, the countdown to the next check, **Try now**; `Connected again.` for a moment after |
- * | `EngineGate` | the whole page, when Studio opens while the engine is down and the session cannot be restored yet |
+ * | `EngineGate` | the whole page, when Studio opens and the session cannot be restored yet: the engine is down, or the restore failed while it runs (retried on the same countdown) |
  * | `StaleBadge` | `Stale` at the end of the header's trail while down, for every page: the page keeps what it read |
  * | `useNoAnswerLine` | the words for a call the engine never answered, as far as its health is known |
  *
@@ -21,17 +21,19 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@invana/ui";
-import { isNoAnswer } from "@invana-studio/api-client";
+import { isNoAnswer, problemMessage } from "@invana-studio/api-client";
 import { useAuth } from "@invana-studio/auth";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import {
 	type ReactNode,
+	useCallback,
 	useEffect,
+	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
-import type { ConnectionState, Outage } from "./connection";
-import { connection } from "./session";
+import { type ConnectionState, type Outage, WAITS } from "./connection";
+import { auth, connection } from "./session";
 
 const TITLE: Record<Outage, string> = {
 	engine: "Can't reach the Invana engine.",
@@ -56,14 +58,23 @@ function useSecondsLeft(at: number | null): number | null {
 }
 
 /** `Retrying in 8 s…`, or `Reconnecting…` while a check runs. */
-function useRetryLine(state: ConnectionState): string {
+function useRetryLine(state: {
+	checking: boolean;
+	retryAt: number | null;
+}): string {
 	const seconds = useSecondsLeft(state.retryAt);
 	if (state.checking || seconds === null) return "Reconnecting…";
 	return `Retrying in ${seconds} s…`;
 }
 
 /** Checks at once; disabled, with its reason, while a check runs. */
-function TryNow({ checking }: { checking: boolean }) {
+function TryNow({
+	checking,
+	onClick,
+}: {
+	checking: boolean;
+	onClick: () => void;
+}) {
 	return (
 		// Its own provider: the banner and the whole page sit outside the shell's.
 		<TooltipProvider>
@@ -74,7 +85,7 @@ function TryNow({ checking }: { checking: boolean }) {
 							variant="outline"
 							size="sm"
 							disabled={checking}
-							onClick={connection.tryNow}
+							onClick={onClick}
 						>
 							Try now
 						</Button>
@@ -113,29 +124,94 @@ export function EngineBanner() {
 				<AlertTitle className="mb-0">{TITLE[state.outage]}</AlertTitle>
 				<span className="text-muted-foreground">{line}</span>
 				<span className="ml-auto">
-					<TryNow checking={state.checking} />
+					<TryNow checking={state.checking} onClick={connection.tryNow} />
 				</span>
 			</div>
 		</Alert>
 	);
 }
 
-/** The whole page instead of the app, while the engine is down and the session is still to be restored. */
-export function EngineGate({ children }: { children: ReactNode }) {
-	const { status } = useAuth();
-	const state = useConnection();
-	const line = useRetryLine(state);
-	if (status !== "loading" || !state.outage) return children;
+/** The whole page instead of the app: a title, what went wrong, the countdown and **Try now**. */
+function WholePage({
+	title,
+	detail,
+	line,
+	checking,
+	onTryNow,
+}: {
+	title: string;
+	detail?: string;
+	line: string;
+	checking: boolean;
+	onTryNow: () => void;
+}) {
 	return (
 		<div
 			role="alert"
 			className="flex h-screen flex-col items-center justify-center gap-3 p-6 text-center"
 		>
 			<CircleAlert className="size-8 text-destructive" />
-			<h1 className="text-[22px] font-semibold">{TITLE[state.outage]}</h1>
+			<h1 className="text-[22px] font-semibold">{title}</h1>
+			{detail && <p>{detail}</p>}
 			<p className="text-muted-foreground">{line}</p>
-			<TryNow checking={state.checking} />
+			<TryNow checking={checking} onClick={onTryNow} />
 		</div>
+	);
+}
+
+/**
+ * The whole page while the session cannot be restored: the engine is down (the connection's countdown), or the
+ * restore failed while the engine runs (a 5xx), retried here on the same waits until it is restored or answers 401.
+ */
+export function EngineGate({ children }: { children: ReactNode }) {
+	const { status, failure } = useAuth();
+	const state = useConnection();
+	const line = useRetryLine(state);
+	if (status !== "loading") return children;
+	if (state.outage)
+		return (
+			<WholePage
+				title={TITLE[state.outage]}
+				line={line}
+				checking={state.checking}
+				onTryNow={connection.tryNow}
+			/>
+		);
+	if (failure) return <RestoreFailed failure={failure} />;
+	return children;
+}
+
+/** A restore that failed while the engine runs: the engine's words and reference, retried on the outage's waits. */
+function RestoreFailed({ failure }: { failure: unknown }) {
+	const noAnswer = useNoAnswerLine(failure);
+	const [round, setRound] = useState(0);
+	const [checking, setChecking] = useState(false);
+	const [retryAt, setRetryAt] = useState<number | null>(null);
+	const wait = useRef(0);
+	const retry = useCallback(async (fresh: boolean) => {
+		setRetryAt(null);
+		setChecking(true);
+		await auth.refresh();
+		setChecking(false);
+		wait.current = fresh ? 0 : wait.current + 1;
+		setRound((r) => r + 1);
+	}, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: each round, after a retry that failed, waits once.
+	useEffect(() => {
+		const ms = WAITS[Math.min(wait.current, WAITS.length - 1)];
+		setRetryAt(Date.now() + ms);
+		const id = setTimeout(() => void retry(false), ms);
+		return () => clearTimeout(id);
+	}, [round, retry]);
+	const line = useRetryLine({ checking, retryAt });
+	return (
+		<WholePage
+			title="Your session couldn't be restored."
+			detail={noAnswer ?? problemMessage(failure)}
+			line={line}
+			checking={checking}
+			onTryNow={() => void retry(true)}
+		/>
 	);
 }
 
