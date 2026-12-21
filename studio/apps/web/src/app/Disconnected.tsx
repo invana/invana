@@ -235,14 +235,23 @@ export function StaleBadge() {
  *     {save.isError && <p>{words(save.error)}</p>}
  */
 export function useProblemWords(): (failure: unknown) => string {
-	const { outage, confirming } = useConnection();
-	return useCallback(
-		(failure: unknown) => {
-			if (!isNoAnswer(failure)) return problemMessage(failure);
-			if (outage) return TITLE[outage];
-			if (confirming) return "That request got no answer. Checking the engine…";
-			return "That request failed. The engine is running.";
-		},
-		[outage, confirming],
-	);
+	const state = useConnection();
+	return useCallback((failure: unknown) => wordsFor(state, failure), [state]);
+}
+
+/**
+ * Words a failure once the engine's health is known, for a place that keeps a string it cannot re-word later (the
+ * board's name field): a call with no answer waits for the check already running, so it never says "Checking…".
+ */
+export async function problemWordsWhenKnown(failure: unknown): Promise<string> {
+	if (!isNoAnswer(failure)) return problemMessage(failure);
+	return wordsFor(await connection.settled(), failure);
+}
+
+function wordsFor(state: ConnectionState, failure: unknown): string {
+	if (!isNoAnswer(failure)) return problemMessage(failure);
+	if (state.outage) return TITLE[state.outage];
+	if (state.confirming)
+		return "That request got no answer. Checking the engine…";
+	return "That request failed. The engine is running.";
 }

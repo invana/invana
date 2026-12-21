@@ -40,10 +40,15 @@ describe("createConnection", () => {
 
 		connection.report();
 		expect(connection.get().confirming).toBe(true);
+		const settled = connection.settled();
 		await vi.advanceTimersByTimeAsync(1_999);
 		expect(connection.get().outage).toBeNull();
 		await vi.advanceTimersByTimeAsync(1);
 		expect(connection.get().outage).toBe("engine");
+		expect(await settled).toMatchObject({
+			outage: "engine",
+			confirming: false,
+		});
 
 		health.up = true;
 		await vi.advanceTimersByTimeAsync(10_000);

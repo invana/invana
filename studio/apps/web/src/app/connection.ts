@@ -41,6 +41,8 @@ export interface Connection {
 	report: () => void;
 	/** Check at once, and start the waits again from the first. */
 	tryNow: () => void;
+	/** Resolves once no reported failure is being checked: what the engine's health is, as far as it is known. */
+	settled: () => Promise<ConnectionState>;
 }
 
 /** The waits between checks while down, the last repeated. */
@@ -167,6 +169,17 @@ export function createConnection({
 			return () => listeners.delete(listener);
 		},
 		report: () => void report(),
+		settled: () =>
+			new Promise((resolve) => {
+				const done = () => {
+					if (state.confirming) return false;
+					listeners.delete(listener);
+					resolve(state);
+					return true;
+				};
+				const listener = () => void done();
+				if (!done()) listeners.add(listener);
+			}),
 		tryNow: () => {
 			attempt = 0;
 			void retry();

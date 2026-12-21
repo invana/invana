@@ -7,7 +7,7 @@
  * | Board call | Here |
  * |---|---|
  * | `addType.onPlace` | `place(model, at)` adds the pending card, returns `{ id }` |
- * | `addType.onName` | `name(id, name)` stages the type; the engine's problem message when it refuses |
+ * | `addType.onName` | `name(id, name)` stages the type; the engine's problem message when it refuses, or, with no answer, what the engine's health check settles on |
  * | `addType.onDrop` | `drop(id)` takes the pending card away |
  * | `addType.onIcon` | `icon(id, icon)` draws the icon picked while naming on the pending card |
  *
@@ -24,7 +24,7 @@
 import { typeIconId } from "@invana/canvas-ui";
 import type { GraphData } from "@invana/graph";
 import { useEffect, useState } from "react";
-import { useProblemWords } from "@/app/Disconnected";
+import { problemWordsWhenKnown } from "@/app/Disconnected";
 import { drawnVersion } from "./board";
 import { newNodeType } from "./newNodeType";
 import { type ModelInfo, useDraft, useSetTypeIcon } from "./queries";
@@ -84,7 +84,6 @@ export function usePendingType(
 	models: ModelInfo[],
 	onStaged: (model: string, type: string) => void,
 ) {
-	const words = useProblemWords();
 	const [pending, setPending] = useState<PendingType | null>(null);
 	// The draft of the model the pending type goes into: the dialog's own edit.
 	const draft = useDraft(graph, pending?.model ?? "");
@@ -129,7 +128,7 @@ export function usePendingType(
 					body: newNodeType(name),
 				});
 			} catch (error) {
-				return words(error);
+				return problemWordsWhenKnown(error);
 			}
 			setPending((p) => (p?.id === id ? { ...p, named: name } : p));
 			setIconError(null);
