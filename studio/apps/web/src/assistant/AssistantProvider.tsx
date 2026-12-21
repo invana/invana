@@ -521,11 +521,16 @@ export function AssistantProvider({
 				const failed = (error: { code: string; detail: string }) =>
 					setLive((now) => (now ? { ...now, state: "failed", error } : now));
 				if (isProblem(e)) failed(e);
-				else if (!isNoAnswer(e)) failed({ code: "unknown", detail: STOPPED });
+				else if (!isNoAnswer(e))
+					failed({ code: "assistant.stopped", detail: STOPPED });
 				else {
 					// The answer stopped arriving: say so, then what the engine's health check settles on.
+					const stopped = {
+						code: "assistant.stopped",
+						request_id: e.request_id,
+					};
 					const checking = {
-						code: "unknown",
+						...stopped,
 						detail: `${STOPPED} Checking the engine…`,
 					};
 					failed(checking);
@@ -534,7 +539,7 @@ export function AssistantProvider({
 							now?.error === checking
 								? {
 										...now,
-										error: { code: "unknown", detail: `${STOPPED} ${health}` },
+										error: { ...stopped, detail: `${STOPPED} ${health}` },
 									}
 								: now,
 						),

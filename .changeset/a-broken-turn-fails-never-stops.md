@@ -15,3 +15,6 @@ A turn that breaks fails in place; it is never left running, and a bug is never 
   Checking the engine…`, then `… The engine is running.` or `… Can't reach the Invana engine.` (with the banner),
   and the conversation is read again so the saved turn shows as the engine kept it. Agent runs and request
   decisions word it the same way.
+- **A stopped answer carries its reference and Retry**: `assistant.stopped · reference <request_id>`, and
+  **Retry** asks the same question again. Every alert for a code the spec names now shows the engine's
+  `request_id` beside its code when it has one.

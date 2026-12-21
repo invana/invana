@@ -17,7 +17,10 @@ export async function* turnEvents(
 ): AsyncGenerator<TurnEvent> {
 	const stopped = (cause?: unknown) => {
 		onNoAnswer?.();
-		return new NoAnswerError(cause ?? new Error(STOPPED));
+		return new NoAnswerError(
+			cause ?? new Error(STOPPED),
+			response.headers.get("X-Request-ID"),
+		);
 	};
 	if (!response.body) throw stopped();
 	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

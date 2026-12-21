@@ -87,4 +87,15 @@ describe("a problem as Studio shows it", () => {
 			code: "reference r1",
 		});
 	});
+
+	it("offers Retry on an answer that stopped arriving, with its reference", () => {
+		const alert = problemAlert({
+			code: "assistant.stopped",
+			detail: "The answer stopped arriving. The engine is running.",
+			request_id: "01a2",
+		});
+
+		expect(alert.actions?.map((a) => a.id)).toEqual(["retry"]);
+		expect(alert.code).toBe("assistant.stopped · reference 01a2");
+	});
 });

@@ -34,9 +34,13 @@ const AUTH_PATH = "/api/auth/";
 
 /** A call the engine never answered (network down, timed out, refused): thrown in place of the browser's error. */
 export class NoAnswerError extends Error {
-	constructor(cause: unknown) {
+	/** The engine's id for the request, when it had begun answering (a stream that broke off): its reference. */
+	readonly request_id?: string;
+
+	constructor(cause: unknown, requestId?: string | null) {
 		super(cause instanceof Error ? cause.message : String(cause), { cause });
 		this.name = "NoAnswerError";
+		if (requestId) this.request_id = requestId;
 	}
 }
 
