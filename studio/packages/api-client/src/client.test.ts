@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "./client";
+import { createApiClient, NoAnswerError } from "./client";
 import { problemMessage } from "./problem";
 
 /** A stand-in for the network: 401 until the token is "fresh", and it records every call. */
@@ -75,7 +75,7 @@ describe("createApiClient", () => {
 		});
 
 		await api.GET("/health");
-		await expect(api.GET("/health")).rejects.toThrow("Failed to fetch");
+		await expect(api.GET("/health")).rejects.toBeInstanceOf(NoAnswerError);
 		await api.GET("/health");
 
 		expect(failures).toBe(2);

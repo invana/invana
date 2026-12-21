@@ -6,6 +6,7 @@
  * | `EngineBanner` | the strip above every page in the shell: the outage, the countdown to the next check, **Try now**; `Connected again.` for a moment after |
  * | `EngineGate` | the whole page, when Studio opens while the engine is down and the session cannot be restored yet |
  * | `StaleBadge` | `Stale` beside a page's title while down: the page keeps what it read |
+ * | `useNoAnswerLine` | the words for a call the engine never answered, as far as its health is known |
  *
  * When the engine counts as down is the connection's (`connection.ts`); this file only shows it.
  */
@@ -20,6 +21,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@invana/ui";
+import { isNoAnswer } from "@invana-studio/api-client";
 import { useAuth } from "@invana-studio/auth";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import {
@@ -146,4 +148,16 @@ export function StaleBadge() {
 			Stale
 		</Badge>
 	);
+}
+
+/**
+ * The words for a failure the engine never answered, or null for any other failure: what the health check says,
+ * never more. Checking, then the engine running (the call failed alone) or the engine down (the banner says the rest).
+ */
+export function useNoAnswerLine(failure: unknown): string | null {
+	const { outage, confirming } = useConnection();
+	if (!isNoAnswer(failure)) return null;
+	if (outage) return TITLE[outage];
+	if (confirming) return "That request got no answer. Checking the engine…";
+	return "That request failed. The engine is running.";
 }

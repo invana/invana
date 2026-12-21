@@ -39,6 +39,7 @@ describe("createConnection", () => {
 		});
 
 		connection.report();
+		expect(connection.get().confirming).toBe(true);
 		await vi.advanceTimersByTimeAsync(1_999);
 		expect(connection.get().outage).toBeNull();
 		await vi.advanceTimersByTimeAsync(1);

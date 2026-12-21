@@ -26,6 +26,8 @@ export interface ConnectionState {
 	outage: Outage | null;
 	/** A check is running while down. */
 	checking: boolean;
+	/** A failed call is being checked against the engine's health; nothing is known yet. */
+	confirming: boolean;
 	/** When the next check runs, in epoch ms; null when none is waiting. */
 	retryAt: number | null;
 	/** The engine has just come back; true for a few seconds. */
@@ -67,6 +69,7 @@ export function createConnection({
 	let state: ConnectionState = {
 		outage: null,
 		checking: false,
+		confirming: false,
 		retryAt: null,
 		back: false,
 	};
@@ -75,7 +78,6 @@ export function createConnection({
 		state = { ...state, ...patch };
 		for (const listener of listeners) listener();
 	};
-	let confirming = false;
 	let lastOk = 0;
 	let attempt = 0;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -128,9 +130,13 @@ export function createConnection({
 	}
 
 	const report = async () => {
-		if (state.outage || confirming || Date.now() - lastOk < QUIET_AFTER_OK)
+		if (
+			state.outage ||
+			state.confirming ||
+			Date.now() - lastOk < QUIET_AFTER_OK
+		)
 			return;
-		confirming = true;
+		set({ confirming: true });
 		try {
 			let outage = await check();
 			if (outage === "engine") {
@@ -140,7 +146,7 @@ export function createConnection({
 			if (outage) down(outage);
 			else lastOk = Date.now();
 		} finally {
-			confirming = false;
+			set({ confirming: false });
 		}
 	};
 

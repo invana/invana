@@ -6,7 +6,8 @@
  * retried once with the new token. Calls to `/api/auth/*` are never retried,
  * so a failed sign-in or refresh is returned as it is. A call that gets no
  * answer, or a `5xx`, is told to `onFailure`; what it means (one broken call or
- * an engine that is down) is the caller's to find out.
+ * an engine that is down) is the caller's to find out. A call with no answer
+ * throws `NoAnswerError`.
  *
  *   const api = createApiClient({ baseUrl, getAccessToken, refresh, onFailure });
  *   const { data, error } = await api.GET("/api/auth/me");
@@ -30,6 +31,19 @@ export interface ApiClientOptions {
 }
 
 const AUTH_PATH = "/api/auth/";
+
+/** A call the engine never answered (network down, timed out, refused): thrown in place of the browser's error. */
+export class NoAnswerError extends Error {
+	constructor(cause: unknown) {
+		super(cause instanceof Error ? cause.message : String(cause), { cause });
+		this.name = "NoAnswerError";
+	}
+}
+
+/** Whether a failure is a call the engine never answered. */
+export function isNoAnswer(failure: unknown): failure is NoAnswerError {
+	return failure instanceof NoAnswerError;
+}
 
 /**
  * The client for Studio's `paths`, or for another schema's (`createApiClient<TheirPaths>(…)`) when an app that
@@ -59,8 +73,9 @@ export function createApiClient<P extends {} = paths>(
 			if (response.status >= 500) options.onFailure?.();
 			return response;
 		} catch (error) {
-			if (!request.signal.aborted) options.onFailure?.();
-			throw error;
+			if (request.signal.aborted) throw error;
+			options.onFailure?.();
+			throw new NoAnswerError(error);
 		}
 	};
 

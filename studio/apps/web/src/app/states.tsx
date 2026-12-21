@@ -4,7 +4,7 @@
  * | State | Component |
  * |---|---|
  * | loading | `Loading`: a centred spinner and a visible "Loading…" |
- * | error | `ErrorAlert`: the engine's `detail` and its reference, never read as empty |
+ * | error | `ErrorAlert`: the engine's `detail` and its reference, never read as empty; a call with no answer says what the engine's health says |
  * | not found | `NotFound`: "{Thing} isn't here. It may have been deleted." and a link back |
  * | empty | the kit's `EmptyState` (title, one sentence, the action) |
  * | refused | a disabled control carries its reason, in a tooltip or a sentence beside it |
@@ -20,6 +20,7 @@ import {
 import { problemMessage } from "@invana-studio/api-client";
 import { CircleAlert } from "lucide-react";
 import { Link } from "react-router";
+import { useNoAnswerLine } from "./Disconnected";
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
 	return (
@@ -42,12 +43,13 @@ export function ErrorAlert({
 	title?: string;
 	onRetry?: () => void;
 }) {
+	const noAnswer = useNoAnswerLine(error);
 	return (
 		<Alert variant="destructive" role="alert">
 			<CircleAlert className="size-4" />
 			<AlertTitle>{title}</AlertTitle>
 			<AlertDescription>
-				{problemMessage(error)}
+				{noAnswer ?? problemMessage(error)}
 				{onRetry && (
 					<Button
 						variant="outline"
