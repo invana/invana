@@ -8,6 +8,7 @@
  * | rightSection | the assistant (`AssistantPanel`): the built-in of Explore, Model, Access or Agents, the route's; ⌘J opens and closes it; dragged wider, the tree column and then the views column fold to keep the main content at `MIN_MAIN` (`room.ts`), and come back when it is narrowed or closed |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
+ * | above it all | the strip that says the engine can't be reached (`EngineBanner`); `Stale` ends the header's trail meanwhile (`StaleBadge`) |
  *
  * Inside a Graph it puts the reader's place as they move (`PlaceReporter`).
  *
@@ -75,6 +76,7 @@ import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { useGraphs } from "@/model/queries";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { useCrumbNames } from "./crumbNames";
+import { EngineBanner, StaleBadge } from "./Disconnected";
 import { GraphSwitcher } from "./GraphSwitcher";
 // import { InvanaMark } from "./InvanaMark"; — the header mark is commented out below
 import { PlaceReporter } from "./placeQueries";
@@ -369,6 +371,7 @@ function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 					</Breadcrumb>
 				</>
 			)}
+			<StaleBadge />
 		</div>
 	);
 }
@@ -466,83 +469,87 @@ function Frame({
 	}, [assistant.open, panelWidth, keepWidth]);
 
 	return (
-		<AppLayoutV2
-			header={{
-				className: "!h-[45px] px-2",
-				left: <HeaderLeft crumbs={crumbs} />,
-				right: (
-					<div className="flex items-center gap-2">
-						<Search />
-						{graph && <RunningButton graph={graph} />}
-						<SetupChip />
-						<AssistantButton />
-					</div>
-				),
-			}}
-			footer={{
-				className: "px-0",
-				center: <StatusBar graph={graph} />,
-			}}
-			leftNav={
-				nav
-					? {
-							...nav,
-							className: "px-1.5",
-							bottomNavItems: [...(nav.bottomNavItems ?? []), ...account],
-							expanded: railOpen,
-							onExpandedChange: (next: boolean) => {
-								if (next) setAuto((now) => ({ ...now, rail: false }));
-								setExpanded(next);
-							},
-							toggle: {
-								expandIcon: PanelLeftOpen,
-								collapseIcon: PanelLeftClose,
-								expandLabel: "Expand",
-								collapseLabel: "Collapse",
-								shortcut: "⌘B",
-							},
-						}
-					: undefined
-			}
-			treeHidden={treeHidden || auto.tree}
-			onTreeHiddenChange={(hidden) => {
-				if (!hidden) setAuto((now) => ({ ...now, tree: false }));
-				setTreeHidden(hidden);
-			}}
-			leftSection={
-				useTree
-					? {
-							defaultSize: "280px",
-							content: <TreeColumn key={hookId(useTree)} useTree={useTree} />,
-						}
-					: undefined
-			}
-			mainSection={{
-				content: (
-					<div ref={mainRef} className="@container/main h-full">
-						<Outlet />
-					</div>
-				),
-			}}
-			rightSection={
-				assistant.open
-					? {
-							defaultSize: `${asst.width}px`,
-							minSize: `${asst.bounds.min}px`,
-							maxSize: `${asst.bounds.max}px`,
-							content: (
-								// Measures the kit's panel box (the parent), whose width is the one dragged.
-								<div
-									ref={(el) => panelRef(el?.parentElement ?? null)}
-									className="h-full"
-								>
-									<AssistantPanel />
-								</div>
-							),
-						}
-					: undefined
-			}
-		/>
+		<div className="flex h-screen flex-col">
+			<EngineBanner />
+			<AppLayoutV2
+				className="h-auto min-h-0 flex-1"
+				header={{
+					className: "!h-[45px] px-2",
+					left: <HeaderLeft crumbs={crumbs} />,
+					right: (
+						<div className="flex items-center gap-2">
+							<Search />
+							{graph && <RunningButton graph={graph} />}
+							<SetupChip />
+							<AssistantButton />
+						</div>
+					),
+				}}
+				footer={{
+					className: "px-0",
+					center: <StatusBar graph={graph} />,
+				}}
+				leftNav={
+					nav
+						? {
+								...nav,
+								className: "px-1.5",
+								bottomNavItems: [...(nav.bottomNavItems ?? []), ...account],
+								expanded: railOpen,
+								onExpandedChange: (next: boolean) => {
+									if (next) setAuto((now) => ({ ...now, rail: false }));
+									setExpanded(next);
+								},
+								toggle: {
+									expandIcon: PanelLeftOpen,
+									collapseIcon: PanelLeftClose,
+									expandLabel: "Expand",
+									collapseLabel: "Collapse",
+									shortcut: "⌘B",
+								},
+							}
+						: undefined
+				}
+				treeHidden={treeHidden || auto.tree}
+				onTreeHiddenChange={(hidden) => {
+					if (!hidden) setAuto((now) => ({ ...now, tree: false }));
+					setTreeHidden(hidden);
+				}}
+				leftSection={
+					useTree
+						? {
+								defaultSize: "280px",
+								content: <TreeColumn key={hookId(useTree)} useTree={useTree} />,
+							}
+						: undefined
+				}
+				mainSection={{
+					content: (
+						<div ref={mainRef} className="@container/main h-full">
+							<Outlet />
+						</div>
+					),
+				}}
+				rightSection={
+					assistant.open
+						? {
+								defaultSize: `${asst.width}px`,
+								minSize: `${asst.bounds.min}px`,
+								maxSize: `${asst.bounds.max}px`,
+								content: (
+									// Measures the kit's panel box (the parent), whose width is the one dragged.
+									<div
+										ref={(el) => panelRef(el?.parentElement ?? null)}
+										className="h-full"
+									>
+										<AssistantPanel />
+									</div>
+								),
+							}
+						: undefined
+				}
+			/>
+		</div>
 	);
 }
 

@@ -26,6 +26,7 @@
  */
 import type { ConversationPatch, PatchSource } from "@invana/assistant";
 import type { WorldDefinitionData } from "@invana/ui";
+import { isNoAnswer } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
@@ -39,6 +40,7 @@ import {
 	useState,
 } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { healthWhenKnown } from "@/app/Disconnected";
 import { explorePaths } from "@/explore/paths";
 import { BUILTINS, type BuiltinKey, builtinOf } from "./builtins";
 import {
@@ -66,6 +68,7 @@ import {
 	type TurnEvent,
 	useStartSession,
 } from "./queries";
+import { STOPPED } from "./stream";
 
 const OPEN_KEY = "invana.assistant.open";
 
@@ -449,6 +452,8 @@ export function AssistantProvider({
 			abort.current = controller;
 			const tools = [...turn.tools];
 			const blocks = [...turn.blocks];
+			/** How long the turn has run: what a turn that failed while streaming took. */
+			const ran = () => Date.now() - Date.parse(turn.created_at);
 			/** The answer as it stands, whole: how a settled or refused turn is drawn in place. */
 			const settle = (now: PanelTurn): ConversationPatch => {
 				const {
@@ -505,27 +510,51 @@ export function AssistantProvider({
 								blocks,
 								state: "failed",
 								error: e.data,
+								took_ms: ran(),
 							}),
 						);
 						setLive((now) =>
-							now ? { ...now, state: "failed", error: e.data } : now,
+							now
+								? { ...now, state: "failed", error: e.data, took_ms: ran() }
+								: now,
 						);
 					}
 				}
 			} catch (e) {
 				log.end();
 				if (controller.signal.aborted) return;
-				setLive((now) =>
-					now
-						? {
-								...now,
-								state: "failed",
-								error: isProblem(e)
-									? e
-									: { code: "unknown", detail: "The answer stopped arriving." },
-							}
-						: now,
-				);
+				const took_ms = ran();
+				const failed = (error: { code: string; detail: string }) =>
+					setLive((now) =>
+						now ? { ...now, state: "failed", error, took_ms } : now,
+					);
+				if (isProblem(e)) failed(e);
+				else if (!isNoAnswer(e))
+					failed({ code: "assistant.stopped", detail: STOPPED });
+				else {
+					// The answer stopped arriving: say so, then what the engine's health check settles on.
+					const stopped = {
+						code: "assistant.stopped",
+						request_id: e.request_id,
+					};
+					const checking = {
+						...stopped,
+						detail: `${STOPPED} Checking the engine…`,
+					};
+					failed(checking);
+					void healthWhenKnown().then((health) =>
+						setLive((now) =>
+							now?.error === checking
+								? {
+										...now,
+										error: { ...stopped, detail: `${STOPPED} ${health}` },
+									}
+								: now,
+						),
+					);
+				}
+				// The saved turn and its steps, as the engine kept them.
+				void queryClient.invalidateQueries({ queryKey: assistantKeys.all });
 				return;
 			}
 			log.end();

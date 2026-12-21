@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
+import { EngineGate } from "@/app/Disconnected";
 import { queryClient } from "@/app/query";
 import { routes } from "@/app/routes";
 import { auth } from "@/app/session";
@@ -18,7 +19,9 @@ createRoot(root).render(
 		<ThemeProvider defaultTheme="default" defaultMode="system">
 			<QueryClientProvider client={queryClient}>
 				<AuthProvider auth={auth}>
-					<RouterProvider router={router} />
+					<EngineGate>
+						<RouterProvider router={router} />
+					</EngineGate>
 				</AuthProvider>
 			</QueryClientProvider>
 		</ThemeProvider>

@@ -72,6 +72,108 @@ describe("createAuth", () => {
 		);
 	});
 
+	it("says the engine can't be reached when a sign-in gets no answer", async () => {
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: async () => {
+				throw new TypeError("Failed to fetch");
+			},
+			getAccessToken: () => null,
+			refresh: async () => false,
+		});
+
+		expect(await createAuth(api).signIn("ada", "right-password")).toBe(
+			"Can't reach the Invana engine.",
+		);
+	});
+
+	it("keeps the session when a refresh gets no answer or a 5xx", async () => {
+		const answers: (() => Promise<Response>)[] = [
+			async () =>
+				Response.json({
+					access_token: "token",
+					token_type: "bearer",
+					expires_in: 900,
+					user,
+				}),
+			async () => new Response(null, { status: 502 }),
+			async () => {
+				throw new TypeError("Failed to fetch");
+			},
+		];
+		let auth: ReturnType<typeof createAuth> | undefined;
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: () => (answers.shift() as () => Promise<Response>)(),
+			getAccessToken: () => auth?.getAccessToken() ?? null,
+			refresh: () => auth?.refresh() ?? Promise.resolve(false),
+		});
+		auth = createAuth(api);
+		await auth.signIn("ada", "right-password");
+
+		expect(await auth.refresh()).toBe(false);
+		expect(await auth.refresh()).toBe(false);
+		expect(auth.store.getState()).toMatchObject({
+			status: "signed-in",
+			accessToken: "token",
+		});
+	});
+
+	it("keeps loading and says why when a restore answers 500", async () => {
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: async () =>
+				Response.json(
+					{ code: "internal_error", detail: "boom", request_id: "r9" },
+					{ status: 500 },
+				),
+			getAccessToken: () => null,
+			refresh: async () => false,
+		});
+		const auth = createAuth(api);
+
+		expect(await auth.refresh()).toBe(false);
+
+		expect(auth.store.getState()).toMatchObject({
+			status: "loading",
+			failure: { request_id: "r9" },
+		});
+	});
+
+	it("signs out at once when the engine can't be reached, and revokes on the next load instead of restoring", async () => {
+		const seen: string[] = [];
+		const kept = new Map<string, string>();
+		const storage = {
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => void kept.set(key, value),
+			removeItem: (key: string) => void kept.delete(key),
+		};
+		let down = true;
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: async (request: Request) => {
+				if (down) throw new TypeError("Failed to fetch");
+				seen.push(new URL(request.url).pathname);
+				return new Response(null, { status: 204 });
+			},
+			getAccessToken: () => null,
+			refresh: async () => false,
+		});
+		const auth = createAuth(api, storage);
+		auth.store.setState({ status: "signed-in", user, accessToken: "token" });
+
+		await auth.signOut();
+		expect(auth.store.getState().status).toBe("signed-out");
+
+		down = false;
+		const reloaded = createAuth(api, storage);
+		expect(await reloaded.refresh()).toBe(false);
+
+		expect(seen).toEqual(["/api/auth/logout"]);
+		expect(reloaded.store.getState().status).toBe("signed-out");
+		expect(kept.size).toBe(0);
+	});
+
 	it("sends one refresh when two are asked for at once, as React's StrictMode does on load", async () => {
 		const seen: string[] = [];
 		const auth = setUp(seen);

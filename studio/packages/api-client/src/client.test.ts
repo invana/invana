@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "./client";
+import { createApiClient, NoAnswerError } from "./client";
 import { problemMessage } from "./problem";
 
 /** A stand-in for the network: 401 until the token is "fresh", and it records every call. */
@@ -53,6 +53,32 @@ describe("createApiClient", () => {
 
 		expect(response.status).toBe(401);
 		expect(calls).toHaveLength(1);
+	});
+
+	it("tells onFailure of a 5xx and of a call with no answer, never of a 4xx", async () => {
+		let failures = 0;
+		const answers: (() => Promise<Response>)[] = [
+			async () => new Response(null, { status: 503 }),
+			async () => {
+				throw new TypeError("Failed to fetch");
+			},
+			async () => Response.json({}, { status: 404 }),
+		];
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: () => (answers.shift() as () => Promise<Response>)(),
+			getAccessToken: () => null,
+			refresh: async () => false,
+			onFailure: () => {
+				failures += 1;
+			},
+		});
+
+		await api.GET("/health");
+		await expect(api.GET("/health")).rejects.toBeInstanceOf(NoAnswerError);
+		await api.GET("/health");
+
+		expect(failures).toBe(2);
 	});
 });
 

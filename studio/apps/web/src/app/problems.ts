@@ -71,6 +71,7 @@ const ROWS: Record<string, Row> = {
 	"access.log_unavailable": { tone: "error", fix: [RETRY] },
 	not_ready: { tone: "info" },
 	"assistant.busy": { tone: "warning", fix: [["stop", "Stop"]] },
+	"assistant.stopped": { tone: "error", fix: [RETRY] },
 	"assistant.board_conversation": { tone: "info" },
 	"board.fork_turn": { tone: "error" },
 	permission_denied: { tone: "error", fix: [SWITCH_ON] },
@@ -178,6 +179,11 @@ export function problemAlert(problem: ProblemLike): AlertOptions {
 		actions: row.fix
 			?.filter(([id]) => named(id, problem))
 			.map(([id, label]) => ({ id: acting(id, problem), label })),
-		code: problem.side ? `${problem.code} · ${problem.side}` : problem.code,
+		code: [
+			problem.side ? `${problem.code} · ${problem.side}` : problem.code,
+			problem.request_id && `reference ${problem.request_id}`,
+		]
+			.filter(Boolean)
+			.join(" · "),
 	};
 }

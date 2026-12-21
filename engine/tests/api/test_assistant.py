@@ -21,6 +21,7 @@ from neo4j import GraphDatabase
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
+from invana.backend.ai import runtime
 from invana.backend.ai.preferences import AssistantPreferences, delete_expired
 from invana.backend.ai.proposals import Proposal, ProposalStep, StepState
 from invana.backend.ai.runtime import Context, begin
@@ -394,6 +395,25 @@ def test_the_gap_before_a_turn_splits_into_the_persons_approval_and_idle(
     assert (third["approval_ms"], third["idle_ms"]) == (0, 13_000)  # an answer with no steps has no approval
     assert got["approving_ms"] is None
     assert still["approving_ms"] and still["approving_ms"] > 0  # a step is still open
+
+
+def test_a_bug_mid_turn_ends_the_stream_with_an_error_and_the_turn_is_failed_never_stopped(
+    client: TestClient, add_user: Callable[..., Account], airports: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, _, analyst = _setup(client, add_user)
+    session = _start(client, analyst).json()
+
+    async def a_bug(*_: Any, **__: Any) -> None:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(runtime, "_llm_step", a_bug)
+    events = _events(client, f"{SESSIONS}/{session['id']}/turns", analyst, "Name the models.")
+    kept = client.get(f"{SESSIONS}/{session['id']}", headers=analyst).json()
+
+    kind, error = events[-1]
+    assert kind == "error" and error["code"] == "internal_error" and error["request_id"]
+    assert error["detail"] == "An unexpected error occurred."  # the bug's own words never reach the person
+    assert [t["state"] for t in kept["turns"]] == ["failed"]
 
 
 def test_a_person_keeps_their_sessions_for_90_days_unless_they_say_otherwise(

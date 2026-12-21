@@ -24,8 +24,8 @@ import {
 	useForm,
 } from "@invana/forms";
 import { Button, CheckResult } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import {
 	type Connection,
 	useSignInState,
@@ -47,6 +47,7 @@ export function SignInPanel({
 	/** Unsaved settings: the finished sign-in to save with them, or null. */
 	onSignedIn?: (pendingId: string | null) => void;
 }) {
+	const words = useProblemWords();
 	const start = useStartSignIn();
 	const signOut = useSignOut();
 	const [pendingId, setPendingId] = useState<string | null>(null);
@@ -195,7 +196,7 @@ export function SignInPanel({
 			)}
 			{(start.error || signOut.error) && (
 				<p role="alert" className="text-destructive">
-					{problemMessage(start.error ?? signOut.error)}
+					{words(start.error ?? signOut.error)}
 				</p>
 			)}
 		</div>

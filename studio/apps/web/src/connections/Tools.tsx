@@ -38,9 +38,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useMarked } from "./marked";
 import { type ToolInfo, useCallTool, useToolAccess, useTools } from "./queries";
@@ -104,6 +104,7 @@ function Try({
 	tool: ToolInfo;
 	onClose: () => void;
 }) {
+	const words = useProblemWords();
 	const schema = tool.input_schema as Schema;
 	const properties = Object.entries(schema.properties ?? {}).map(
 		([name, property]) => [name, resolve(property)] as const,
@@ -176,7 +177,7 @@ function Try({
 							/>
 							{(invalid || call.isError) && (
 								<p role="alert" className="text-destructive">
-									{invalid ?? problemMessage(call.error)}
+									{invalid ?? words(call.error)}
 								</p>
 							)}
 							{call.data && (

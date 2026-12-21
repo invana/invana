@@ -7,7 +7,7 @@
  * | Board call | Here |
  * |---|---|
  * | `addType.onPlace` | `place(model, at)` adds the pending card, returns `{ id }` |
- * | `addType.onName` | `name(id, name)` stages the type; the engine's problem message when it refuses |
+ * | `addType.onName` | `name(id, name)` stages the type; the engine's problem message when it refuses, or, with no answer, what the engine's health check settles on |
  * | `addType.onDrop` | `drop(id)` takes the pending card away |
  * | `addType.onIcon` | `icon(id, icon)` draws the icon picked while naming on the pending card |
  *
@@ -23,8 +23,8 @@
 
 import { typeIconId } from "@invana/canvas-ui";
 import type { GraphData } from "@invana/graph";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useState } from "react";
+import { problemWordsWhenKnown } from "@/app/Disconnected";
 import { drawnVersion } from "./board";
 import { newNodeType } from "./newNodeType";
 import { type ModelInfo, useDraft, useSetTypeIcon } from "./queries";
@@ -128,7 +128,7 @@ export function usePendingType(
 					body: newNodeType(name),
 				});
 			} catch (error) {
-				return problemMessage(error);
+				return problemWordsWhenKnown(error);
 			}
 			setPending((p) => (p?.id === id ? { ...p, named: name } : p));
 			setIconError(null);

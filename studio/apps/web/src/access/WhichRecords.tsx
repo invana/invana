@@ -29,9 +29,9 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { ChevronDown, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import { Loading } from "@/app/states";
 import { StepPanel } from "./parts";
 import {
@@ -126,6 +126,7 @@ export function WhichRecords({
 	/** Left out: read-only. */
 	onChange?: (next: PolicyIn) => void;
 }) {
+	const problemWords = useProblemWords();
 	const where =
 		value.records.find((r) => r.graph === graph && r.type === type)?.where ??
 		[];
@@ -222,7 +223,7 @@ export function WhichRecords({
 				</div>
 				{count.isError && (
 					<span role="alert" className="text-destructive text-sm">
-						{problemMessage(count.error)}
+						{problemWords(count.error)}
 					</span>
 				)}
 				{
@@ -307,6 +308,7 @@ export function RecordPreview({
 	/** An agent the policy is the job of: the title says it is what that agent gets. */
 	agent?: string;
 }) {
+	const problemWords = useProblemWords();
 	const [picked, setPicked] = useState(0);
 	const at = types[Math.min(picked, types.length - 1)];
 	const preview = usePreview(value, at?.graph ?? "", at?.type ?? "");
@@ -337,7 +339,7 @@ export function RecordPreview({
 		>
 			{preview.isError ? (
 				<p role="alert" className="text-destructive text-sm">
-					{problemMessage(preview.error)}
+					{problemWords(preview.error)}
 				</p>
 			) : !preview.data ? (
 				<Loading />

@@ -19,11 +19,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Info } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ModeBadge, type ToolMode } from "@/access/parts";
+import { useProblemWords } from "@/app/Disconnected";
 import { Note } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { ownLlm } from "./parts";
@@ -38,6 +38,7 @@ import {
 } from "./queries";
 
 export function SkillsTab({ agent }: { agent: Agent }) {
+	const words = useProblemWords();
 	const skills = useSkills();
 	const save = useSaveAgent(agent.id);
 	const llms = useLlmChoices(agent.id);
@@ -158,7 +159,7 @@ export function SkillsTab({ agent }: { agent: Agent }) {
 			</Note>
 			{save.error && (
 				<p role="alert" className="text-sm text-destructive">
-					{problemMessage(save.error)}
+					{words(save.error)}
 				</p>
 			)}
 			<div className="flex items-center gap-2">

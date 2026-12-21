@@ -23,11 +23,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
 import { agentPaths } from "@/agents/paths";
 import { useAgents } from "@/agents/queries";
+import { useProblemWords } from "@/app/Disconnected";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { Note, PolicyName, TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
@@ -231,6 +231,7 @@ export function AttachedTab({ policy }: { policy: Policy }) {
 
 /** Agents (as a job) and destinations (as a cap), each a checkbox; a toggle attaches or detaches at once. */
 function AttachPanel({ policy }: { policy: Policy }) {
+	const words = useProblemWords();
 	const agents = useAgents();
 	const overview = useOverview();
 	const fits = useAgentFits(policy.id);
@@ -328,7 +329,7 @@ function AttachPanel({ policy }: { policy: Policy }) {
 					</section>
 					{error && (
 						<p role="alert" className="text-destructive text-sm">
-							{problemMessage(error)}
+							{words(error)}
 						</p>
 					)}
 				</div>

@@ -508,7 +508,8 @@ export function answer(turn: PanelTurn, live: LiveState): AnswerTurn {
 		id: `a${turn.n}`,
 		role: "assistant",
 		kind: "answer",
-		state: failed ? "cannot" : STATE[turn.state],
+		// A turn with a problem failed: the footer says so and how long it ran, never "Answered in".
+		state: failed ? "error" : STATE[turn.state],
 		trace:
 			turn.state === "waiting"
 				? [

@@ -9,8 +9,8 @@
  */
 
 import { ApprovalCard } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import { approvalOf, type PanelRequest } from "@/assistant/conversation";
 import { decideRequest, type Reply, type TurnEvent } from "@/assistant/queries";
 
@@ -23,9 +23,10 @@ export function RequestCard({
 	onEvent?: (event: TurnEvent) => void;
 	onSettled?: () => void;
 }) {
+	const words = useProblemWords();
 	const [decided, setDecided] = useState<PanelRequest | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<unknown>(null);
 	const shown = decided ?? request;
 	const card = approvalOf(shown);
 
@@ -47,7 +48,7 @@ export function RequestCard({
 				onEvent?.(e);
 		} catch (e) {
 			setDecided(null);
-			setError(problemMessage(e));
+			setError(e);
 		} finally {
 			setBusy(false);
 			onSettled?.();
@@ -70,9 +71,9 @@ export function RequestCard({
 				onApproveSession={() => decide("session")}
 				onDeny={() => decide("deny")}
 			/>
-			{error && (
+			{error != null && (
 				<p role="alert" className="text-destructive text-sm">
-					{error}
+					{words(error)}
 				</p>
 			)}
 		</div>

@@ -22,7 +22,6 @@ import {
 	PropertyList,
 	PropertyRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, Server, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -30,6 +29,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Named, PlaceTag } from "@/access/parts";
 import { accessPaths } from "@/access/paths";
 import { useCrumbName } from "@/app/crumbNames";
+import { useProblemWords } from "@/app/Disconnected";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { count } from "@/app/PageTitle";
 import { PageHeader, PolicyName } from "@/app/pageParts";
@@ -459,10 +459,11 @@ function StepPanel({
 	run: RunDetail;
 	onClose: () => void;
 }) {
+	const words = useProblemWords();
 	const fresh = useFreshSignIn();
 	const queries = useQueryClient();
 	const [event, setEvent] = useState<StepEvent | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<unknown>(null);
 	const [fixed, setFixed] = useState<{
 		mode: "ask" | "allow";
 		agents: number;
@@ -488,7 +489,7 @@ function StepPanel({
 			);
 			if (done) setFixed({ mode, agents: done.agents });
 		} catch (e) {
-			setError(problemMessage(e));
+			setError(e);
 		}
 	};
 	// The request a waiting step holds: the run's, while the run waits.
@@ -512,7 +513,7 @@ function StepPanel({
 			const read = await fresh.run(() => readStepEvent(step.id));
 			if (read) setEvent(read);
 		} catch (e) {
-			setError(problemMessage(e));
+			setError(e);
 		}
 	};
 
@@ -707,9 +708,9 @@ function StepPanel({
 					Show what was sent
 				</Button>
 			)}
-			{error && (
+			{error != null && (
 				<p role="alert" className="text-sm text-destructive">
-					{error}
+					{words(error)}
 				</p>
 			)}
 			<Button asChild size="sm" variant="ghost" className="self-start">

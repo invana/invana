@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+	answer,
 	askOf,
 	type EngineStep,
 	exchange,
 	lands,
 	loadRows,
+	NO_LIVE,
 	type PanelRequest,
 	type PanelTurn,
 	requestsByTurn,
@@ -25,6 +27,25 @@ const turn = (limit: PanelTurn["limit"], limit_at: number | null) =>
 		limit,
 		limit_at,
 	}) satisfies PanelTurn;
+
+describe("answer", () => {
+	it("draws a turn with a problem as failed, with the time it ran, never as answered", () => {
+		const failed = answer(
+			{
+				...turn(null, null),
+				state: "failed",
+				took_ms: 2400,
+				error: {
+					code: "assistant.stopped",
+					detail: "The answer stopped arriving.",
+				},
+			},
+			NO_LIVE,
+		);
+
+		expect(failed).toMatchObject({ state: "error", duration: 2400 });
+	});
+});
 
 describe("exchange", () => {
 	it("notes an answer that ended at its limit", () => {

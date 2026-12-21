@@ -23,8 +23,8 @@ import {
 	SelectValue,
 } from "@invana/forms";
 import { Button } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { TableSection } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
@@ -58,6 +58,7 @@ const keyOf = (
 ) => (connection && llm ? choiceKey({ connection_id: connection, llm }) : "");
 
 export function LlmTab({ agent }: { agent: Agent }) {
+	const words = useProblemWords();
 	const llms = useLlmChoices(agent.id);
 	const save = useSaveAgent(agent.id);
 	const fresh = useFreshSignIn();
@@ -173,7 +174,7 @@ export function LlmTab({ agent }: { agent: Agent }) {
 			</div>
 			{save.error && (
 				<p role="alert" className="text-sm text-destructive">
-					{problemMessage(save.error)}
+					{words(save.error)}
 				</p>
 			)}
 			<div className="flex gap-2">

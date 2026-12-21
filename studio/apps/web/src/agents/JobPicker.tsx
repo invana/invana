@@ -9,11 +9,11 @@
  */
 
 import { Button } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { Eye } from "lucide-react";
 import { Link } from "react-router";
 import { ChoiceList } from "@/access/parts";
 import { accessPaths } from "@/access/paths";
+import { useProblemWords } from "@/app/Disconnected";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { ErrorAlert, Loading } from "@/app/states";
 import { type Agent, type Fit, useAttachJob, useFits } from "./queries";
@@ -54,6 +54,7 @@ export function JobPicker({
 	agent: Agent;
 	title?: string;
 }) {
+	const problemWords = useProblemWords();
 	const fits = useFits(agent.id);
 	const attach = useAttachJob(agent.id);
 	const fresh = useFreshSignIn();
@@ -91,7 +92,7 @@ export function JobPicker({
 			)}
 			{failed && (
 				<p role="alert" className="px-1 text-destructive text-sm">
-					{problemMessage(attach.error)}
+					{problemWords(attach.error)}
 				</p>
 			)}
 			<div className="flex flex-wrap items-center gap-2 border-t px-1 pt-2.5">

@@ -33,10 +33,10 @@ import {
 	RecordHeader,
 	Spinner,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { connectorIcon } from "@invana-studio/connector-icons";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import { fieldsOf } from "./fields";
 import {
 	type Connection,
@@ -67,6 +67,7 @@ export function ConnectionForm({
 	/** Back to choose another connector, from the breadcrumb of a new one. */
 	onChange?: () => void;
 }) {
+	const words = useProblemWords();
 	const connector = useConnector(kind);
 	const title = connector.data?.title ?? kind;
 
@@ -92,7 +93,7 @@ export function ConnectionForm({
 			)}
 			{connector.isError ? (
 				<p role="alert" className="text-destructive">
-					{problemMessage(connector.error)}
+					{words(connector.error)}
 				</p>
 			) : connector.isPending ? (
 				<div className="flex justify-center p-8">
@@ -182,6 +183,7 @@ function Fields({
 	onSaved: (id: string) => void;
 	onCancel: () => void;
 }) {
+	const words = useProblemWords();
 	const fields = fieldsOf(connector);
 	const initial = (f: (typeof fields)[number]) => {
 		const raw = f.secret ? "" : String(connection?.config[f.name] ?? f.initial);
@@ -336,7 +338,7 @@ function Fields({
 				)}
 				{(save.error || check.error) && (
 					<p role="alert" className="text-destructive">
-						{problemMessage(save.error ?? check.error)}
+						{words(save.error ?? check.error)}
 					</p>
 				)}
 

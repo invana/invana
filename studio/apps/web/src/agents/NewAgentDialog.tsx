@@ -18,10 +18,10 @@ import {
 	DialogTitle,
 	Eyebrow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { useProblemWords } from "@/app/Disconnected";
 import { Note } from "@/app/pageParts";
 import { ErrorAlert, Loading } from "@/app/states";
 import { choiceKey, LlmTable } from "./parts";
@@ -29,6 +29,7 @@ import { agentPaths } from "./paths";
 import { useCreateAgent, useLlmChoices } from "./queries";
 
 export function NewAgentDialog({ onClose }: { onClose: () => void }) {
+	const words = useProblemWords();
 	const navigate = useNavigate();
 	const llms = useLlmChoices();
 	const create = useCreateAgent();
@@ -126,7 +127,7 @@ export function NewAgentDialog({ onClose }: { onClose: () => void }) {
 						</Note>
 						{create.error && (
 							<p role="alert" className="text-sm text-destructive">
-								{problemMessage(create.error)}
+								{words(create.error)}
 							</p>
 						)}
 					</FieldGroup>
