@@ -8,13 +8,17 @@
 #   docker compose -f docker-compose.e2e.yml --profile memgraph --profile janusgraph up -d --wait
 #
 # Pass the same -f and --profile flags on down/stop.
+#
+# A second copy (e.g. a test run in its own worktree) needs its own container names:
+#   E2E_PREFIX=al-0007-e2e docker compose -p al-0007 -f docker-compose.e2e.yml up -d --wait
+# The host ports are fixed (the tests use them), so only one copy can run at a time.
 
 name: invana-e2e
 
 services:
   neo4j:
     image: neo4j:5-community
-    container_name: invana-e2e-neo4j
+    container_name: ${E2E_PREFIX:-invana-e2e}-neo4j
     ports:
       - "7688:7687" # Bolt
     environment:
@@ -30,7 +34,7 @@ services:
 
   arcadedb:
     image: arcadedata/arcadedb:25.5.1
-    container_name: invana-e2e-arcadedb
+    container_name: ${E2E_PREFIX:-invana-e2e}-arcadedb
     ports:
       - "8184:8182" # Gremlin WebSocket, database "graph"
       - "2481:2480" # HTTP API, for SQL schema commands (indexes)
@@ -49,7 +53,7 @@ services:
   # The TinkerGraph connector's server; the engine and Studio tests use it as kind "tinkergraph".
   tinkergraph:
     image: tinkerpop/gremlin-server:3.8.2
-    container_name: invana-e2e-tinkergraph
+    container_name: ${E2E_PREFIX:-invana-e2e}-tinkergraph
     ports:
       - "8183:8182" # Gremlin WebSocket, TinkerGraph in memory
     # The server binds to the container's own address, not localhost, so the probe dials its hostname.
@@ -62,7 +66,7 @@ services:
 
   postgres:
     image: timescale/timescaledb:latest-pg17
-    container_name: invana-e2e-postgres
+    container_name: ${E2E_PREFIX:-invana-e2e}-postgres
     ports:
       - "5433:5432" # PostgreSQL with TimescaleDB; serves both Postgres kinds
     environment:
@@ -79,7 +83,7 @@ services:
 
   s3:
     image: rustfs/rustfs:1.0.4
-    container_name: invana-e2e-s3
+    container_name: ${E2E_PREFIX:-invana-e2e}-s3
     ports:
       - "9002:9000" # S3 API (RustFS, S3-compatible); the tests create their bucket
     environment:
@@ -96,7 +100,7 @@ services:
 
   ollama:
     image: ollama/ollama:0.32.6
-    container_name: invana-e2e-ollama
+    container_name: ${E2E_PREFIX:-invana-e2e}-ollama
     ports:
       - "11435:11434" # the Ollama API; the LLM tests' small LLM, and an embedding model that takes no tools
     entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 2 && ollama pull qwen2.5:0.5b && ollama pull all-minilm && wait"]
@@ -111,7 +115,7 @@ services:
 
   greenmail:
     image: greenmail/standalone:2.1.3
-    container_name: invana-e2e-greenmail
+    container_name: ${E2E_PREFIX:-invana-e2e}-greenmail
     ports:
       - "3025:3025" # SMTP, no TLS
       - "3143:3143" # IMAP, no TLS
@@ -129,7 +133,7 @@ services:
   # ── Opt-in graph databases ───────────────────────────────────────────────
   memgraph:
     image: memgraph/memgraph:3.2.1
-    container_name: invana-e2e-memgraph
+    container_name: ${E2E_PREFIX:-invana-e2e}-memgraph
     profiles: ["memgraph"]
     ports:
       - "7689:7687" # Bolt, in memory
@@ -143,7 +147,7 @@ services:
 
   janusgraph:
     image: janusgraph/janusgraph:1.1.0
-    container_name: invana-e2e-janusgraph
+    container_name: ${E2E_PREFIX:-invana-e2e}-janusgraph
     profiles: ["janusgraph"]
     ports:
       - "8185:8182" # Gremlin WebSocket, in-memory backend
