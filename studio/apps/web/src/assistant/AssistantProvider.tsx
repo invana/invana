@@ -452,6 +452,8 @@ export function AssistantProvider({
 			abort.current = controller;
 			const tools = [...turn.tools];
 			const blocks = [...turn.blocks];
+			/** How long the turn has run: what a turn that failed while streaming took. */
+			const ran = () => Date.now() - Date.parse(turn.created_at);
 			/** The answer as it stands, whole: how a settled or refused turn is drawn in place. */
 			const settle = (now: PanelTurn): ConversationPatch => {
 				const {
@@ -508,18 +510,24 @@ export function AssistantProvider({
 								blocks,
 								state: "failed",
 								error: e.data,
+								took_ms: ran(),
 							}),
 						);
 						setLive((now) =>
-							now ? { ...now, state: "failed", error: e.data } : now,
+							now
+								? { ...now, state: "failed", error: e.data, took_ms: ran() }
+								: now,
 						);
 					}
 				}
 			} catch (e) {
 				log.end();
 				if (controller.signal.aborted) return;
+				const took_ms = ran();
 				const failed = (error: { code: string; detail: string }) =>
-					setLive((now) => (now ? { ...now, state: "failed", error } : now));
+					setLive((now) =>
+						now ? { ...now, state: "failed", error, took_ms } : now,
+					);
 				if (isProblem(e)) failed(e);
 				else if (!isNoAnswer(e))
 					failed({ code: "assistant.stopped", detail: STOPPED });

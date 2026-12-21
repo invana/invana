@@ -18,3 +18,5 @@ A turn that breaks fails in place; it is never left running, and a bug is never 
 - **A stopped answer carries its reference and Retry**: `assistant.stopped · reference <request_id>`, and
   **Retry** asks the same question again. Every alert for a code the spec names now shows the engine's
   `request_id` beside its code when it has one.
+- **A failed turn's footer says it failed**: `The run failed.` and `Failed after` the time it ran, never
+  `Answered in 0 ms`.
