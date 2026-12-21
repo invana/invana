@@ -8,7 +8,7 @@
  * | rightSection | the assistant (`AssistantPanel`): the built-in of Explore, Model, Access or Agents, the route's; ⌘J opens and closes it; dragged wider, the tree column and then the views column fold to keep the main content at `MIN_MAIN` (`room.ts`), and come back when it is narrowed or closed |
  * | leftNav · leftSection | the views column (every route names one) and the tree column, when the route names it; the account at the column's foot |
  * | footer | the open Graph's status bar (`StatusBar`) |
- * | above it all | the strip that says the engine can't be reached (`EngineBanner`) |
+ * | above it all | the strip that says the engine can't be reached (`EngineBanner`); `Stale` ends the header's trail meanwhile (`StaleBadge`) |
  *
  * Inside a Graph it puts the reader's place as they move (`PlaceReporter`).
  *
@@ -76,7 +76,7 @@ import { NewGraphDialog } from "@/model/NewGraphDialog";
 import { useGraphs } from "@/model/queries";
 import { SettingsModal } from "@/settings/SettingsModal";
 import { useCrumbNames } from "./crumbNames";
-import { EngineBanner } from "./Disconnected";
+import { EngineBanner, StaleBadge } from "./Disconnected";
 import { GraphSwitcher } from "./GraphSwitcher";
 // import { InvanaMark } from "./InvanaMark"; — the header mark is commented out below
 import { PlaceReporter } from "./placeQueries";
@@ -371,6 +371,7 @@ function HeaderLeft({ crumbs }: { crumbs: string[] }) {
 					</Breadcrumb>
 				</>
 			)}
+			<StaleBadge />
 		</div>
 	);
 }

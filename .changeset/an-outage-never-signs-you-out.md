@@ -14,7 +14,7 @@ An engine that can't be reached never signs anyone out; Studio says it is down a
   database.`), counts down to the next check (10, 20, 30, then every 60 s) and offers **Try now**; it checks
   at once when the browser is back online or the tab is shown. Once the engine answers, `Connected again.`
   shows for a moment and the open page reads again.
-- **Pages keep what they read**, marked `Stale` beside their title. Writes stay enabled and fail in place;
+- **Pages keep what they read**, and `Stale` ends the header's trail on every page. Writes stay enabled and fail in place;
   none is sent again by itself.
 - **Opening Studio while the engine is down** shows that on the whole page with the same countdown, never
   the sign-in page; the session is restored once the engine answers.

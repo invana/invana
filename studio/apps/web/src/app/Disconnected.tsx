@@ -5,7 +5,7 @@
  * |---|---|
  * | `EngineBanner` | the strip above every page in the shell: the outage, the countdown to the next check, **Try now**; `Connected again.` for a moment after |
  * | `EngineGate` | the whole page, when Studio opens while the engine is down and the session cannot be restored yet |
- * | `StaleBadge` | `Stale` beside a page's title while down: the page keeps what it read |
+ * | `StaleBadge` | `Stale` at the end of the header's trail while down, for every page: the page keeps what it read |
  * | `useNoAnswerLine` | the words for a call the engine never answered, as far as its health is known |
  *
  * When the engine counts as down is the connection's (`connection.ts`); this file only shows it.
@@ -139,7 +139,7 @@ export function EngineGate({ children }: { children: ReactNode }) {
 	);
 }
 
-/** `Stale` beside a page's title while the engine is down. */
+/** `Stale` at the end of the header's trail while the engine is down: whatever the page shows, it read before. */
 export function StaleBadge() {
 	const { outage } = useConnection();
 	if (!outage) return null;
