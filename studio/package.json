@@ -13,9 +13,9 @@
 		"link:published": "pnpm install --frozen-lockfile --config.optimistic-repeat-install=false"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
+		"@biomejs/biome": "2.6.11",
 		"@vitest/coverage-v8": "5.1.2",
-		"turbo": "^2.10.5",
+		"turbo": "^2.11.17",
 		"vitest": "^5.1.2"
 	}
 }
