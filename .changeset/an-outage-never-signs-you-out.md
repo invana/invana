@@ -20,7 +20,8 @@ An engine that can't be reached never signs anyone out; Studio says it is down a
   the sign-in page; the session is restored once the engine answers.
 - **Sign out works while the engine is down.** It signs out at once; the engine revokes the session
   when it next answers, and a reload never restores it in between.
-- **A call with no answer says what the engine's health says**: `Checking the engine…` while it is
-  checked, then `That request failed. The engine is running.` or `Can't reach the Invana engine.`
+- **A call with no answer says what the engine's health says**, wherever Studio shows an error:
+  `Checking the engine…` while it is checked, then `That request failed. The engine is running.` or
+  `Can't reach the Invana engine.` A sign-in with no answer says the engine can't be reached.
 - **A session restore that fails with a `5xx` no longer spins forever**: the whole page reads `Your session
   couldn't be restored.` with the engine's reference, and retries the restore on the same countdown.

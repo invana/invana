@@ -24,6 +24,7 @@
  * an alert first in an answer that hit it. Its Fix opens the policy with the
  * model added at Metadata only, unsaved.
  */
+
 import {
 	ChatSession,
 	type ChatSessionIcons,
@@ -32,7 +33,7 @@ import {
 	ConversationList,
 } from "@invana/assistant";
 import { Badge, Button, EmptyState } from "@invana/ui";
-import { problemMessage, problemOf } from "@invana-studio/api-client";
+import { problemOf } from "@invana-studio/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	ArrowUp,
@@ -58,6 +59,7 @@ import {
 	useAgents,
 	useLlmChoices,
 } from "@/agents/queries";
+import { useProblemWords } from "@/app/Disconnected";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { type Fix, problemAlert } from "@/app/problems";
 import { explorePaths } from "@/explore/paths";
@@ -401,6 +403,7 @@ export function AssistantPanel() {
 }
 
 function AssistantChat() {
+	const words = useProblemWords();
 	const assistant = useAssistant();
 	const settings = useSettingsRoute();
 	// Boards, records and forks are Explore's and Model's: they always have a Graph.
@@ -821,9 +824,7 @@ function AssistantChat() {
 						title={title}
 						onFork={board ? () => forkAt() : undefined}
 						blocked={hidden.items.length + (problems?.length ?? 0)}
-						error={
-							forkBoard.error ? problemMessage(forkBoard.error) : undefined
-						}
+						error={forkBoard.error ? words(forkBoard.error) : undefined}
 					/>
 				}
 				emptyState={

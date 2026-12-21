@@ -6,7 +6,7 @@
  * | `EngineBanner` | the strip above every page in the shell: the outage, the countdown to the next check, **Try now**; `Connected again.` for a moment after |
  * | `EngineGate` | the whole page, when Studio opens and the session cannot be restored yet: the engine is down, or the restore failed while it runs (retried on the same countdown) |
  * | `StaleBadge` | `Stale` at the end of the header's trail while down, for every page: the page keeps what it read |
- * | `useNoAnswerLine` | the words for a call the engine never answered, as far as its health is known |
+ * | `useProblemWords` | the words for any failure; a call the engine never answered says what its health says |
  *
  * When the engine counts as down is the connection's (`connection.ts`); this file only shows it.
  */
@@ -183,7 +183,7 @@ export function EngineGate({ children }: { children: ReactNode }) {
 
 /** A restore that failed while the engine runs: the engine's words and reference, retried on the outage's waits. */
 function RestoreFailed({ failure }: { failure: unknown }) {
-	const noAnswer = useNoAnswerLine(failure);
+	const words = useProblemWords();
 	const [round, setRound] = useState(0);
 	const [checking, setChecking] = useState(false);
 	const [retryAt, setRetryAt] = useState<number | null>(null);
@@ -207,7 +207,7 @@ function RestoreFailed({ failure }: { failure: unknown }) {
 	return (
 		<WholePage
 			title="Your session couldn't be restored."
-			detail={noAnswer ?? problemMessage(failure)}
+			detail={words(failure)}
 			line={line}
 			checking={checking}
 			onTryNow={() => void retry(true)}
@@ -227,13 +227,22 @@ export function StaleBadge() {
 }
 
 /**
- * The words for a failure the engine never answered, or null for any other failure: what the health check says,
- * never more. Checking, then the engine running (the call failed alone) or the engine down (the banner says the rest).
+ * Words any failure for where the person works: a call the engine never answered says what the health check says
+ * (checking, then the engine running or down), never more; any other failure is `problemMessage`'s. Re-words as the
+ * check moves on, so a component shows `words(error)` at render, never a string kept from the moment it failed.
+ *
+ *     const words = useProblemWords();
+ *     {save.isError && <p>{words(save.error)}</p>}
  */
-export function useNoAnswerLine(failure: unknown): string | null {
+export function useProblemWords(): (failure: unknown) => string {
 	const { outage, confirming } = useConnection();
-	if (!isNoAnswer(failure)) return null;
-	if (outage) return TITLE[outage];
-	if (confirming) return "That request got no answer. Checking the engine…";
-	return "That request failed. The engine is running.";
+	return useCallback(
+		(failure: unknown) => {
+			if (!isNoAnswer(failure)) return problemMessage(failure);
+			if (outage) return TITLE[outage];
+			if (confirming) return "That request got no answer. Checking the engine…";
+			return "That request failed. The engine is running.";
+		},
+		[outage, confirming],
+	);
 }

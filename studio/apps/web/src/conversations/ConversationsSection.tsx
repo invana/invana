@@ -32,7 +32,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import {
 	ChevronDown,
 	ChevronRight,
@@ -43,6 +42,7 @@ import {
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { ago } from "@/app/ago";
+import { useProblemWords } from "@/app/Disconnected";
 import { ErrorAlert, Loading } from "@/app/states";
 import { keptLine, useAssistantPreferences } from "@/assistant/preferences";
 import { stopRun, useAssistantSession } from "@/assistant/queries";
@@ -72,6 +72,7 @@ const STATES = [
 
 /** `header`: off when Settings › Activity draws the one header above its switch. */
 export function ConversationsSection({ header = true }: { header?: boolean }) {
+	const words = useProblemWords();
 	const [filters, setFilters] = useState<ConversationFilters>({
 		q: "",
 		graph: "",
@@ -270,7 +271,7 @@ export function ConversationsSection({ header = true }: { header?: boolean }) {
 										deleting={remove.isPending && confirming === s.id}
 										error={
 											remove.error && confirming === s.id
-												? problemMessage(remove.error)
+												? words(remove.error)
 												: undefined
 										}
 									/>

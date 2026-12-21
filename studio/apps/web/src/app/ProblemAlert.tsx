@@ -5,11 +5,11 @@
  *     {publish.isError && <ProblemAlert error={publish.error} fixes={{ retry: () => publish.mutate(note) }} />}
  *
  * A failure that carries no engine problem, or a code the spec does not name, is the generic error with its
- * reference, as `problemMessage` words it; a call the engine never answered says what its health says (`useNoAnswerLine`).
+ * reference, as `problemMessage` words it; a call the engine never answered says what its health says (`useProblemWords`).
  */
 import { AlertBlock } from "@invana/blocks";
-import { problemMessage, problemOf } from "@invana-studio/api-client";
-import { useNoAnswerLine } from "./Disconnected";
+import { problemOf } from "@invana-studio/api-client";
+import { useProblemWords } from "./Disconnected";
 import { type Fix, isKnown, problemAlert } from "./problems";
 
 export function ProblemAlert({
@@ -21,11 +21,11 @@ export function ProblemAlert({
 	fixes?: Partial<Record<Fix, () => void>>;
 }) {
 	const problem = problemOf(error);
-	const noAnswer = useNoAnswerLine(error);
+	const words = useProblemWords();
 	const spec =
 		problem && isKnown(problem.code)
 			? problemAlert(problem)
-			: { tone: "error" as const, title: noAnswer ?? problemMessage(error) };
+			: { tone: "error" as const, title: words(error) };
 	const offered = spec.actions?.filter((a) => a.id in fixes);
 	return (
 		<AlertBlock

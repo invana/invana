@@ -17,10 +17,9 @@ import {
 	Button,
 	Spinner,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { CircleAlert } from "lucide-react";
 import { Link } from "react-router";
-import { useNoAnswerLine } from "./Disconnected";
+import { useProblemWords } from "./Disconnected";
 
 export function Loading({ label = "Loading…" }: { label?: string }) {
 	return (
@@ -43,13 +42,13 @@ export function ErrorAlert({
 	title?: string;
 	onRetry?: () => void;
 }) {
-	const noAnswer = useNoAnswerLine(error);
+	const words = useProblemWords();
 	return (
 		<Alert variant="destructive" role="alert">
 			<CircleAlert className="size-4" />
 			<AlertTitle>{title}</AlertTitle>
 			<AlertDescription>
-				{noAnswer ?? problemMessage(error)}
+				{words(error)}
 				{onRetry && (
 					<Button
 						variant="outline"

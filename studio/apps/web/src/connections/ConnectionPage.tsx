@@ -23,10 +23,10 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { connectorIcon } from "@invana-studio/connector-icons";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { useProblemWords } from "@/app/Disconnected";
 import { ErrorAlert, Loading, NotFound } from "@/app/states";
 import { ConnectionForm } from "./ConnectionForm";
 import { CATEGORIES, datasetsLabel, type Tab, tabsFor } from "./categories";
@@ -297,6 +297,7 @@ function Advanced({
 	onDeleted: () => void;
 	go: (path: string) => void;
 }) {
+	const words = useProblemWords();
 	const [confirming, setConfirming] = useState(false);
 	const navigate = useNavigate();
 	const impact = useConnectionDeleteImpact(connection.id, confirming);
@@ -316,9 +317,7 @@ function Advanced({
 			{confirming ? (
 				<ConfirmDeleteInline
 					title={`Delete connection ${connection.name}?`}
-					description={
-						impact.isError ? problemMessage(impact.error) : situation
-					}
+					description={impact.isError ? words(impact.error) : situation}
 					blockedNote={
 						graphsOn
 							? "Delete turns on when no Graph is on it."
@@ -344,7 +343,7 @@ function Advanced({
 					}))}
 					confirmName={connection.name}
 					pending={remove.isPending || impact.isPending}
-					error={remove.error ? problemMessage(remove.error) : undefined}
+					error={remove.error ? words(remove.error) : undefined}
 					onCancel={cancel}
 					onConfirm={() =>
 						remove.mutate(connection.id, {

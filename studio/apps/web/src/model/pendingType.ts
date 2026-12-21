@@ -23,8 +23,8 @@
 
 import { typeIconId } from "@invana/canvas-ui";
 import type { GraphData } from "@invana/graph";
-import { problemMessage } from "@invana-studio/api-client";
 import { useEffect, useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import { drawnVersion } from "./board";
 import { newNodeType } from "./newNodeType";
 import { type ModelInfo, useDraft, useSetTypeIcon } from "./queries";
@@ -84,6 +84,7 @@ export function usePendingType(
 	models: ModelInfo[],
 	onStaged: (model: string, type: string) => void,
 ) {
+	const words = useProblemWords();
 	const [pending, setPending] = useState<PendingType | null>(null);
 	// The draft of the model the pending type goes into: the dialog's own edit.
 	const draft = useDraft(graph, pending?.model ?? "");
@@ -128,7 +129,7 @@ export function usePendingType(
 					body: newNodeType(name),
 				});
 			} catch (error) {
-				return problemMessage(error);
+				return words(error);
 			}
 			setPending((p) => (p?.id === id ? { ...p, named: name } : p));
 			setIconError(null);

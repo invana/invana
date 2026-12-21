@@ -10,6 +10,7 @@
  * A node type drawn opens a new board with one canvas panel of up to 25 of its nodes; an edge type, up to 25 of its
  * edges with their end nodes.
  */
+
 import { dataVar } from "@invana/styling/color";
 import {
 	Button,
@@ -19,7 +20,6 @@ import {
 	type TreeItem,
 	type TreeViewProps,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import {
 	ArrowRight,
 	Circle,
@@ -32,6 +32,7 @@ import {
 import { type MouseEvent, type ReactElement, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ago } from "@/app/ago";
+import { useProblemWords } from "@/app/Disconnected";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert } from "@/app/states";
 import { useAssistant } from "@/assistant/AssistantProvider";
@@ -269,6 +270,7 @@ function useBoardsExplorer(): TreeViewProps {
 
 /** The Model explorer: per model, its node types then its edge types, each counted in the World; a click draws 25. */
 function useModelExplorer(): TreeViewProps {
+	const words = useProblemWords();
 	const { graph = "" } = useParams();
 	const { world } = useExploreWorld(graph);
 	const hue = useHues(graph);
@@ -334,7 +336,7 @@ function useModelExplorer(): TreeViewProps {
 				)}
 				{error && (
 					<p role="alert" className="text-destructive px-2 pb-1 text-xs">
-						{problemMessage(error)}
+						{words(error)}
 					</p>
 				)}
 			</>

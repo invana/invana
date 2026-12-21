@@ -72,6 +72,21 @@ describe("createAuth", () => {
 		);
 	});
 
+	it("says the engine can't be reached when a sign-in gets no answer", async () => {
+		const api = createApiClient({
+			baseUrl: "http://engine",
+			fetch: async () => {
+				throw new TypeError("Failed to fetch");
+			},
+			getAccessToken: () => null,
+			refresh: async () => false,
+		});
+
+		expect(await createAuth(api).signIn("ada", "right-password")).toBe(
+			"Can't reach the Invana engine.",
+		);
+	});
+
 	it("keeps the session when a refresh gets no answer or a 5xx", async () => {
 		const answers: (() => Promise<Response>)[] = [
 			async () =>

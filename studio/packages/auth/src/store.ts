@@ -22,6 +22,7 @@
 import {
 	type ApiClient,
 	type components,
+	isNoAnswer,
 	problemMessage,
 } from "@invana-studio/api-client";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -43,7 +44,7 @@ export interface Auth {
 	getAccessToken: () => string | null;
 	/** Renew the session from the refresh cookie; resolves to whether it worked, and only a `401` signs out. */
 	refresh: () => Promise<boolean>;
-	/** Sign in; resolves to null, or the message to show. */
+	/** Sign in; resolves to null, or the message to show (also when the engine gives no answer). */
 	signIn: (username: string, password: string) => Promise<string | null>;
 	/** End the session here at once, and on the engine now or, if it can't be reached, on the next load. */
 	signOut: () => Promise<void>;
@@ -87,6 +88,8 @@ export function createAuth(
 		return false;
 	};
 	let refreshing: Promise<boolean> | null = null;
+	const login = (username: string, password: string) =>
+		api.POST("/api/auth/login", { body: { username, password } });
 
 	/** Ask the engine to revoke the refresh cookie; whether it did. Clears the pending mark when it did. */
 	const revoke = () =>
@@ -126,9 +129,15 @@ export function createAuth(
 			return refreshing;
 		},
 		async signIn(username, password) {
-			const { data, error } = await api.POST("/api/auth/login", {
-				body: { username, password },
-			});
+			let answer: Awaited<ReturnType<typeof login>>;
+			try {
+				answer = await login(username, password);
+			} catch (failure) {
+				// The sign-in page sits outside the shell, so it says so itself; no banner is there to.
+				if (isNoAnswer(failure)) return "Can't reach the Invana engine.";
+				throw failure;
+			}
+			const { data, error } = answer;
 			if (data) {
 				storage?.removeItem(LOGOUT_PENDING);
 				signedIn(data);

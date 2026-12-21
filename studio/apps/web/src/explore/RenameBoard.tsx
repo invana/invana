@@ -4,6 +4,7 @@
  *
  *     <RenameBoard graph={graph} board={board} onClose={() => setRenaming(null)} />
  */
+
 import {
 	FieldGroup,
 	type FieldValues,
@@ -19,7 +20,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
+import { useProblemWords } from "@/app/Disconnected";
 import type { BoardOut } from "./queries";
 import { useRenameBoard } from "./queries";
 
@@ -32,6 +33,7 @@ export function RenameBoard({
 	board: BoardOut;
 	onClose: () => void;
 }) {
+	const words = useProblemWords();
 	const rename = useRenameBoard(graph);
 	const form = useForm<FieldValues>({
 		defaultValues: { board: { title: board.title } },
@@ -66,7 +68,7 @@ export function RenameBoard({
 							/>
 							{rename.error ? (
 								<p role="alert" className="text-sm text-destructive">
-									{problemMessage(rename.error)}
+									{words(rename.error)}
 								</p>
 							) : null}
 							<DialogFooter>

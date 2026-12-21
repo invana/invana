@@ -37,8 +37,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@invana/ui";
-import { problemMessage } from "@invana-studio/api-client";
 import { useState } from "react";
+import { useProblemWords } from "@/app/Disconnected";
 import { ErrorAlert, Loading } from "@/app/states";
 import { useMarked } from "./marked";
 import {
@@ -172,6 +172,7 @@ function Try({
 	llm: LlmInfo;
 	onClose: () => void;
 }) {
+	const words = useProblemWords();
 	const generate = useGenerate(id);
 	const form = useForm<FieldValues>({ defaultValues: { ask: { prompt: "" } } });
 	const prompt = (form.watch("ask.prompt") as string) ?? "";
@@ -211,7 +212,7 @@ function Try({
 							/>
 							{generate.error && (
 								<p role="alert" className="text-destructive">
-									{problemMessage(generate.error)}
+									{words(generate.error)}
 								</p>
 							)}
 							{answer && (
