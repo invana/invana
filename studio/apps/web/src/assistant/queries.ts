@@ -26,6 +26,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "@/app/session";
 import { modelKeys } from "@/model/queries";
+import { turnEvents } from "./stream";
 
 type S = components["schemas"];
 export type SessionOut = S["SessionOut"];
@@ -273,39 +274,6 @@ export async function* askTurn(
 	);
 	if (error !== undefined) throw error;
 	yield* turnEvents(response);
-}
-
-/** A turn's events off its response, as they arrive: an assistant turn's and an agent's run alike. */
-export async function* turnEvents(
-	response: Response,
-): AsyncGenerator<TurnEvent> {
-	if (!response.body) return;
-	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-	let buffer = "";
-	for (;;) {
-		const { value, done } = await reader.read();
-		if (done) break;
-		buffer += value;
-		let end = buffer.indexOf("\n\n");
-		while (end >= 0) {
-			const event = parse(buffer.slice(0, end));
-			buffer = buffer.slice(end + 2);
-			if (event) yield event;
-			end = buffer.indexOf("\n\n");
-		}
-	}
-}
-
-/** One `event: …` / `data: …` frame. */
-function parse(frame: string): TurnEvent | undefined {
-	let name = "";
-	let data = "";
-	for (const line of frame.split("\n")) {
-		if (line.startsWith("event: ")) name = line.slice(7);
-		else if (line.startsWith("data: ")) data += line.slice(6);
-	}
-	if (!name || !data) return undefined;
-	return { event: name, data: JSON.parse(data) } as TurnEvent;
 }
 
 // ── tool requests ───────────────────────────────────────────────────────────

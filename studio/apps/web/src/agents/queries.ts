@@ -27,7 +27,8 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/app/session";
-import { type TurnEvent, turnEvents } from "@/assistant/queries";
+import type { TurnEvent } from "@/assistant/queries";
+import { turnEvents } from "@/assistant/stream";
 
 export type Agent = components["schemas"]["AgentOut"];
 export type AgentCounts = components["schemas"]["AgentCounts"];

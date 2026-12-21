@@ -33,6 +33,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 import anyio
+import structlog
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -651,7 +652,8 @@ def _out_of(limit: TurnLimit) -> Message:
 
 async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0912, PLR0915 - one loop, one place for its state
     """The turn's loop, as events; the turn is saved as answered, stopped, failed or waiting when it ends. A turn
-    that waited carries on with the call it waited on."""
+    that waited carries on with the call it waited on. An error ends it ``failed`` with an ``error`` event, a bug
+    too; only a client that went away (cancelled) saves it ``stopped``."""
     loop = begun.loop or Loop(messages=list(begun.messages))
     loop.carried, loop.hidden = begun.carried, begun.hidden
     started = time.perf_counter() - loop.took_ms / 1000
@@ -736,6 +738,12 @@ async def run(ctx: Context, begun: Begun) -> AsyncIterator[Event]:  # noqa: PLR0
     except InvanaError as error:
         await _settle(ctx, begun, TurnState.FAILED, **totals(), resume=None)
         yield Event(event="error", data={"code": error.code, "detail": error.detail, **error.extra})
+    except Exception:  # a bug: the turn failed, and the stream says so before it ends, never as a stop
+        log.exception("turn_failed", session=str(begun.session_id), turn=begun.n)
+        await _settle(ctx, begun, TurnState.FAILED, **totals(), resume=None)
+        request_id = structlog.contextvars.get_contextvars().get("request_id")
+        detail = {"code": InvanaError.code, "detail": "An unexpected error occurred."}
+        yield Event(event="error", data={**detail, **({"request_id": request_id} if request_id else {})})
     except BaseException:
         with anyio.CancelScope(shield=True):  # the client went away: its stream is cancelled, the save must not be
             await _settle(ctx, begun, TurnState.STOPPED, **totals(), resume=None)
