@@ -162,6 +162,7 @@ class ConnectionOut(BaseModel):
     category: Category | None  # its connector's category; null when the connector is not installed
     config: dict[str, Any]
     has_secrets: bool
+    install_storage: bool  # storage the install provides: no settings to show or change
     read_only: bool  # it has tools that write and every one is off: Invana writes no data or schema through it
     address: str | None  # the setting the connector's manifest names as its address
     last_check: StoredCheck | None  # null until checked
@@ -196,6 +197,7 @@ def _out(connection: Connection, box: SecretBox) -> ConnectionOut:
         category=connection_category(connection),
         config=connection.config,
         has_secrets=bool(box.decrypt(connection.secrets)),
+        install_storage=bool(connection.install_storage),
         read_only=is_read_only(connection),
         address=_address(connection),
         last_check=last_check(connection),

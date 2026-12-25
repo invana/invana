@@ -5134,6 +5134,8 @@ export interface components {
 			};
 			/** Has Secrets */
 			has_secrets: boolean;
+			/** Install Storage */
+			install_storage: boolean;
 			/** Read Only */
 			read_only: boolean;
 			/** Address */

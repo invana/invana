@@ -22,6 +22,7 @@ from invana.backend.connectors.connections import Connection, connector_kind, op
 from invana.backend.connectors.folder import Folder
 from invana.backend.connectors.guard import Access, CallRecord, Guarded
 from invana.backend.connectors.sources.tools.sign_in import TokenSource
+from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
 from invana.backend.core.errors import NotFound
 from invana.backend.core.secrets import SecretBox
@@ -30,9 +31,10 @@ from invana.backend.core.secrets import SecretBox
 class ConnectorPool:
     """Open connectors, keyed by connection id."""
 
-    def __init__(self, box: SecretBox, database: Database) -> None:
+    def __init__(self, box: SecretBox, database: Database, settings: Settings) -> None:
         self.box = box
         self.database = database
+        self.settings = settings
         self._open: dict[uuid.UUID, tuple[datetime, Connector]] = {}
         self._lock = asyncio.Lock()
 
@@ -44,7 +46,7 @@ class ConnectorPool:
                 return held[1]
             if held is not None:
                 await _close(held[1])
-            connector = connector_kind(connection.kind).from_values(open_values(connection, self.box))
+            connector = connector_kind(connection.kind).from_values(open_values(connection, self.box, self.settings))
             if connector.oauth and connection.oauth:
                 connector.tokens = TokenSource(self.database, self.box, connection.id, connection.owner_id)
             if connector.keeps_files:
