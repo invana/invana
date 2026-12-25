@@ -68,6 +68,7 @@ from invana.backend.graphdata.check import (
     check_held,
     check_mapping,
     check_new,
+    check_single,
     typed_rows,
     unique_key,
 )
@@ -726,8 +727,9 @@ async def plan_batch(graph: Guarded, it: Into, checker: Checker, rows: list[tupl
 
         def found_for(c: CheckedRow, row: dict[str, Any]) -> tuple[dict[str, Any] | None, list[Refusal]]:
             ends = check_ends(target, c, c.source in sources, c.target in targets, row)
-            before = stored_edges.get((c.source, c.target))
-            return before, ends or (check_new(target, c, row) if before is None else [])
+            held = stored_edges.get((c.source, c.target), [])
+            before = held[0] if held else None
+            return before, ends or (check_single(target, c, len(held), row) if held else check_new(target, c, row))
 
     for c, row in ok:
         before, refused = found_for(c, row)
