@@ -11,6 +11,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/app/session";
+import { assistantKeys } from "@/assistant/queries";
 
 export const PAGE_SIZE = 12;
 
@@ -24,7 +25,6 @@ export interface ConversationFilters {
 }
 
 export const conversationKeys = {
-	all: ["assistant", "conversations"] as const,
 	list: (f: ConversationFilters) => ["assistant", "conversations", f] as const,
 };
 
@@ -59,7 +59,10 @@ export function useConversations(f: ConversationFilters) {
 	});
 }
 
-/** Delete a conversation: its turns and proposals go with it. */
+/**
+ * Delete a conversation: its turns and proposals go with it. Everything of the assistant is read again, so a board
+ * whose conversation it was no longer shows what was said or its approval cards.
+ */
 export function useDeleteConversation() {
 	const queries = useQueryClient();
 	return useMutation({
@@ -72,7 +75,6 @@ export function useDeleteConversation() {
 			);
 			if (error) throw new Error(problemMessage(error));
 		},
-		onSuccess: () =>
-			queries.invalidateQueries({ queryKey: conversationKeys.all }),
+		onSuccess: () => queries.invalidateQueries({ queryKey: assistantKeys.all }),
 	});
 }
