@@ -39,7 +39,7 @@ from mcp.types import CallToolResult, Implementation, PaginatedRequestParams, Te
 from pydantic import BaseModel, Field, SecretStr, model_validator
 
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult
-from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.sources.tools.egress import check_egress, guarded
 from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import InvanaError, SourceRefused, SourceUnavailable
 
@@ -131,7 +131,7 @@ class McpConnector(ToolConnector):
                 statuses.append(response)
 
         try:
-            client = create_mcp_http_client(headers=headers, timeout=httpx2.Timeout(TIMEOUT))
+            client = guarded(create_mcp_http_client(headers=headers, timeout=httpx2.Timeout(TIMEOUT)))
             client.event_hooks["response"].append(keep_failure)
             async with (
                 client,

@@ -18,6 +18,7 @@ import email.utils
 import imaplib
 import re
 import smtplib
+import socket
 import ssl
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -30,7 +31,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult
-from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.sources.tools.egress import check_egress, connect
 from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
@@ -122,6 +123,34 @@ def _text(message: EmailMessage) -> str:
     return content[:MAX_BODY]
 
 
+class _Smtp(smtplib.SMTP):
+    """SMTP over a connection the egress rules checked."""
+
+    def _get_socket(self, host: str, port: int, timeout: float) -> socket.socket:
+        return connect(host, port, timeout)
+
+
+class _SmtpSsl(smtplib.SMTP_SSL):
+    """SMTP over SSL, over a connection the egress rules checked."""
+
+    def _get_socket(self, host: str, port: int, timeout: float) -> socket.socket:
+        return self.context.wrap_socket(connect(host, port, timeout), server_hostname=host)
+
+
+class _Imap(imaplib.IMAP4):
+    """IMAP over a connection the egress rules checked."""
+
+    def _create_socket(self, timeout: float) -> socket.socket:
+        return connect(self.host, self.port, timeout)
+
+
+class _ImapSsl(imaplib.IMAP4_SSL):
+    """IMAP over SSL, over a connection the egress rules checked."""
+
+    def _create_socket(self, timeout: float) -> socket.socket:
+        return self.ssl_context.wrap_socket(connect(self.host, self.port, timeout), server_hostname=self.host)
+
+
 class EmailConnector(ToolConnector):
     """One mail account, over SMTP and IMAP."""
 
@@ -150,11 +179,11 @@ class EmailConnector(ToolConnector):
     def _smtp(self) -> smtplib.SMTP:
         c = self.config
         if c.smtp_security == "ssl":
-            smtp: smtplib.SMTP = smtplib.SMTP_SSL(
+            smtp: smtplib.SMTP = _SmtpSsl(
                 c.smtp_host, c.smtp_port, timeout=TIMEOUT, context=ssl.create_default_context()
             )
         else:
-            smtp = smtplib.SMTP(c.smtp_host, c.smtp_port, timeout=TIMEOUT)
+            smtp = _Smtp(c.smtp_host, c.smtp_port, timeout=TIMEOUT)
             if c.smtp_security == "starttls":
                 smtp.starttls(context=ssl.create_default_context())
         smtp.login(c.username, c.password.get_secret_value())
@@ -164,9 +193,9 @@ class EmailConnector(ToolConnector):
         c = self.config
         assert c.imap_host is not None
         imap = (
-            imaplib.IMAP4_SSL(c.imap_host, c.imap_port, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
+            _ImapSsl(c.imap_host, c.imap_port, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
             if c.imap_ssl
-            else imaplib.IMAP4(c.imap_host, c.imap_port, timeout=TIMEOUT)
+            else _Imap(c.imap_host, c.imap_port, timeout=TIMEOUT)
         )
         imap.login(c.username, c.password.get_secret_value())
         return imap

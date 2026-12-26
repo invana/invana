@@ -28,8 +28,8 @@ from invana.backend.connectors.sources.llm.base import (
     ToolSpec,
     split_system,
 )
-from invana.backend.connectors.sources.tools.egress import check_egress
-from invana.backend.core.errors import SourceRefused, SourceUnavailable
+from invana.backend.connectors.sources.tools.egress import check_egress, guarded
+from invana.backend.core.errors import SourceRefused, SourceUnavailable, ValidationFailed
 
 URL = "https://api.anthropic.com"
 STOPS: dict[str, ConverseStop] = {
@@ -50,12 +50,18 @@ class AnthropicSettings(BaseModel):
 
 @asynccontextmanager
 async def claude(api_key: str, url: str, title: str) -> AsyncIterator[anthropic.AsyncAnthropic]:
-    """An Anthropic client for one read, its errors turned into Invana's: refused or unavailable."""
+    """An Anthropic client for one read, its errors turned into Invana's: refused or unavailable.
+
+    It follows no redirect: a gateway that answers with one has refused the request.
+    """
     await check_egress(url)
-    client = anthropic.AsyncAnthropic(api_key=api_key, base_url=url, timeout=TIMEOUT, max_retries=1)
+    http = guarded(anthropic.DefaultAsyncHttpxClient(timeout=TIMEOUT, follow_redirects=False))
+    client = anthropic.AsyncAnthropic(api_key=api_key, base_url=url, timeout=TIMEOUT, max_retries=1, http_client=http)
     try:
         yield client
     except anthropic.APIConnectionError as error:
+        if isinstance(error.__cause__, ValidationFailed):  # the connection was refused by the egress rules
+            raise error.__cause__ from None
         raise SourceUnavailable(f"{title} did not answer: {error}") from error
     except anthropic.APIStatusError as error:
         raise SourceRefused(f"{title} answered {error.status_code}: {error.message}") from error
