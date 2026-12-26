@@ -43,12 +43,7 @@ import { type Agent, agentKeys, runAgent } from "./queries";
 import { RequestCard } from "./RequestCard";
 
 type Phase =
-	| "ready"
-	| "running"
-	| "waiting"
-	| "answered"
-	| "stopped"
-	| "failed";
+	"ready" | "running" | "waiting" | "answered" | "stopped" | "failed";
 
 export function RunItDialog({
 	agent,
