@@ -44,7 +44,16 @@ from invana.backend.ai.agents import Agent, builtin_of
 from invana.backend.ai.errors import AssistantBoardConversation, AssistantBusy, AssistantLlmNoTools, AssistantNoLlm
 from invana.backend.ai.preferences import turn_limits
 from invana.backend.ai.prompt import HIDDEN_NOTE, RULES_DIR, board_text, context_text, history, system_prompt
-from invana.backend.ai.sessions import Session, Turn, TurnLimit, TurnState, conversation, own_session
+from invana.backend.ai.sessions import (
+    Session,
+    Turn,
+    TurnLimit,
+    TurnState,
+    clear_late,
+    conversation,
+    own_session,
+    without_text,
+)
 from invana.backend.ai.tools import graph, registry
 from invana.backend.ai.tools.files import FILES, stores
 from invana.backend.ai.tools.registry import Stores, ToolResult, ToolRun
@@ -172,7 +181,7 @@ async def begin(
         before = [
             {"question": t.question, "blocks": t.blocks}
             for t in await conversation(session, row)  # a fork reads its parent's turns first
-            if t.state == TurnState.ANSWERED
+            if t.state == TurnState.ANSWERED and t.question != ""  # a cleared turn has nothing to send
         ]
         last = await session.scalar(select(func.max(Turn.n)).where(Turn.session_id == row.id))
         n = (last or row.forked_at_turn or 0) + 1
@@ -566,14 +575,28 @@ async def _stopped(ctx: Context, turn_id: uuid.UUID) -> bool:
 async def _progress(ctx: Context, begun: Begun, calls: list[dict[str, Any]], rounds: list[dict[str, Any]]) -> None:
     """Save the calls and rounds so far, so a trace opened while the turn runs shows what has happened."""
     async with ctx.database.session() as session:
-        await session.execute(update(Turn).where(Turn.id == begun.turn_id).values(tools=calls, rounds=rounds))
+        await session.execute(
+            update(Turn).where(Turn.id == begun.turn_id, Turn.question != "").values(tools=calls, rounds=rounds)
+        )  # an empty question: the conversation was cleared while the turn ran
 
 
 async def _settle(ctx: Context, begun: Begun, state: TurnState, **values: Any) -> None:
     """Save what the turn did; its state only while it runs, so a stop is never overwritten. A waiting turn keeps its
-    loop in ``resume``; any other state clears it."""
+    loop in ``resume``; any other state clears it. A turn whose conversation was cleared while it ran keeps only its
+    counts."""
     async with ctx.database.session() as session:
-        await session.execute(update(Turn).where(Turn.id == begun.turn_id).values(**values))
+        saved = await session.scalar(
+            update(Turn).where(Turn.id == begun.turn_id, Turn.question != "").values(**values).returning(Turn.id)
+        )
+        if saved is None:
+            turn = await session.get(Turn, begun.turn_id)
+            if turn is not None:  # none: the conversation was deleted, not cleared
+                await clear_late(session, turn)
+                counts = {k: v for k, v in values.items() if k not in ("blocks", "tools", "resume")}
+                await session.execute(
+                    update(Turn).where(Turn.id == turn.id).values(**counts, tools=without_text(values["tools"]))
+                )
+            return
         await session.execute(
             update(Turn).where(Turn.id == begun.turn_id, Turn.state == TurnState.RUNNING).values(state=state)
         )

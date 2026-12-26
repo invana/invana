@@ -1,11 +1,15 @@
 """A board's session: the conversation that made it, read back as Made by, cleared and never removed.
 
-Runs against ``neo4j`` with the Air Graph of ``test_assistant``; the rows are the real ones.
+Runs against ``neo4j`` with the Air Graph of ``test_assistant``; the rows are the real ones. The tests of approvals
+and proposals ask the stand-in LLM of ``test_tool_modes``, which calls ``find_records`` every time.
 """
 
+import json
+import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,11 +17,18 @@ from sqlalchemy import func, select
 
 from invana.backend.access.identity.models import Principal, User
 from invana.backend.ai.preferences import delete_expired
+from invana.backend.ai.proposals import Proposal, ProposalStep
 from invana.backend.ai.sessions import Session, Turn, TurnState
+from invana.backend.ai.tools.requests import ToolRequest
 from invana.backend.boards.boards import link_session, prune_versions
 from invana.backend.boards.models import Board, BoardVersion
+from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
-from tests.api.test_assistant import LLM, _setup, airports  # noqa: F401 — the fixture
+from invana.backend.policies.models import RunStep, StandIn, StepText
+from tests.api.test_assistant import IATA, LLM, NEO4J, _propose, _setup, airports  # noqa: F401 — the fixture
+from tests.api.test_connections import _bearer
+from tests.api.test_tool_modes import LLM as STAND_IN
+from tests.api.test_tool_modes import _stream, ollama  # noqa: F401 — the fixture
 from tests.conftest import Account
 
 SPEC = {
@@ -282,3 +293,265 @@ def test_a_rename_retitles_and_the_sweep_keeps_the_versions_a_fork_can_take(
     assert blank.status_code == 422
     assert (gone, kept) == (2, ["a2", "b2"])  # the last before turn 2, and the last after it
     assert at_one["spec"]["rows"][0]["panels"][0]["id"] == "a2"
+
+
+def _asking(
+    client: TestClient, add_user: Callable[..., Account], llm_url: str, **tabs: list[dict]
+) -> tuple[str, dict, str, str, str]:
+    """A board, and an agent whose job asks before ``find_records`` and that may propose model changes: the Graph's
+    URL, the person's headers, the agent, the board and the board's session, which no question has reached yet.
+    ``tabs`` replace the job's own."""
+    owner = _bearer(client, add_user("grace"))
+    graph = "/api/graphs/airways"
+    db = client.post("/api/connections", json={"name": "db", "kind": "neo4j", "config": NEO4J}, headers=owner).json()
+    client.post("/api/graphs", json={"name": "airways", "connection_id": db["id"]}, headers=owner)
+    client.post(f"{graph}/models/draft-from-data", json={"name": "Air", "labels": ["airport"]}, headers=owner)
+    assert client.post(f"{graph}/models/Air/publish", json={"note": "t"}, headers=owner).status_code == 200
+    llm = client.post(
+        "/api/connections", json={"name": "ollama", "kind": "ollama", "config": {"url": llm_url}}, headers=owner
+    ).json()["id"]
+    client.patch(f"/api/connections/{llm}/llms", json={"llms": {STAND_IN: {"in_use": True}}}, headers=owner)
+    policy = client.post(
+        "/api/policies",
+        json={
+            "name": "Asks",
+            "models": [{"graph": "airways", "model": "Air", "default_level": "readable"}],
+            "tools": [{"connection_id": None, "tool": "find_records", "mode": "ask"}],
+            **tabs,
+        },
+        headers=owner,
+    ).json()["id"]
+    body = {"name": "Asker", "skills": ["graph.read", "model.propose"], "connection_id": llm, "llm": STAND_IN}
+    agent = client.post("/api/agents", json=body, headers=owner).json()["id"]
+    for attached in ({"connection_id": llm}, {"agent_id": agent}):  # the cap and the job
+        client.post(f"/api/policies/{policy}/attachments", json=attached, headers=owner)
+    session = client.post(
+        "/api/assistant/sessions", json={"agent_id": agent, "graph": "airways"}, headers=owner
+    ).json()["id"]
+
+    async def a_board() -> str:
+        async with client.app.state.database.session() as s:
+            user = await s.scalar(select(User).where(User.username == "grace"))
+            found = await s.scalar(select(Graph).where(Graph.name == "airways"))
+            board = Board(graph_id=found.id, owner_id=user.id, title="one", spec=SPEC, world_id=None)
+            s.add(board)
+            await s.flush()
+            return str(board.id)
+
+    return graph, owner, agent, client.portal.call(a_board), session
+
+
+def _asked(client: TestClient, headers: dict, session: str, board: str | None = None) -> dict:
+    """Ask a question, on ``board`` when named; the request its turn now waits on."""
+    context = [{"kind": "board", "ref": board, "label": "one"}] if board else []
+    body = {"question": "Which airports?", "context": context}
+    events = _stream(client, f"/api/assistant/sessions/{session}/turns", headers, body)
+    assert events["done"][0]["state"] == "waiting", events
+    return events["request"][0]
+
+
+def _kept(client: TestClient, session: str) -> tuple[list[dict], str]:
+    """What the database still holds of a session's approvals and proposals: each request's arguments, and the words
+    of its proposals and their steps as one text."""
+    key = client.app.state.settings.encryption_key
+
+    async def read() -> tuple[list[dict], str]:
+        async with client.app.state.database.session() as s:
+            requests = await s.scalars(select(ToolRequest).where(ToolRequest.session_id == uuid.UUID(session)))
+            arguments = [
+                json.loads(SecretBox(key).decrypt(r.arguments)["arguments"]) if r.arguments else {} for r in requests
+            ]
+            words = []
+            for p in await s.scalars(select(Proposal).where(Proposal.session_id == uuid.UUID(session))):
+                words.append(p.summary)
+                for step in await s.scalars(select(ProposalStep).where(ProposalStep.proposal_id == p.id)):
+                    words.append([step.target, step.args, step.base, step.reason, step.result])
+            return arguments, json.dumps(words)
+
+    return client.portal.call(read)
+
+
+@pytest.mark.usefixtures("airports")
+def test_deleting_a_boards_conversation_removes_its_approvals_and_proposals_and_the_board_stays(
+    client: TestClient,
+    add_user: Callable[..., Account],
+    ollama: str,  # noqa: F811 — the fixture
+) -> None:
+    graph, headers, agent, board, session = _asking(client, add_user, ollama)
+    approved = _asked(client, headers, session, board)
+    _stream(client, f"/api/assistant/requests/{approved['id']}/approve", headers, {"scope": "once"})
+    denied = _asked(client, headers, session, board)
+    _stream(client, f"/api/assistant/requests/{denied['id']}/deny", headers, {})
+    told, blocks = client.portal.call(_propose, client, "grace", session, [IATA])
+
+    async def answered_with_the_proposal() -> None:
+        async with client.app.state.database.session() as s:
+            turn = await s.scalar(select(Turn).where(Turn.session_id == uuid.UUID(session), Turn.n == 3))
+            turn.state, turn.blocks = TurnState.ANSWERED, blocks
+
+    client.portal.call(answered_with_the_proposal)
+    other = client.post(
+        "/api/assistant/sessions", json={"agent_id": agent, "graph": "airways"}, headers=headers
+    ).json()["id"]
+    elsewhere = _asked(client, headers, other)
+    _stream(client, f"/api/assistant/requests/{elsewhere['id']}/approve", headers, {"scope": "once"})
+    before = client.get("/api/assistant/requests", headers=headers).json()
+
+    deleted = client.delete(f"/api/assistant/sessions/{session}", headers=headers)
+    cards = client.get("/api/assistant/requests", headers=headers).json()
+    proposal = client.get(f"/api/assistant/proposals/{told['proposal']}", headers=headers)
+    late = client.post(f"/api/assistant/proposals/{told['proposal']}/steps/1/accept", headers=headers)
+    arguments, words = _kept(client, session)
+    stays = client.get(f"{graph}/boards/{board}", headers=headers)
+
+    assert len(before) == 3, before
+    assert deleted.status_code == 204, deleted.text
+    assert [r["session_id"] for r in cards] == [other]  # no card of the deleted conversation; the other's stays
+    assert all(a == {} for a in arguments), arguments
+    assert "iata" not in words and "Change the model" not in words, words
+    assert "iata" not in proposal.text and "Change the model" not in proposal.text, proposal.text
+    assert late.status_code in (404, 409), late.text
+    assert client.get(f"{graph}/models/Air/versions/2", headers=headers).status_code == 404  # nothing was applied
+    assert (stays.status_code, stays.json()["session_id"], stays.json()["spec"]["rows"][0]["panels"][0]["id"]) == (
+        200,
+        session,
+        "a",
+    )
+
+
+@pytest.mark.usefixtures("airports")
+def test_deleting_a_boards_conversation_while_a_call_waits_leaves_nothing_to_approve(
+    client: TestClient,
+    add_user: Callable[..., Account],
+    ollama: str,  # noqa: F811 — the fixture
+) -> None:
+    graph, headers, _, board, session = _asking(client, add_user, ollama)
+    request = _asked(client, headers, session, board)
+
+    deleted = client.delete(f"/api/assistant/sessions/{session}", headers=headers)
+    cards = client.get("/api/assistant/requests", headers=headers).json()
+    late = client.post(f"/api/assistant/requests/{request['id']}/approve", json={"scope": "once"}, headers=headers)
+    arguments, _ = _kept(client, session)
+    stays = client.get(f"{graph}/boards/{board}", headers=headers)
+
+    async def turn() -> tuple[TurnState, bytes | None]:
+        async with client.app.state.database.session() as s:
+            row = await s.scalar(select(Turn).where(Turn.session_id == uuid.UUID(session)))
+            return row.state, row.resume
+
+    state, resume = client.portal.call(turn)
+
+    assert deleted.status_code == 204, deleted.text
+    assert cards == []
+    assert late.status_code in (404, 409), late.text
+    assert all(a == {} for a in arguments), arguments
+    assert resume is None  # what the LLM had been sent is gone with the conversation
+    assert state not in (TurnState.WAITING, TurnState.RUNNING)  # the board's conversation takes a new question
+    assert (stays.status_code, stays.json()["session_id"]) == (200, session)
+
+
+@pytest.fixture
+def thinking(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, list[Callable[[], None]]]]:
+    """A stand-in for Ollama's API whose every answer calls three tools: ``find_records`` (DUB for the first question,
+    SNN for the next), ``propose`` and ``read_model``. What is put in the list runs once, while it is thinking."""
+    monkeypatch.setenv("INVANA_EGRESS_ALLOW", "127.0.0.1")
+    meanwhile: list[Callable[[], None]] = []
+    codes = iter(("DUB", "SNN"))
+
+    class Stub(BaseHTTPRequestHandler):
+        def _answer(self, body: dict) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self) -> None:
+            answers = {"/api/version": {"version": "0.0.0"}, "/api/tags": {"models": [{"name": STAND_IN}]}}
+            self._answer(answers.get(self.path, {"models": []}))
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("content-length", 0)))
+            if self.path == "/api/show":
+                self._answer({"capabilities": ["completion", "tools"]})
+                return
+            called = [
+                ("find_records", {"model": "Air", "type": "airport", "where": {"code": next(codes)}}),
+                ("propose", {"summary": "Change the model", "steps": [IATA]}),
+                ("read_model", {"model": "Air"}),
+            ]
+            if meanwhile:
+                meanwhile.pop()()
+            calls = [{"function": {"name": name, "arguments": arguments}} for name, arguments in called]
+            message = {"role": "assistant", "content": "", "tool_calls": calls}
+            self._answer({"message": message, "done_reason": "stop", "prompt_eval_count": 5, "eval_count": 3})
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", meanwhile
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.usefixtures("airports")
+@pytest.mark.parametrize("asked_again", [False, True])
+def test_deleting_a_boards_conversation_while_the_llm_thinks_keeps_nothing_of_that_question_only(
+    client: TestClient,
+    add_user: Callable[..., Account],
+    thinking: tuple[str, list[Callable[[], None]]],
+    asked_again: bool,
+) -> None:
+    url, meanwhile = thinking
+    graph, headers, _, board, session = _asking(
+        client,
+        add_user,
+        url,
+        fields=[{"graph": "airways", "target": "Air.airport.name", "level": "masked"}],
+        tools=[{"connection_id": None, "tool": "read_model", "mode": "ask"}],
+    )
+    deleted: list[int] = []
+
+    def delete_it() -> None:
+        deleted.append(client.delete(f"/api/assistant/sessions/{session}", headers=headers).status_code)
+        if asked_again:
+            _asked(client, headers, session, board)
+
+    meanwhile.append(delete_it)
+    body = {"question": "Where is Dublin?", "context": [{"kind": "board", "ref": board, "label": "one"}]}
+    events = _stream(client, f"/api/assistant/sessions/{session}/turns", headers, body)
+    box = SecretBox(client.app.state.settings.encryption_key)
+
+    async def read() -> tuple[Turn, dict[str, list[int]], list[str]]:
+        async with client.app.state.database.session() as s:
+            of = uuid.UUID(session)
+            kept = {
+                "requests": select(Turn.n).join(ToolRequest, ToolRequest.turn_id == Turn.id),
+                "proposals": select(Turn.n).join(Proposal, Proposal.turn_id == Turn.id),
+                "texts": select(RunStep.turn_n).join(StepText, StepText.step_id == RunStep.id).distinct(),
+            }
+            turns = {name: list(await s.scalars(query)) for name, query in kept.items()}
+            values = await s.scalars(select(StandIn.value).where(StandIn.session_id == of))
+            first = await s.scalar(select(Turn).where(Turn.session_id == of, Turn.n == 1))
+            return first, turns, [box.decrypt(v)["value"] for v in values]
+
+    first, turns, stand_ins = client.portal.call(read)
+    stays = client.get(f"{graph}/boards/{board}", headers=headers)
+
+    assert deleted == [204]
+    # its tools did run after the delete, and each left something to clear
+    assert [(s["name"], s["outcome"]) for s in events["step"]] == [("find_records", "ok"), ("propose", "ok")]
+    assert "AIRPORT_NAME_1" in events["step"][0]["llm_saw"] and len(events["request"]) == 1
+    assert (first.question, first.context, first.blocks, first.resume) == ("", [], [], None)
+    assert [(t["name"], t["arguments"], t["went_in"], t["came_back"], t["llm_saw"]) for t in first.tools] == [
+        ("find_records", {}, "", "", ""),
+        ("propose", {}, "", "", ""),
+    ]
+    assert (first.state, first.tokens_in, first.tokens_out) == (TurnState.STOPPED, 5, 3)  # its counts stay
+    newer = [2] if asked_again else []
+    assert turns == {"requests": newer, "proposals": newer, "texts": newer}
+    assert stand_ins == (["Shannon"] if asked_again else [])
+    assert (stays.status_code, stays.json()["session_id"]) == (200, session)

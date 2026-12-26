@@ -26,6 +26,7 @@ A session is its person's: another person's reads as not found. Asking is ``runt
 """
 
 import uuid
+from contextlib import suppress
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal
@@ -61,7 +62,7 @@ from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, 
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.store import actives
 from invana.backend.policies.compiled import attached, compile_reach, graph_view, load_policy
-from invana.backend.policies.models import StandIn, StepText
+from invana.backend.policies.models import RunStep, StandIn, StepText
 
 
 def _enum(kind: type[StrEnum], name: str) -> Enum:
@@ -780,18 +781,43 @@ async def readiness_before(
 TEXT_OF_A_STEP = ("summary", "went_in", "came_back", "llm_saw")  # what a tool step kept of what was read and said
 
 
+def without_text(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A turn's tool calls without their arguments and what was read: their names, outcomes and counts."""
+    return [{**step, "arguments": {}, **dict.fromkeys(TEXT_OF_A_STEP, "")} for step in tools]
+
+
 async def clear_text(session: AsyncSession, ids: list[uuid.UUID]) -> None:
-    """Clear what the sessions kept in words: questions, answers, tool arguments and results.
+    """Clear what the sessions kept in words: questions, answers, tool arguments and results, tool requests and
+    proposals. A turn that waits for its person is stopped, its request denied.
 
     The sessions and their turns stay, so a board's provenance still says who asked, when, which LLM and which tools
     ran.
     """
+    from invana.backend.ai.proposals import Proposal  # noqa: PLC0415 — proposals import this module
+    from invana.backend.ai.tools.requests import ToolRequest, stop_waiting  # noqa: PLC0415 — requests reads sessions
+
+    for session_id in ids:
+        await stop_waiting(session, session_id)
     for turn in await session.scalars(select(Turn).where(Turn.session_id.in_(ids), Turn.question != "")):
-        turn.question, turn.blocks, turn.context = "", [], []
-        turn.tools = [{**step, "arguments": {}, **dict.fromkeys(TEXT_OF_A_STEP, "")} for step in turn.tools]
+        turn.question, turn.blocks, turn.context, turn.resume = "", [], [], None
+        turn.tools = without_text(turn.tools)
     await session.execute(update(Session).where(Session.id.in_(ids)).values(title=""))
+    await session.execute(delete(ToolRequest).where(ToolRequest.session_id.in_(ids)))
+    await session.execute(delete(Proposal).where(Proposal.session_id.in_(ids)))  # and their steps
     await session.execute(delete(StepText).where(StepText.session_id.in_(ids)))  # what its steps sent
     await session.execute(delete(StandIn).where(StandIn.session_id.in_(ids)))  # and the values behind its stand-ins
+
+
+async def clear_late(session: AsyncSession, turn: Turn) -> None:
+    """Clear what a turn's loop saved after its conversation was cleared: its tool requests, its proposals and what
+    its steps sent."""
+    from invana.backend.ai.proposals import Proposal  # noqa: PLC0415 — proposals import this module
+    from invana.backend.ai.tools.requests import ToolRequest  # noqa: PLC0415 — requests reads sessions
+
+    steps = select(RunStep.id).where(RunStep.session_id == turn.session_id, RunStep.turn_n == turn.n)
+    await session.execute(delete(ToolRequest).where(ToolRequest.turn_id == turn.id))
+    await session.execute(delete(Proposal).where(Proposal.turn_id == turn.id))
+    await session.execute(delete(StepText).where(StepText.step_id.in_(steps)))
 
 
 def held() -> ColumnElement[bool]:
@@ -804,9 +830,14 @@ def held() -> ColumnElement[bool]:
 
 
 async def delete_session(session: AsyncSession, principal: Principal, session_id: uuid.UUID) -> None:
-    """Delete the person's session, its turns and its proposals; a board's, or one a fork reads, only loses its text."""
+    """Delete the person's session, its turns and its proposals; a board's, or one a fork reads, only loses its text,
+    and its running or waiting turn is stopped."""
+    from invana.backend.ai.agents import AgentNotRunning, stop_run  # noqa: PLC0415 — agents reads sessions
+
     row = await own_session(session, principal, session_id)
     if await session.scalar(select(Session.id).where(Session.id == row.id, held())):
+        with suppress(AgentNotRunning):
+            await stop_run(session, principal, row.id)
         await clear_text(session, [row.id])
         return
     await session.delete(row)

@@ -445,12 +445,30 @@ class Gateway:
                     session.add(
                         StepText(step_id=step_id, session_id=self.session_id, text=self.box.encrypt({"text": sent}))
                     )
-                await self.stand_ins.save(session)
+                await self._save_stand_ins(session)
         except SQLAlchemyError as error:
             log.warning("step_not_written", error=str(error))
             raise LogUnavailable("The step could not be written, so it was not sent.") from error
         self._fields[step_id] = (destination.id if destination else None, fields)
         return step_id
+
+    async def _save_stand_ins(self, session: AsyncSession) -> None:
+        """Save the stand-ins made since the last step, but none of a turn whose conversation was cleared while it ran.
+
+        The turn's row is locked until ``session`` commits, so a clear that runs at the same time either is seen here
+        or waits, and then removes what was saved.
+        """
+        from invana.backend.ai.sessions import Turn  # noqa: PLC0415 — the assistant imports the gateway
+
+        if self.stand_ins.new and self.turn_n is not None:
+            question = await session.scalar(
+                select(Turn.question)
+                .where(Turn.session_id == self.session_id, Turn.n == self.turn_n)
+                .with_for_update(read=True)
+            )
+            if question == "":  # cleared
+                self.stand_ins.new.clear()
+        await self.stand_ins.save(session)
 
     async def _refuse(
         self,
@@ -563,7 +581,7 @@ class Gateway:
                         set_={"level": sent.excluded.level, "stand_ins": sent.excluded.stand_ins},
                     )
                 )
-                await self.stand_ins.save(session)
+                await self._save_stand_ins(session)
             if state is StepState.SENT and fields:
                 rows = [
                     {
