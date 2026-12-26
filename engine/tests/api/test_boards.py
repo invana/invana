@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from neo4j import GraphDatabase
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
@@ -18,7 +19,7 @@ from invana.backend.ai.runtime import Context, _open_board
 from invana.backend.ai.tools.registry import ToolRun, call
 from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
-from tests.api.test_ontology import _bearer
+from tests.api.test_ontology import NEO4J, _bearer
 from tests.api.test_queryplan import _stitched
 from tests.conftest import Account
 
@@ -94,6 +95,32 @@ def test_a_map_places_hubs_by_their_geo_and_refuses_ports_without_one(
         assert ports.status_code == 422, ports.text
         assert [i["code"] for i in ports.json()["issues"]] == ["board.bad_source"]
         assert "Ports.Port" in ports.json()["issues"][0]["message"]
+
+
+def test_a_map_counts_every_node_it_cannot_place_whether_empty_out_of_range_or_not_a_number(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    spec = {"rows": [{"panels": [{"id": "map", "kind": "map", "title": "Where", "source": HUBS}]}]}
+    unplaceable = [
+        {"iata": "EMPTY", "lon": 0.0},
+        {"iata": "NORTH", "lat": 91.0, "lon": 0.0},
+        {"iata": "EAST", "lat": 0.0, "lon": 180.5},
+        {"iata": "TEXTLAT", "lat": "unknown", "lon": 0.0},
+        {"iata": "TEXTLON", "lat": 0.0, "lon": "unknown"},
+    ]
+    # The limits of the range, and zero, are places.
+    edges = [{"iata": "SOUTHEAST", "lat": -90.0, "lon": 180.0}, {"iata": "ZERO", "lat": 0.0, "lon": 0.0}]
+
+    for graph in _stitched(client, admin, "neo4j"):
+        with GraphDatabase.driver(NEO4J["uri"], auth=("neo4j", NEO4J["password"])) as driver:
+            driver.execute_query("UNWIND $hubs AS hub CREATE (n:Hub) SET n = hub", hubs=unplaceable + edges)
+        board = client.post(f"{graph}/boards", json={"title": "Hubs", "spec": spec}, headers=admin).json()["id"]
+        read = client.post(f"{graph}/boards/{board}/read", headers=admin)
+
+        assert read.status_code == 200, read.text
+        placed = read.json()["panels"][0]
+        assert (placed["status"], len(placed["nodes"])) == ("ok", 9), placed
+        assert placed["unplaced"] == len(unplaceable)
 
 
 def test_a_refused_spec_lists_every_issue_at_once_and_saves_nothing(client: TestClient, admin: dict[str, str]) -> None:

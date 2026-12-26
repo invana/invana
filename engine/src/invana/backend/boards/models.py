@@ -149,7 +149,7 @@ class PanelRead(BaseModel):
     groups: int | None = None  # an aggregate's groups before its limit
     refs: list[RefRead] = []  # a narrative's
     geo: dict[str, Geo] = {}  # a map's: each node type it answers, by Model.type, and the properties that place it
-    unplaced: int | None = None  # a map's nodes without both values, left off it
+    unplaced: int | None = None  # a map's nodes with no place by their type's geo
     issue: PanelIssue | None = None
 
 
