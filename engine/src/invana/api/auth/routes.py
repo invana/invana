@@ -168,7 +168,12 @@ RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE)]
 
 
 def _signed_in(
-    response: Response, user: User, refresh_token: str, settings: Settings, auth_time: datetime | None = None
+    response: Response,
+    user: User,
+    refresh_token: str,
+    settings: Settings,
+    family_id: uuid.UUID,
+    auth_time: datetime | None = None,
 ) -> TokenOut:
     response.set_cookie(
         REFRESH_COOKIE,
@@ -179,7 +184,7 @@ def _signed_in(
         samesite="strict",
         secure=settings.env is Environment.PRODUCTION,
     )
-    access = issue_access_token(user, settings, auth_time)
+    access = issue_access_token(user, settings, family_id, auth_time)
     return TokenOut(access_token=access.token, expires_in=access.expires_in, user=UserOut.model_validate(user))
 
 
@@ -207,10 +212,11 @@ async def login(
     context: AccessContextDep,
 ) -> TokenOut:
     """Sign in with a username and password."""
+    family_id = uuid.uuid7()
     try:
         async with database.session() as session:
             user = await authenticate(session, body.username, body.password)
-            refresh_token = await issue_refresh_token(session, user, settings)
+            refresh_token = await issue_refresh_token(session, user, settings, family_id)
     except NotAuthenticated:
         await recorder.record(
             AccessAction.SIGN_IN_FAILED, context, status=401, username=body.username.strip().lower(), via="password"
@@ -221,7 +227,7 @@ async def login(
         AccessAction.SIGN_IN, context, status=200, user_id=user.id, username=user.username, via="password"
     )
     await _default_storage(request, database, settings, user.id)
-    return _signed_in(response, user, refresh_token, settings)
+    return _signed_in(response, user, refresh_token, settings, family_id)
 
 
 @router.post("/refresh")
@@ -248,8 +254,8 @@ async def refresh(
         if rotated is RefreshRefused.REUSED:
             await recorder.record(AccessAction.REFRESH_REUSED, context, status=401, via="refresh_token")
         raise NotAuthenticated("Your session has ended. Sign in again.")
-    user, successor, auth_time = rotated
-    return _signed_in(response, user, successor, settings, auth_time)
+    user, successor, family_id, auth_time = rotated
+    return _signed_in(response, user, successor, settings, family_id, auth_time)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -334,7 +340,14 @@ async def change_password(
 ) -> None:
     """Change the signed-in user's password; their other sign-ins end, their API keys stay."""
     async with database.session() as session:
-        await change_own_password(session, principal.user_id, body.current_password, body.new_password, refresh_token)
+        await change_own_password(
+            session,
+            principal.user_id,
+            body.current_password,
+            body.new_password,
+            keep_token=refresh_token,
+            keep_family=principal.family_id,
+        )
     await recorder.record(
         AccessAction.PASSWORD_CHANGED,
         context,

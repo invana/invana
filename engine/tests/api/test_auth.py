@@ -101,6 +101,53 @@ def test_changing_a_password_needs_the_current_one_and_ends_other_sign_ins(
     assert login.status_code == 200
 
 
+def test_a_new_password_ends_other_sessions_at_once_and_leaves_api_keys_working(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    account = add_user("ada")
+    there = _bearer(_sign_in(client, account))
+    there_cookie = client.cookies[REFRESH_COOKIE]
+    client.cookies.clear()
+    here = _bearer(_sign_in(client, account))
+    here_cookie = client.cookies[REFRESH_COOKIE]
+    key = client.post("/api/auth/api-keys", json={"name": "nightly import"}, headers=here).json()["key"]
+
+    wrong = client.post(
+        "/api/auth/password",
+        json={"current_password": "nope-nope-nope", "new_password": "a-new-password-1"},
+        headers=here,
+    )
+    assert wrong.status_code == 403
+    assert client.get("/api/auth/me", headers=there).status_code == 200  # a refused change ends nothing
+
+    changed = client.post(
+        "/api/auth/password",
+        json={"current_password": account.password, "new_password": "a-new-password-1"},
+        headers=here,
+    )
+    assert changed.status_code == 204
+
+    # The other session must sign in again, without waiting for its access token to expire.
+    assert client.get("/api/auth/me", headers=there).status_code == 401
+    assert client.get("/api/graphs", headers=there).status_code == 401
+    client.cookies.clear()
+    renewed = client.post("/api/auth/refresh", headers={"Cookie": f"{REFRESH_COOKIE}={there_cookie}"})
+    assert renewed.status_code == 401
+
+    # This session goes on, and so does the API key.
+    assert client.get("/api/auth/me", headers=here).status_code == 200
+    kept = client.post("/api/auth/refresh", headers={"Cookie": f"{REFRESH_COOKIE}={here_cookie}"})
+    assert kept.status_code == 200
+    assert client.get("/api/auth/me", headers=_bearer(kept.json()["access_token"])).status_code == 200
+    assert client.get("/api/auth/me", headers=_bearer(key)).status_code == 200
+
+    # A sign-in with the new password, moments after the change, is not one of the ended ones.
+    client.cookies.clear()
+    again = client.post("/api/auth/login", json={"username": "ada", "password": "a-new-password-1"})
+    assert again.status_code == 200
+    assert client.get("/api/auth/me", headers=_bearer(again.json()["access_token"])).status_code == 200
+
+
 def test_a_user_deactivates_themselves_and_their_key_stops_working(
     client: TestClient, add_user: Callable[..., Account]
 ) -> None:

@@ -1,8 +1,9 @@
 """Access tokens and refresh tokens.
 
 An access token is a JWT signed with ``INVANA_SECRET_KEY`` that lives for
-``INVANA_ACCESS_TOKEN_MINUTES``; nothing about it is stored. A refresh token is
-random, stored only as its SHA-256 hash, and lives for
+``INVANA_ACCESS_TOKEN_MINUTES``; it is not stored, but names the family of the
+sign-in it belongs to and stops working when that family is revoked. A refresh
+token is random, stored only as its SHA-256 hash, and lives for
 ``INVANA_REFRESH_TOKEN_DAYS``. Every refresh revokes the token it used and issues
 a successor in the same family; presenting a revoked token again revokes the
 whole family, so a stolen refresh token stops working for everyone.
@@ -63,12 +64,16 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def issue_access_token(user: User, settings: Settings, auth_time: datetime | None = None) -> AccessToken:
-    """Sign an access token for ``user``; ``auth_time`` is when they last proved who they are, now when left out."""
+def issue_access_token(
+    user: User, settings: Settings, family_id: uuid.UUID, auth_time: datetime | None = None
+) -> AccessToken:
+    """Sign an access token for ``user``, good while the sign-in ``family_id`` is live; ``auth_time`` is when they
+    last proved who they are, now when left out."""
     now = utcnow()
     lifetime = timedelta(minutes=settings.access_token_minutes)
     claims = {
         "sub": str(user.id),
+        "sid": str(family_id),
         "typ": ACCESS,
         "iat": now,
         "exp": now + lifetime,
@@ -78,29 +83,38 @@ def issue_access_token(user: User, settings: Settings, auth_time: datetime | Non
     return AccessToken(jwt.encode(claims, settings.secret_key, algorithm=ALGORITHM), int(lifetime.total_seconds()))
 
 
-def read_access_token(token: str, settings: Settings) -> tuple[uuid.UUID, datetime | None] | None:
-    """Return the user id an access token was issued to and when they last proved who they are, or None if it is
-    invalid or expired; a token with no ``auth_time`` was never fresh."""
+def read_access_token(token: str, settings: Settings) -> tuple[uuid.UUID, uuid.UUID, datetime | None] | None:
+    """Return the user id an access token was issued to, the family of its sign-in and when they last proved who they
+    are, or None if it is invalid, expired or names no family; a token with no ``auth_time`` was never fresh.
+
+    Whether the family is still live is ``family_is_live``'s to say."""
     try:
         claims = jwt.decode(
-            token, settings.secret_key, algorithms=[ALGORITHM], options={"require": ["sub", "exp", "iat", "typ"]}
+            token, settings.secret_key, algorithms=[ALGORITHM], options={"require": ["sub", "sid", "exp", "iat", "typ"]}
         )
         if claims["typ"] != ACCESS:
             return None
         proved = claims.get("auth_time")
-        return uuid.UUID(claims["sub"]), (datetime.fromtimestamp(proved, UTC) if isinstance(proved, int) else None)
+        auth_time = datetime.fromtimestamp(proved, UTC) if isinstance(proved, int) else None
+        return uuid.UUID(claims["sub"]), uuid.UUID(claims["sid"]), auth_time
     except jwt.PyJWTError, ValueError:
         return None
+
+
+async def family_is_live(session: AsyncSession, family_id: uuid.UUID) -> bool:
+    """Whether the sign-in ``family_id`` has not been ended: a rotation always leaves one unrevoked token."""
+    live = select(RefreshToken.id).where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+    return await session.scalar(live.limit(1)) is not None
 
 
 async def issue_refresh_token(
     session: AsyncSession,
     user: User,
     settings: Settings,
-    family_id: uuid.UUID | None = None,
+    family_id: uuid.UUID,
     auth_time: datetime | None = None,
 ) -> str:
-    """Store a new refresh token for ``user`` and return it; a new family unless one is given.
+    """Store a new refresh token for ``user`` in ``family_id`` and return it; a sign-in brings a new family id.
 
     ``auth_time`` is when the person last proved who they are: now for a sign-in, the spent token's for a rotation.
     """
@@ -108,7 +122,7 @@ async def issue_refresh_token(
     session.add(
         RefreshToken(
             user_id=user.id,
-            family_id=family_id or uuid.uuid7(),
+            family_id=family_id,
             token_hash=hash_token(token),
             expires_at=utcnow() + timedelta(days=settings.refresh_token_days),
             auth_time=auth_time or utcnow(),
@@ -127,23 +141,28 @@ async def revoke_family(session: AsyncSession, family_id: uuid.UUID) -> None:
     )
 
 
-async def revoke_user_refresh_tokens(session: AsyncSession, user_id: uuid.UUID, keep: str | None = None) -> None:
-    """Revoke every refresh token of ``user_id``, except the sign-in ``keep`` belongs to when it is given."""
-    keep_family = None
+async def revoke_user_refresh_tokens(
+    session: AsyncSession, user_id: uuid.UUID, keep: str | None = None, keep_family: uuid.UUID | None = None
+) -> None:
+    """Revoke every refresh token of ``user_id``, except the sign-in the refresh token ``keep`` belongs to and the
+    sign-in ``keep_family``, where given."""
+    kept = [keep_family] if keep_family is not None else []
     if keep is not None:
         row = await session.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(keep)))
-        keep_family = row.family_id if row is not None and row.user_id == user_id else None
-    conditions = [RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)]
-    if keep_family is not None:
-        conditions.append(RefreshToken.family_id != keep_family)
-    await session.execute(update(RefreshToken).where(*conditions).values(revoked_at=utcnow()))
+        if row is not None and row.user_id == user_id:
+            kept.append(row.family_id)
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None), RefreshToken.family_id.not_in(kept))
+        .values(revoked_at=utcnow())
+    )
 
 
 async def rotate_refresh_token(
     session: AsyncSession, token: str, settings: Settings
-) -> tuple[User, str, datetime] | RefreshRefused:
-    """Spend ``token`` and return its user with a successor and when they last proved who they are, or why it may not
-    be used.
+) -> tuple[User, str, uuid.UUID, datetime] | RefreshRefused:
+    """Spend ``token`` and return its user with a successor, their family and when the user last proved who they are,
+    or why it may not be used.
 
     A token that was already revoked revokes its whole family. Refusal is
     returned rather than raised, so the caller's session commits that revocation.
@@ -162,7 +181,8 @@ async def rotate_refresh_token(
     if user is None or not user.is_active:
         return RefreshRefused.INACTIVE
     row.revoked_at = utcnow()
-    return user, await issue_refresh_token(session, user, settings, row.family_id, row.auth_time), row.auth_time
+    successor = await issue_refresh_token(session, user, settings, row.family_id, row.auth_time)
+    return user, successor, row.family_id, row.auth_time
 
 
 async def revoke_refresh_token(session: AsyncSession, token: str) -> User | None:

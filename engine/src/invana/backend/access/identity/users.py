@@ -335,11 +335,17 @@ async def _rename(session: AsyncSession, user: User, new_username: str) -> None:
 
 
 async def change_own_password(
-    session: AsyncSession, user_id: uuid.UUID, current_password: str, new_password: str, keep_token: str | None = None
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    current_password: str,
+    new_password: str,
+    keep_token: str | None = None,
+    keep_family: uuid.UUID | None = None,
 ) -> None:
     """Replace ``user_id``'s password after checking the current one.
 
-    Every refresh token ends except the sign-in ``keep_token`` belongs to; API keys keep working.
+    Every sign-in ends, its access tokens with it, except the one the refresh token ``keep_token`` belongs to and
+    ``keep_family``; API keys keep working.
     """
     user = await _get(session, user_id)
     if not verify_password(user.password_hash, current_password):
@@ -347,7 +353,7 @@ async def change_own_password(
     _check_password(new_password)
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
-    await revoke_user_refresh_tokens(session, user_id, keep=keep_token)
+    await revoke_user_refresh_tokens(session, user_id, keep=keep_token, keep_family=keep_family)
 
 
 async def deactivate_user(session: AsyncSession, user_id: uuid.UUID, hooks: UserHooks = NO_USER_HOOKS) -> User:
