@@ -21,8 +21,7 @@ import type {
 export type Hidden = { model: string; type: string };
 export type Neighbourhood = components["schemas"]["NeighbourhoodIn-Input"];
 type Shape =
-	| components["schemas"]["NodeTypeOut"]
-	| components["schemas"]["EdgeTypeOut"];
+	components["schemas"]["NodeTypeOut"] | components["schemas"]["EdgeTypeOut"];
 
 export interface Draft {
 	name: string;

@@ -25,7 +25,8 @@ repos:
     rev: v2.5.14
     hooks:
       - id: biome-check
-        additional_dependencies: ["@biomejs/biome@2.6.10"]
+        additional_dependencies: ["@biomejs/biome@2.6.11"]
+        language_version: "24.18.0" # named: the newest Node can be an alpha that pre-commit cannot install
         files: ^studio/
 
   # ─── Before a push: whole-workspace checks, as in CI ──────────

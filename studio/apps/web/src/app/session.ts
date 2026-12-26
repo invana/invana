@@ -5,7 +5,7 @@
  * session signs in and out through the client. Each holds the other lazily, so either can be created first. When the
  * engine answers again after an outage, a session still restoring is restored and the open page reads again.
  */
-import { createApiClient } from "@invana-studio/api-client";
+import { type ApiClient, createApiClient } from "@invana-studio/api-client";
 import { type Auth, createAuth } from "@invana-studio/auth";
 import { createConnection } from "./connection";
 import { queryClient } from "./query";
@@ -24,7 +24,7 @@ export const connection = createConnection({
 	},
 });
 
-export const api = createApiClient({
+export const api: ApiClient = createApiClient({
 	baseUrl,
 	getAccessToken: () => session?.getAccessToken() ?? null,
 	refresh: () => session?.refresh() ?? Promise.resolve(false),
