@@ -113,6 +113,16 @@ def quote(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def _answered(answer: tuple[str, list[Any]]) -> list[Any]:
+    """The data of an IMAP answer; ``imaplib`` returns a NO instead of raising it, so it is raised here, in the
+    server's words."""
+    status, data = answer
+    if status != "OK":
+        said = data[-1] if data else None
+        raise imaplib.IMAP4.error(said.decode(errors="replace") if isinstance(said, bytes) else status)
+    return data
+
+
 def _text(message: EmailMessage) -> str:
     part = message.get_body(preferencelist=("plain", "html"))
     if part is None:
@@ -270,8 +280,8 @@ class EmailConnector(ToolConnector):
         def find() -> list[dict[str, Any]]:
             imap = self._imap()
             try:
-                imap.select(folder, readonly=True)
-                _, found = imap.uid("SEARCH", *criteria)
+                _answered(imap.select(folder, readonly=True))
+                found = _answered(imap.uid("SEARCH", *criteria))
                 uids = (found[0] or b"").split()[-search.limit :][::-1]
                 return [self._headers(imap, uid) for uid in uids]
             finally:
@@ -281,7 +291,7 @@ class EmailConnector(ToolConnector):
 
     @staticmethod
     def _headers(imap: imaplib.IMAP4, uid: bytes) -> dict[str, Any]:
-        _, parts = imap.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])")
+        parts = _answered(imap.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])"))
         raw = next(part[1] for part in parts if isinstance(part, tuple))
         headers = BytesParser(policy=default_policy).parsebytes(raw, headersonly=True)
         return {
@@ -299,8 +309,8 @@ class EmailConnector(ToolConnector):
         def fetch() -> dict[str, Any]:
             imap = self._imap()
             try:
-                imap.select(folder, readonly=True)
-                _, parts = imap.uid("FETCH", str(read.uid), "(BODY.PEEK[])")
+                _answered(imap.select(folder, readonly=True))
+                parts = _answered(imap.uid("FETCH", str(read.uid), "(BODY.PEEK[])"))
             finally:
                 imap.logout()
             raw = next((part[1] for part in parts if isinstance(part, tuple)), None)

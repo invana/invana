@@ -4,6 +4,7 @@ Runs against the e2e GreenMail (see CONTRIBUTING.md, Local infrastructure).
 """
 
 import asyncio
+import imaplib
 import os
 import uuid
 
@@ -46,6 +47,20 @@ def test_a_sent_mail_is_found_and_read() -> None:
     [header] = found.content[0].data
     assert header["subject"] == subject
     assert read.content[0].data["body"].strip() == "LHR-JFK is approved."
+
+
+def test_a_folder_that_does_not_exist_is_refused_in_the_mail_servers_own_words() -> None:
+    imap = imaplib.IMAP4(HOST, ACCOUNT["imap_port"], timeout=10)
+    imap.login(ACCOUNT["username"], ACCOUNT["password"])
+    status, [said] = imap.select('"Nowhere"', readonly=True)
+    imap.logout()
+    assert status == "NO"
+    connector = EmailConnector.from_values(ACCOUNT)
+
+    for name, arguments in (("search_mail", {}), ("read_mail", {"uid": 1})):
+        with pytest.raises(SourceRefused) as refusal:
+            asyncio.run(connector.call(name, {"folder": "Nowhere", **arguments}))
+        assert said.decode() in str(refusal.value), name
 
 
 def test_a_wrong_password_and_a_search_that_would_inject() -> None:
