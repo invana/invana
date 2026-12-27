@@ -131,7 +131,10 @@ export function readBoard(
 
 /**
  * The open boards' reads in `world`: each runs when its board opens and again
- * on `refetch` (Refresh); never on focus or on a timer.
+ * on `refetch` (Refresh); never on focus, on a timer, or when something else
+ * marks the Graph's queries stale (an outage that ended, a changed model). One
+ * that has not read yet still does then. A read is dropped once no board shows
+ * it, so opening the board again reads again.
  */
 export function useBoardReads(graph: string, boards: string[], world: string) {
 	return useQueries({
@@ -139,14 +142,19 @@ export function useBoardReads(graph: string, boards: string[], world: string) {
 			queryKey: boardKeys.read(graph, board, world),
 			queryFn: () => readBoard(graph, board, world),
 			enabled: !!world,
-			staleTime: Number.POSITIVE_INFINITY,
+			staleTime: "static" as const,
+			gcTime: 0,
 			refetchOnWindowFocus: false,
 			refetchOnReconnect: false,
 		})),
 	});
 }
 
-/** Read only `panels` of `board` again and fold them into its read; the others keep theirs. */
+/**
+ * Read only `panels` of `board` again and fold them into its read; the others
+ * keep theirs. With no read to fold into (the board was closed meanwhile), the
+ * answer is left out: kept, it would pass for the whole board's read.
+ */
 export function useReadPanels(graph: string) {
 	const client = useQueryClient();
 	return useMutation({
@@ -156,7 +164,7 @@ export function useReadPanels(graph: string) {
 			client.setQueryData<BoardRead>(
 				boardKeys.read(graph, v.board, v.world),
 				(old) => {
-					if (!old) return fresh;
+					if (!old) return undefined;
 					// The fresh panels are newer than the rest, so the board's oldest read stays the full read's.
 					const kept = old.panels.filter((p) => !v.panels.includes(p.panel));
 					return {

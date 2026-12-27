@@ -16,6 +16,81 @@ describe("what a panel that did not fill says to do", () => {
 	});
 });
 
+describe("a panel's read time", () => {
+	const now = Date.parse("2026-12-16T12:00:00Z");
+	const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+	const world = { id: null, name: "default" };
+
+	/** The kit's panels for a board whose panels were each read so many minutes ago. */
+	function drawn(panels: { id: string; min: number; status?: string }[]) {
+		const board = {
+			id: "b1",
+			title: "Hubs",
+			world,
+			spec: {
+				rows: [{ panels: panels.map((p) => ({ id: p.id, kind: "table" })) }],
+			},
+		} as unknown as BoardOut;
+		const oldest = Math.max(...panels.map((p) => p.min));
+		const read = {
+			board: "b1",
+			world,
+			read_at: ago(oldest),
+			stale_at: ago(oldest - 15),
+			panels: panels.map((p) => ({
+				panel: p.id,
+				status: p.status ?? "ok",
+				world,
+				read_at: ago(p.min),
+				took_ms: 1,
+				nodes: [],
+				edges: [],
+				rows: [],
+			})),
+		} as unknown as BoardRead;
+		const kit = toKitBoard(board, {
+			read,
+			reading: false,
+			now,
+			keys: new Map(),
+			colourOf: () => undefined,
+			marks: {},
+		});
+		// Whatever the panel's footer says, its warning with it.
+		return Object.fromEntries(
+			(kit.rows[0]?.panels ?? []).map((p) => {
+				const { footer, footerWarning } = p as {
+					footer?: string;
+					footerWarning?: string;
+				};
+				return [p.id, `${footer ?? ""} ${footerWarning ?? ""}`];
+			}),
+		);
+	}
+
+	it("marks the panel read over 15 minutes ago, and not the one read since", () => {
+		// A follow-up read one panel again; the other kept its earlier read.
+		const said = drawn([
+			{ id: "old", min: 22 },
+			{ id: "fresh", min: 2 },
+		]);
+
+		expect(said.old).toContain("22 min ago");
+		expect(said.fresh).not.toMatch(/(min|h) ago/);
+		expect(said.fresh?.trim()).toMatch(/\d{1,2}:\d{2}.* · Default · 1 ms$/);
+	});
+
+	it("marks a refused panel too, from just past 15 minutes and not before", () => {
+		const said = drawn([
+			{ id: "over", min: 16, status: "refused" },
+			{ id: "under", min: 14 },
+		]);
+
+		expect(said.over).toContain("16 min ago");
+		expect(said.under).not.toMatch(/(min|h) ago/);
+	});
+});
+
 describe("the board's World chip", () => {
 	const board = {
 		title: "Hubs",

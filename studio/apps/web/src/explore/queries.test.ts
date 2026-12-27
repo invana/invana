@@ -1,11 +1,18 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	QueryClient,
+	QueryClientProvider,
+	QueryObserver,
+} from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { queryClient } from "@/app/query";
+import { connection } from "@/app/session";
 import {
 	type BoardOut,
 	type BoardRead,
 	boardKeys,
+	useBoardReads,
 	useReadPanels,
 } from "./queries";
 import { toKitBoard } from "./toKit";
@@ -54,6 +61,73 @@ const read = (ids: string[], basemap: string | null) =>
 		panels: ids.map(panel),
 		map_basemap: basemap,
 	}) as unknown as BoardRead;
+
+function Reads({ boards }: { boards: string[] }) {
+	useBoardReads("g", boards, "default");
+	return null;
+}
+
+/** The open boards' reads as the page holds them: on the app's client, each watched as a mounted page watches it. */
+function openBoards(boards: string[]) {
+	renderToString(
+		createElement(
+			QueryClientProvider,
+			{ client: queryClient },
+			createElement(Reads, { boards }),
+		),
+	);
+	return boards.map((board) => {
+		const query = queryClient
+			.getQueryCache()
+			.find({ queryKey: boardKeys.read("g", board, "default") });
+		if (!query) throw new Error(`no read for ${board}`);
+		const observer = new QueryObserver(queryClient, {
+			...query.options,
+			queryKey: query.queryKey,
+		});
+		return { observer, close: observer.subscribe(() => undefined) };
+	});
+}
+
+describe("open boards after an outage", () => {
+	afterEach(() => {
+		queryClient.clear();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it("are not read again when the engine answers, until Refresh", async () => {
+		vi.useFakeTimers();
+		let up = true;
+		const reads: string[] = [];
+		vi.stubGlobal("fetch", async (input: Request | string) => {
+			if (!up) throw new TypeError("Failed to fetch");
+			const url = typeof input === "string" ? input : input.url;
+			const board = url.match(/\/boards\/([^/]+)\/read/)?.[1];
+			if (board) reads.push(board);
+			return Response.json(read(["table"], null));
+		});
+		const open = openBoards(["b1", "b2"]);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(reads.sort()).toEqual(["b1", "b2"]);
+
+		up = false;
+		connection.report();
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(connection.get().outage).toBe("engine");
+		up = true;
+		connection.tryNow();
+		await vi.advanceTimersByTimeAsync(100);
+		expect(connection.get().outage).toBeNull();
+		expect(reads).toHaveLength(2);
+
+		// Refresh still reads.
+		void open[0]?.observer.refetch();
+		await vi.advanceTimersByTimeAsync(100);
+		expect(reads.slice(2)).toEqual(["b1"]);
+		for (const board of open) board.close();
+	});
+});
 
 describe("a map added to an open board", () => {
 	afterEach(() => {

@@ -89,7 +89,8 @@ import {
 	ACTIONS,
 	BOARD_MENU,
 	canvasRef,
-	graphOf,
+	type Drawn,
+	drawnFrom,
 	type Kinds,
 	type Mark,
 	toKitBoard,
@@ -135,15 +136,19 @@ function colourOfHue(hue: number): string | undefined {
 	return n === undefined ? undefined : `#${n.toString(16).padStart(6, "0")}`;
 }
 
-/** The canvas panels of `board`, with how many nodes their read drew. */
+/** The canvas panels of `board`, with how many nodes and edges their read drew. */
 function canvasesOf(board: BoardOut, read: BoardRead | undefined) {
 	return board.spec.rows
 		.flatMap((r) => r.panels)
 		.filter((p) => p.kind === "canvas")
-		.map((p) => ({
-			id: canvasRef(board.id, p.id),
-			read: read?.panels.find((x) => x.panel === p.id)?.nodes.length ?? 0,
-		}));
+		.map((p) => {
+			const drawn = read?.panels.find((x) => x.panel === p.id);
+			return {
+				id: canvasRef(board.id, p.id),
+				nodes: drawn?.nodes.length ?? 0,
+				edges: drawn?.edges.length ?? 0,
+			};
+		});
 }
 
 interface Asking {
@@ -257,17 +262,6 @@ export function ExplorePage() {
 	const storyOf = useStory(graph, activeId, hasStory);
 	const asked = search.get("story") === "1";
 	const readAgain = useRef(false);
-	useEffect(() => {
-		if (!asked || !routed || routed !== activeId || !activeRead) return;
-		if (hasStory) {
-			setPlaying(routed);
-			navigate(explorePaths.board(graph, routed, world), { replace: true });
-		} else if (!activeRead.isFetching && !readAgain.current) {
-			// The story was told after this read: read again to get it.
-			readAgain.current = true;
-			void activeRead.refetch();
-		}
-	}, [asked, routed, activeId, activeRead, hasStory, graph, world, navigate]);
 	useEffect(() => {
 		if (playing && playing !== activeId) setPlaying(null);
 	}, [playing, activeId]);
@@ -391,19 +385,47 @@ export function ExplorePage() {
 	);
 
 	/** Run `then`, asking first when it drops canvas work on `ids`. */
-	const guard = (ids: string[], action: string, then: () => void) => {
-		const work = canvasWork(engines, canvasesIn(ids));
-		if (hasWork(work)) setAsking({ work, action, then });
-		else then();
-	};
+	const guard = useCallback(
+		(ids: string[], action: string, then: () => void) => {
+			const work = canvasWork(engines, canvasesIn(ids));
+			if (hasWork(work)) setAsking({ work, action, then });
+			else then();
+		},
+		[canvasesIn],
+	);
 
-	// Leaving Explore or changing the World drops every canvas's work: ask.
+	useEffect(() => {
+		if (!asked || !routed || routed !== activeId || !activeRead) return;
+		if (hasStory) {
+			setPlaying(routed);
+			navigate(explorePaths.board(graph, routed, world), { replace: true });
+		} else if (!activeRead.isFetching && !readAgain.current) {
+			// The story was told after this read: read again to get it.
+			readAgain.current = true;
+			guard([routed], "Refresh", () => void activeRead.refetch());
+		}
+	}, [
+		asked,
+		routed,
+		activeId,
+		activeRead,
+		hasStory,
+		graph,
+		world,
+		navigate,
+		guard,
+	]);
+
+	// Leaving Explore or changing the World drops every canvas's work: ask, naming what was counted then.
+	const leavingWork = useRef<CanvasWork | null>(null);
 	const blocker = useBlocker(({ currentLocation, nextLocation }) => {
 		const leaving = !nextLocation.pathname.startsWith(`/g/${graph}/explore`);
 		const worldOf = (s: string) => new URLSearchParams(s).get("world");
 		const moved =
 			worldOf(nextLocation.search) !== worldOf(currentLocation.search);
-		return (leaving || moved) && hasWork(canvasWork(engines, canvasesIn(open)));
+		if (!leaving && !moved) return false;
+		leavingWork.current = canvasWork(engines, canvasesIn(open));
+		return hasWork(leavingWork.current);
 	});
 	useEffect(() => {
 		const onUnload = (e: BeforeUnloadEvent) => {
@@ -475,21 +497,24 @@ export function ExplorePage() {
 		}
 	};
 
-	// One graph per read: a re-read is a new graph, laid out again.
+	// One graph per read: a re-read is a new graph, laid out again; every other canvas keeps its own.
+	const drawn = useRef<Drawn>(new Map());
 	const readData = reads.map((r) => r.data);
 	const readStamp = readData
 		.map((r) => r?.panels.map((p) => p.read_at).join())
 		.join("|");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: rebuilt when a read lands, by its stamp
 	const graphs = useMemo(() => {
-		const out = new Map<string, ReturnType<typeof graphOf>>();
-		open.forEach((id, i) => {
-			for (const p of readData[i]?.panels ?? [])
-				out.set(canvasRef(id, p.panel), graphOf(p));
-		});
-		return out;
+		drawn.current = drawnFrom(
+			open.map((board, i) => ({ board, read: readData[i] })),
+			drawn.current,
+		);
+		return drawn.current;
 	}, [open, readStamp]);
-	const resolveData = useCallback((ref: string) => graphs.get(ref), [graphs]);
+	const resolveData = useCallback(
+		(ref: string) => graphs.get(ref)?.graph,
+		[graphs],
+	);
 	const expand = useExpandSource(graph, world);
 
 	const spec: BoardPagesSpec<Kinds> = {
@@ -681,9 +706,7 @@ export function ExplorePage() {
 			<DropsWorkDialog
 				work={
 					asking?.work ??
-					(blocker.state === "blocked"
-						? canvasWork(engines, canvasesIn(open))
-						: null)
+					(blocker.state === "blocked" ? leavingWork.current : null)
 				}
 				action={asking?.action ?? "Leave"}
 				onConfirm={() => {

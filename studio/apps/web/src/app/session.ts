@@ -3,7 +3,8 @@
  *
  * The client asks the session for the token and for refreshes, and tells the connection of a call that failed; the
  * session signs in and out through the client. Each holds the other lazily, so either can be created first. When the
- * engine answers again after an outage, a session still restoring is restored and the open page reads again.
+ * engine answers again after an outage, a session still restoring is restored and the open page reads again, but for
+ * the boards already read, which only their Refresh reads again.
  */
 import { type ApiClient, createApiClient } from "@invana-studio/api-client";
 import { type Auth, createAuth } from "@invana-studio/auth";

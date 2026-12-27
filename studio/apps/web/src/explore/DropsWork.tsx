@@ -8,7 +8,7 @@
  * asks first, naming what goes ("Drops 25 expanded nodes and 2 hidden").
  *
  *     <CanvasProbe id={canvasRef(board, panel)} engines={engines} />   // inside AppPanelsProvider
- *     const work = canvasWork(engines, refs, reads);                     // { expanded, hidden }
+ *     const work = canvasWork(engines, refs);                            // { expanded, hidden, hiddenEdges, … }
  *     <DropsWorkDialog work={work} onConfirm={…} onCancel={…} />
  */
 import { EXPLORER_IDS } from "@invana/canvas-ui";
@@ -53,37 +53,69 @@ function exposeForSpecs(id: string, canvas: unknown) {
 
 export interface CanvasWork {
 	expanded: number;
+	expandedEdges: number;
 	hidden: number;
+	hiddenEdges: number;
 }
 
-/** The viewer's unsaved work on the canvases `refs`: nodes beyond each read's, and nodes hidden. */
+/**
+ * The edges the viewer hid. A dense canvas zoomed out hides edges too, with the same flag, to stay
+ * readable; that thinning is paused for the count, which brings back only the edges it hid itself.
+ */
+function edgesHidden(canvas: GraphCanvas, store: GraphLayer["store"]): number {
+	if (!store.hiddenEdgeCount()) return 0;
+	const thinning = canvas.behaviours.get(EXPLORER_IDS.edgeThin);
+	if (!thinning?.enabled) return store.hiddenEdgeCount();
+	thinning.disable();
+	const hidden = store.hiddenEdgeCount();
+	thinning.enable();
+	return hidden;
+}
+
+/**
+ * The viewer's unsaved work on the canvases `refs`: nodes and edges beyond each read's, and those hidden.
+ * Call it from an event, never while rendering: counting may touch the canvas (`edgesHidden`).
+ */
 export function canvasWork(
 	engines: Engines,
-	refs: { id: string; read: number }[],
+	refs: { id: string; nodes: number; edges: number }[],
 ): CanvasWork {
-	let expanded = 0;
-	let hidden = 0;
-	for (const { id, read } of refs) {
-		const store = engines.current
-			.get(id)
-			?.layers.get<GraphLayer>(EXPLORER_IDS.graph)?.store;
-		if (!store) continue;
-		expanded += Math.max(0, store.nodeCount() - read);
-		hidden += store.hiddenNodeCount();
+	const work = { expanded: 0, expandedEdges: 0, hidden: 0, hiddenEdges: 0 };
+	for (const { id, nodes, edges } of refs) {
+		const canvas = engines.current.get(id);
+		const store = canvas?.layers.get<GraphLayer>(EXPLORER_IDS.graph)?.store;
+		if (!canvas || !store) continue;
+		work.expanded += Math.max(0, store.nodeCount() - nodes);
+		work.expandedEdges += Math.max(0, store.edgeCount() - edges);
+		work.hidden += store.hiddenNodeCount();
+		work.hiddenEdges += edgesHidden(canvas, store);
 	}
-	return { expanded, hidden };
+	return work;
 }
 
-export const hasWork = (w: CanvasWork) => w.expanded > 0 || w.hidden > 0;
+export const hasWork = (w: CanvasWork) => Object.values(w).some((n) => n > 0);
 
-/** "Drops 25 expanded nodes and 2 hidden". */
+const counted = (n: number, what: string) =>
+	`${n.toLocaleString()} ${what}${n === 1 ? "" : "s"}`;
+
+/**
+ * "Drops 25 expanded nodes and 2 hidden"; hidden edges are named as edges. Expanded edges are named
+ * only when no node came with them.
+ */
 export function dropsLine(w: CanvasWork): string {
-	const parts = [
-		w.expanded &&
-			`${w.expanded.toLocaleString()} expanded node${w.expanded === 1 ? "" : "s"}`,
-		w.hidden && `${w.hidden.toLocaleString()} hidden`,
-	].filter(Boolean);
-	return `Drops ${parts.join(" and ")}.`;
+	const parts: string[] = [];
+	if (w.expanded) parts.push(counted(w.expanded, "expanded node"));
+	else if (w.expandedEdges)
+		parts.push(counted(w.expandedEdges, "expanded edge"));
+	if (w.hidden)
+		parts.push(
+			w.hiddenEdges
+				? counted(w.hidden, "hidden node")
+				: `${w.hidden.toLocaleString()} hidden`,
+		);
+	if (w.hiddenEdges) parts.push(counted(w.hiddenEdges, "hidden edge"));
+	const last = parts.pop() ?? "";
+	return `Drops ${parts.length ? `${parts.join(", ")} and ` : ""}${last}.`;
 }
 
 /** Asks before canvas work is dropped: the action reads again (or goes on), Cancel keeps the work. */

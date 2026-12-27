@@ -40,7 +40,7 @@ export interface KitContext {
 	read: BoardRead | undefined;
 	/** A read is running: the first draws skeletons, a re-read says so in the footers. */
 	reading: boolean;
-	/** The viewer's clock, in ms, to tone the read time once past `stale_at`. */
+	/** The viewer's clock, in ms, to mark the read times once they are stale. */
 	now: number;
 	/** Each node type's key property, by `Model.type`, to label canvas nodes. */
 	keys: Map<string, string>;
@@ -114,6 +114,24 @@ const deprecatedLine = (r: PanelRead | undefined) =>
 	r?.deprecated?.length
 		? `reads ${r.deprecated.map((d) => d.split(".").slice(1).join(".")).join(", ")}, deprecated`
 		: undefined;
+
+/**
+ * How long ago a panel was read, once that is longer than the engine lets a read stand (its `stale_at`
+ * less its `read_at`); a follow-up reads some panels again, so each is told by its own time.
+ */
+function staleLine(r: PanelRead, read: BoardRead, now: number) {
+	const stands = Date.parse(read.stale_at) - Date.parse(read.read_at);
+	return now > Date.parse(r.read_at) + stands ? ago(r.read_at, now) : undefined;
+}
+
+/** What a panel's footer warns of: an old read, a deprecated type. */
+const warningOf = (r: PanelRead | undefined, ctx: KitContext) =>
+	[
+		r && ctx.read && !ctx.reading ? staleLine(r, ctx.read, ctx.now) : undefined,
+		deprecatedLine(r),
+	]
+		.filter(Boolean)
+		.join(" · ") || undefined;
 
 /** A value as a cell or a record row shows it. */
 function shown(value: unknown): string | number {
@@ -359,7 +377,7 @@ function kitPanel(
 		...(sourced
 			? {
 					footer: ctx.reading && r ? "Reading…" : r ? readLine(r) : "Reading…",
-					footerWarning: deprecatedLine(r),
+					footerWarning: warningOf(r, ctx),
 					reading: !r,
 					...(r?.run_id
 						? {
@@ -580,6 +598,35 @@ export function toKitBoard(board: BoardOut, ctx: KitContext): KitBoard {
 export function graphOf(r: PanelRead | undefined): GraphData | undefined {
 	if (r?.status !== "ok") return undefined;
 	return graphFrom(r.nodes, r.edges);
+}
+
+/** Each canvas's graph by its `canvasRef`, with the time of the read it is from. */
+export type Drawn = Map<
+	string,
+	{ read_at: string; graph: GraphData | undefined }
+>;
+
+/**
+ * The graphs of the open boards' reads. A panel not read since `before` keeps the same graph object:
+ * a canvas given a new one draws it afresh, and drops what the viewer did there.
+ */
+export function drawnFrom(
+	reads: { board: string; read: BoardRead | undefined }[],
+	before: Drawn,
+): Drawn {
+	const out: Drawn = new Map();
+	for (const { board, read } of reads)
+		for (const p of read?.panels ?? []) {
+			const ref = canvasRef(board, p.panel);
+			const was = before.get(ref);
+			out.set(
+				ref,
+				was?.read_at === p.read_at
+					? was
+					: { read_at: p.read_at, graph: graphOf(p) },
+			);
+		}
+	return out;
 }
 
 /** The engine's nodes and edges as a canvas graph: nodes typed `Model.type`, edges `Model.edge`, properties as data. */
