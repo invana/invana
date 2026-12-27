@@ -22,12 +22,12 @@ server, every role for a read tool when a preset sets ``trust_marks``.
 ``McpServerConnector`` is the built-in ``mcp-server`` kind: any server, signed in
 with OAuth or, with ``auth="key"``, with an API key it was given (a self-hosted
 server), sent as ``Authorization: Bearer``. An HTTP
-error status (a refused token) or a protocol error is ``SourceRefused``; no answer
-is ``SourceUnavailable``.
+error status (a refused token) or a protocol error is ``SourceRefused``, with what
+the server said; no answer is ``SourceUnavailable``.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
 from typing import Any, ClassVar, Literal, Self
 
@@ -44,6 +44,7 @@ from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import InvanaError, SourceRefused, SourceUnavailable
 
 TIMEOUT = 30.0  # seconds, for any one request
+SHOWN_BODY = 500  # characters of a refusing answer kept in the error
 CLIENT = Implementation(name="invana", version="0")
 UNREACHABLE = (httpx2.TransportError, OSError, TimeoutError)
 
@@ -124,11 +125,16 @@ class McpConnector(ToolConnector):
     async def session(self, headers: dict[str, str]) -> AsyncIterator[tuple[ClientSession, Implementation]]:
         """An initialised MCP session sending ``headers``, and the server's name and version, closed on exit."""
         await check_egress(self.config.url)
-        statuses: list[httpx2.Response] = []
+        failures: list[tuple[httpx2.Response, str]] = []
 
         async def keep_failure(response: httpx2.Response) -> None:
-            if response.status_code >= 400:
-                statuses.append(response)
+            # Messages are POSTed; a server may answer 405 to the GET and DELETE around them, which refuses no call.
+            if response.status_code >= 400 and response.request.method == "POST":
+                said = ""
+                with suppress(httpx2.RequestError):  # cut off or not decodable: the status still says it
+                    await response.aread()
+                    said = response.text.strip()[:SHOWN_BODY]
+                failures.append((response, said))
 
         try:
             client = guarded(create_mcp_http_client(headers=headers, timeout=httpx2.Timeout(TIMEOUT)))
@@ -141,21 +147,25 @@ class McpConnector(ToolConnector):
                 initialized = await session.initialize()
                 yield session, initialized.server_info
         except Exception as error:
-            mapped = self._source_error(error, statuses)
+            mapped = self._source_error(error, failures)
             if mapped is error:
                 raise
             raise mapped from error
 
-    def _source_error(self, error: Exception, statuses: list[httpx2.Response]) -> Exception:
-        """What an SDK failure means: unreachable, refused, or one of Invana's own errors passed through."""
+    def _source_error(self, error: Exception, failures: list[tuple[httpx2.Response, str]]) -> Exception:
+        """What an SDK failure means: unreachable, refused, or one of Invana's own errors passed through.
+
+        ``failures`` are the messages answered with an error status, each with what its body said.
+        """
         leaves = _leaves(error)
         title = self.manifest.title
         if own := next((leaf for leaf in leaves if isinstance(leaf, InvanaError)), None):
             return own
-        if statuses:
-            response = statuses[-1]
+        if failures:
+            response, said = failures[-1]
             refused = Unauthorized if response.status_code == 401 else SourceRefused
-            return refused(f"{title} answered {response.status_code} {response.reason_phrase}.")
+            status = f"{response.status_code} {response.reason_phrase}".strip()
+            return refused(f"{title} answered {status}: {said}" if said else f"{title} answered {status}.")
         if unreachable := next((leaf for leaf in leaves if isinstance(leaf, UNREACHABLE)), None):
             return SourceUnavailable(f"{title} did not answer: {unreachable or type(unreachable).__name__}")
         if refused := next((leaf for leaf in leaves if isinstance(leaf, MCPError)), None):
