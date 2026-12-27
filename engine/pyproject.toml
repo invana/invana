@@ -8,10 +8,10 @@ dependencies = [
     "alembic>=1.20.1",
     "argon2-cffi>=25.1",
     "asyncpg>=0.32.0",
-    "boto3>=1.45.3",  # S3: the built-in s3 kind, and Invana's own files
+    "boto3>=1.45.8",  # S3: the built-in s3 kind, and Invana's own files
     "cryptography>=51.0.1",
-    "fastapi>=0.168.3",
-    "httpx2>=2.18.1",
+    "fastapi>=0.168.4",
+    "httpx2>=2.18.2",
     "opentelemetry-exporter-otlp-proto-grpc>=1.46.2",
     "opentelemetry-instrumentation-fastapi>=0.67b2",
     "opentelemetry-instrumentation-sqlalchemy>=0.67b2",
@@ -22,7 +22,7 @@ dependencies = [
     "rdflib>=7.6.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
-    "typer>=0.29.4",
+    "typer>=0.29.5",
     "tzdata>=2026.6",  # zone names a host no longer ships, such as Asia/Calcutta
     "uvicorn[standard]>=0.58.0",
 ]
@@ -30,9 +30,9 @@ dependencies = [
 [project.optional-dependencies]
 cypher = ["neo4j>=6.4.1"]  # Bolt: Neo4j, Memgraph, …
 gremlin = ["gremlinpython>=3.8.3"]  # Gremlin Server: TinkerGraph, JanusGraph, …
-mcp = ["mcp>=2.3"]  # remote MCP servers: the built-in mcp-server kind and MCP packages
-anthropic = ["anthropic>=2.22.0"]  # the Anthropic API: the built-in anthropic kind
-claude-agent = ["anthropic>=2.22.0", "claude-agent-sdk>=0.2.199"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
+mcp = ["mcp>=2.4.1"]  # remote MCP servers: the built-in mcp-server kind and MCP packages
+anthropic = ["anthropic>=2.25.0"]  # the Anthropic API: the built-in anthropic kind
+claude-agent = ["anthropic>=2.25.0", "claude-agent-sdk>=0.2.205"]  # Claude through the Claude Code CLI: the built-in claude-agent-sdk kind
 
 [project.scripts]
 invana = "invana.cli.main:app"
@@ -51,8 +51,8 @@ claude-agent-sdk = "invana.backend.connectors.sources.llm.builtin.claude_agent_s
 
 [dependency-groups]
 dev = [
-    "anthropic>=2.22.0",
-    "claude-agent-sdk>=0.2.199",
+    "anthropic>=2.25.0",
+    "claude-agent-sdk>=0.2.205",
     "invana-arcadedb",
     "invana-janusgraph",
     "invana-memgraph",
@@ -61,7 +61,7 @@ dev = [
     "invana-tavily",
     "invana-web",
     "invana-tinkergraph",
-    "mcp>=2.3",
+    "mcp>=2.4.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.8",
