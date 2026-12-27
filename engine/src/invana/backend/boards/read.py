@@ -35,6 +35,7 @@ from invana.backend.connectors.guard import Guarded
 from invana.backend.core.config import get_settings
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import InvanaError
+from invana.backend.graphdata.check import read_place
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.actors import caller_of
 from invana.backend.ontology.errors import PlanInvalid
@@ -83,7 +84,7 @@ def _read_story(story: Story, reads: dict[str, PanelRead]) -> StoryRead:
 
 
 def _placed(ws: WorldScope, nodes: list[PlanNode]) -> dict[str, Any]:
-    """A map's placing: each type's ``geo`` and how many nodes lack a value."""
+    """A map's placing: each type's ``geo`` and how many nodes have no place by it."""
     geo: dict[str, Geo] = {}
     for type_name in sorted({n.type for n in nodes}):
         t = ws.nodes.get(type_name)
@@ -94,8 +95,7 @@ def _placed(ws: WorldScope, nodes: list[PlanNode]) -> dict[str, Any]:
         1
         for n in nodes
         if n.type not in geo
-        or n.properties.get(geo[n.type].lat or "") is None
-        or n.properties.get(geo[n.type].lon or "") is None
+        or read_place(n.properties.get(geo[n.type].lat or ""), n.properties.get(geo[n.type].lon or "")) is None
     )
     return {"geo": geo, "unplaced": unplaced}
 

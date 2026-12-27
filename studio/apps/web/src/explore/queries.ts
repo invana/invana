@@ -159,7 +159,12 @@ export function useReadPanels(graph: string) {
 					if (!old) return fresh;
 					// The fresh panels are newer than the rest, so the board's oldest read stays the full read's.
 					const kept = old.panels.filter((p) => !v.panels.includes(p.panel));
-					return { ...old, panels: [...kept, ...fresh.panels] };
+					return {
+						...old,
+						panels: [...kept, ...fresh.panels],
+						// Answered for the whole board, so a first map brings the operator's setting with it.
+						map_basemap: fresh.map_basemap,
+					};
 				},
 			);
 		},

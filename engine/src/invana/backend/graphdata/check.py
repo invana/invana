@@ -221,6 +221,14 @@ def _number(raw: Any) -> int | float | None:
     return None
 
 
+def read_place(lat: Any, lon: Any) -> tuple[float, float] | None:
+    """The place ``lat`` and ``lon`` name, in degrees; ``None`` when either is not a number or is out of range."""
+    north, east = _number(lat), _number(lon)
+    if north is None or east is None or not -90 <= north <= 90 or not -180 <= east <= 180:
+        return None
+    return float(north), float(east)
+
+
 def _point(p: Property, raw: Any) -> dict[str, float]:
     """A point from ``"lat, lon"``, ``[lat, lon]`` or ``{"lat", "lon"}``."""
     parts: list[Any] | None = None
@@ -230,10 +238,10 @@ def _point(p: Property, raw: Any) -> dict[str, float]:
         parts = list(raw)
     elif isinstance(raw, dict):
         parts = [raw.get("lat", raw.get("latitude")), raw.get("lon", raw.get("longitude"))]
-    lat, lon = (_number(v) for v in parts) if parts and len(parts) == 2 else (None, None)
-    if lat is None or lon is None or not -90 <= lat <= 90 or not -180 <= lon <= 180:
+    place = read_place(*parts) if parts and len(parts) == 2 else None
+    if place is None:
         raise ValueRefused("value.range", f"{p.name} is {_quoted(raw)}, not a point (lat, lon)")
-    return {"lat": float(lat), "lon": float(lon)}
+    return {"lat": place[0], "lon": place[1]}
 
 
 def _constrained(p: Property, value: Any) -> None:
