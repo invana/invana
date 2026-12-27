@@ -145,7 +145,12 @@ async def revoke_user_refresh_tokens(
     session: AsyncSession, user_id: uuid.UUID, keep: str | None = None, keep_family: uuid.UUID | None = None
 ) -> None:
     """Revoke every refresh token of ``user_id``, except the sign-in the refresh token ``keep`` belongs to and the
-    sign-in ``keep_family``, where given."""
+    sign-in ``keep_family``, where given.
+
+    Locks the user's row until the transaction ends, so a rotation under way is waited for and its successor revoked
+    too, and a later one finds its token revoked.
+    """
+    await session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
     kept = [keep_family] if keep_family is not None else []
     if keep is not None:
         row = await session.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(keep)))
@@ -166,10 +171,16 @@ async def rotate_refresh_token(
 
     A token that was already revoked revokes its whole family. Refusal is
     returned rather than raised, so the caller's session commits that revocation.
+
+    Shares a lock on the user's row, which ``revoke_user_refresh_tokens`` takes for itself. Both take it before any
+    token's, so neither waits for the other in a circle.
     """
-    row = await session.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == hash_token(token)).with_for_update()
-    )
+    token_hash = hash_token(token)
+    user_id = await session.scalar(select(RefreshToken.user_id).where(RefreshToken.token_hash == token_hash))
+    if user_id is None:
+        return RefreshRefused.UNKNOWN
+    user = await session.get(User, user_id, with_for_update={"read": True})
+    row = await session.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update())
     if row is None:
         return RefreshRefused.UNKNOWN
     if row.revoked_at is not None:
@@ -177,7 +188,6 @@ async def rotate_refresh_token(
         return RefreshRefused.REUSED
     if row.expires_at <= utcnow():
         return RefreshRefused.EXPIRED
-    user = await session.get(User, row.user_id)
     if user is None or not user.is_active:
         return RefreshRefused.INACTIVE
     row.revoked_at = utcnow()
