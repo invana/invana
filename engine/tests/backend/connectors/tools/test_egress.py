@@ -9,6 +9,7 @@ import socket
 import threading
 from collections.abc import Callable, Coroutine, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from invana_web.service import Service
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.tools import oauth
 from invana.backend.connectors.sources.tools.sign_in import StaticTokens
+from invana.backend.core.config import get_settings
 from invana.backend.core.errors import SourceRefused, ValidationFailed
 
 NAME = "moved.example.test"
@@ -188,6 +190,39 @@ def test_a_host_allowed_by_name_is_still_reached_at_its_inside_address(
 
     assert result.content[0].data == {"status": 204}
     assert len(inside.reached) == 1
+
+
+@pytest.fixture
+def env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """The ``.env`` of a working directory of its own, with the settings read afresh."""
+    monkeypatch.chdir(tmp_path)
+    get_settings.cache_clear()
+    yield tmp_path / ".env"
+    get_settings.cache_clear()
+
+
+def test_a_host_allowed_in_a_env_file_is_reached_at_its_inside_address(
+    env_file: Path, inside: Listener, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file.write_text(f"INVANA_EGRESS_ALLOW={NAME}\n")
+    resolve(monkeypatch, {NAME: [INSIDE]})
+
+    result = asyncio.run(_webhook(inside.port))
+
+    assert result.content[0].data == {"status": 204}
+    assert len(inside.reached) == 1
+
+
+def test_a_env_file_allows_only_the_hosts_it_lists(
+    env_file: Path, inside: Listener, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file.write_text(f"INVANA_EGRESS_ALLOW={GATEWAY}\n")
+    resolve(monkeypatch, {NAME: [INSIDE]})
+
+    with pytest.raises(ValidationFailed, match="INVANA_EGRESS_ALLOW"):
+        asyncio.run(_webhook(inside.port))
+
+    assert inside.reached == []
 
 
 def test_an_anthropic_gateway_cannot_redirect_inside(inside: Listener, monkeypatch: pytest.MonkeyPatch) -> None:
