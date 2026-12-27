@@ -48,3 +48,4 @@ class Principal:
     via: Literal["access_token", "api_key"]
     must_change_password: bool = False
     auth_time: datetime | None = None  # when they last proved who they are; none for an API key
+    family_id: uuid.UUID | None = None  # the sign-in the access token belongs to; none for an API key
