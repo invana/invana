@@ -1,4 +1,4 @@
-<!-- Fill every section; write "n/a — why" instead of deleting one. Standard: the invana-sdlc `pr-authoring` skill.
+<!-- Fill every section; write "n/a — why" instead of deleting one.
      Title: a conventional commit (`feat(studio): …`). Say what changed, never which project it belongs to. -->
 
 ## Summary
