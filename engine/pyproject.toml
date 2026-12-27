@@ -23,6 +23,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
     "typer>=0.29.4",
+    "tzdata>=2026.6",  # zone names a host no longer ships, such as Asia/Calcutta
     "uvicorn[standard]>=0.58.0",
 ]
 
