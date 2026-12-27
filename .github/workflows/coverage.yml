@@ -19,7 +19,7 @@ jobs:
     name: Engine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
 
       - name: Start the databases
@@ -47,7 +47,7 @@ jobs:
     outputs:
       connectors: ${{ steps.list.outputs.connectors }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - id: list
         run: |
@@ -62,7 +62,7 @@ jobs:
       matrix:
         connector: ${{ fromJSON(needs.list-connectors.outputs.connectors) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
 
       - name: Start the databases
@@ -84,7 +84,7 @@ jobs:
     name: Studio
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
 
       - name: Test

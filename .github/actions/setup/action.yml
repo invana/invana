@@ -13,25 +13,27 @@ runs:
   using: composite
   steps:
     - name: Setup Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ inputs.python-version }}
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v4
+      uses: astral-sh/setup-uv@v10.4.2
+      with:
+        enable-cache: false # uv's cache is saved by the Cache uv step
 
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
 
     - name: Install pnpm
-      uses: pnpm/action-setup@v4
+      uses: pnpm/action-setup@v6
       with:
         version: latest
 
     - name: Cache uv
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.cache/uv
@@ -40,7 +42,7 @@ runs:
         restore-keys: uv-${{ runner.os }}-
 
     - name: Cache pnpm
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           studio/node_modules
