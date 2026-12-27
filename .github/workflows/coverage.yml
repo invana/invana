@@ -1,0 +1,102 @@
+name: Coverage
+
+# Each module's tests, run when a change reaches main, and its figure sent to Codecov. A figure never stops a merge:
+# the run starts after it, and none of these jobs is a required check.
+on:
+  push:
+    branches: [main]
+
+# One at a time, and a running one finishes. Of the runs that wait, GitHub keeps the newest.
+concurrency:
+  group: coverage
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Start the databases
+        run: make e2e-up && docker compose up -d --wait postgres
+
+      # The floor is checked after the upload, so a low figure is still sent.
+      - name: Test
+        run: cd engine && uv run pytest -q --cov-fail-under=0
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: engine/coverage/coverage.xml
+          flags: engine
+          disable_search: true
+          fail_ci_if_error: true
+
+      - name: Check the coverage floor
+        run: cd engine && uv run coverage report
+
+  list-connectors:
+    name: List connectors
+    runs-on: ubuntu-latest
+    outputs:
+      connectors: ${{ steps.list.outputs.connectors }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: list
+        run: |
+          python3 -c 'import json, pathlib; print("connectors=" + json.dumps([{"name": p.parent.name, "dir": str(p.parent)} for p in sorted(pathlib.Path("connectors").glob("*/*/pyproject.toml"))]))' >> "$GITHUB_OUTPUT"
+
+  connector:
+    name: Connector ${{ matrix.connector.name }}
+    needs: list-connectors
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        connector: ${{ fromJSON(needs.list-connectors.outputs.connectors) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Start the databases
+        run: make e2e-up && docker compose up -d --wait postgres
+
+      - name: Test
+        run: make connectors-coverage connector=${{ matrix.connector.dir }}
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ${{ matrix.connector.dir }}/coverage/coverage.xml
+          flags: ${{ matrix.connector.name }}
+          disable_search: true
+          fail_ci_if_error: true
+
+  studio:
+    name: Studio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+
+      - name: Test
+        run: make studio-test
+
+      # Vitest writes the file when the tests pass, also under a floor, and not when a test fails.
+      - name: Upload coverage
+        if: ${{ !cancelled() && hashFiles('studio/coverage/coverage-final.json') != '' }}
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: studio/coverage/coverage-final.json
+          flags: studio
+          disable_search: true
+          fail_ci_if_error: true
