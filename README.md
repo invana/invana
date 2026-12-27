@@ -1,5 +1,9 @@
 # Invana
 
+Engine [![Engine coverage](https://codecov.io/gh/invana/invana/branch/main/graph/badge.svg?flag=engine)](https://codecov.io/gh/invana/invana) ·
+Connectors [![Connectors coverage](https://codecov.io/gh/invana/invana/branch/main/graph/badge.svg?component=connectors)](https://codecov.io/gh/invana/invana) ·
+Studio [![Studio coverage](https://codecov.io/gh/invana/invana/branch/main/graph/badge.svg?flag=studio)](https://codecov.io/gh/invana/invana)
+
 **The ontology-governed operating system for humans and AI agents.**
 
 Decision intelligence on one governed knowledge graph: connect your sources, model them, and let people and agents

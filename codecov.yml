@@ -1,0 +1,24 @@
+# The figures are for showing, not for gating: no check, no status and no comment on a pull request.
+codecov:
+  require_ci_to_pass: false # a module whose tests failed does not hold back the others
+
+coverage:
+  status:
+    project: off
+    patch: off
+
+comment: false
+github_checks: false
+
+# A module that sent nothing keeps its last figure.
+flag_management:
+  default_rules:
+    carryforward: true
+
+# All connectors taken together, for one badge.
+component_management:
+  individual_components:
+    - component_id: connectors
+      name: connectors
+      paths:
+        - connectors/**

@@ -81,13 +81,6 @@ jobs:
           cd engine
           uv run pytest --cov-report=xml -q
 
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
-        with:
-          file: engine/coverage.xml
-          flags: engine
-          fail_ci_if_error: false
-
   studio-tests:
     name: Studio Tests
     if: github.event_name == 'workflow_dispatch'
@@ -101,13 +94,6 @@ jobs:
         run: |
           cd studio
           pnpm test --coverage
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
-        with:
-          file: studio/coverage/coverage-final.json
-          flags: studio
-          fail_ci_if_error: false
 
   changeset-check:
     name: Changeset Check
