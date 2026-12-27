@@ -22,7 +22,7 @@ import httpx2
 from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
 
 from invana.backend.connectors.sources.tools.base import ToolConnector, ToolContent, ToolResult, extra_headers
-from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.sources.tools.egress import check_egress, guarded
 from invana.backend.connectors.tools import Kind, Tool
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
@@ -113,7 +113,7 @@ class WebhookConnector(ToolConnector):
             headers["X-Invana-Signature"] = signature(self.config.secret.get_secret_value(), timestamp, body)
         title = self.manifest.title
         try:
-            async with httpx2.AsyncClient(timeout=TIMEOUT, follow_redirects=False) as client:
+            async with guarded(httpx2.AsyncClient(timeout=TIMEOUT, follow_redirects=False)) as client:
                 response = await client.post(self.config.url, content=body, headers=headers)
         except httpx2.TransportError as error:
             raise SourceUnavailable(f"{title} did not answer: {error or type(error).__name__}") from error

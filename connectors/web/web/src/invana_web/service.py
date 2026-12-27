@@ -17,7 +17,7 @@ import time
 from typing import Any, Literal
 
 import httpx2
-from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.sources.tools.egress import check_egress, guarded
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
 
 REASONS = {
@@ -52,7 +52,7 @@ class Service:
     async def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         await check_egress(self.url)
         try:
-            async with httpx2.AsyncClient(timeout=self.timeout, follow_redirects=False) as client:
+            async with guarded(httpx2.AsyncClient(timeout=self.timeout, follow_redirects=False)) as client:
                 answer = await client.request(method, f"{self.url}{path}", json=body, headers=self._headers())
         except httpx2.TransportError as error:
             raise SourceUnavailable(f"{self.url} can't be reached: {error}") from None

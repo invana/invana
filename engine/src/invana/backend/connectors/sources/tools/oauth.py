@@ -39,7 +39,7 @@ from mcp.client.auth.utils import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata, OAuthToken, ProtectedResourceMetadata
 from pydantic import ValidationError
 
-from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.sources.tools.egress import check_egress, guarded
 from invana.backend.core.errors import SourceRefused, SourceUnavailable, ValidationFailed
 
 TIMEOUT = 30.0  # seconds, for any one request
@@ -86,7 +86,7 @@ class Tokens:
 
 
 def _http() -> httpx2.AsyncClient:
-    return httpx2.AsyncClient(timeout=httpx2.Timeout(TIMEOUT), follow_redirects=False)
+    return guarded(httpx2.AsyncClient(timeout=httpx2.Timeout(TIMEOUT), follow_redirects=False))
 
 
 def _host(url: str) -> str:

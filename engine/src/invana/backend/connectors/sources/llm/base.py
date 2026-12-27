@@ -33,7 +33,7 @@ from pydantic import BaseModel, model_validator
 
 from invana.backend.connectors.base import Connector
 from invana.backend.connectors.sources.llm.tools import GENERATE, LIST_LLMS
-from invana.backend.connectors.sources.tools.egress import check_egress
+from invana.backend.connectors.sources.tools.egress import check_egress, guarded
 from invana.backend.connectors.stats import Figure, Stats
 from invana.backend.connectors.tools import tool
 from invana.backend.core.errors import SourceRefused, SourceUnavailable
@@ -149,7 +149,7 @@ async def call_json(
     """One JSON request to ``url``, egress-checked; an error status is ``SourceRefused``, silence unavailable."""
     await check_egress(url)
     try:
-        async with httpx2.AsyncClient(timeout=httpx2.Timeout(TIMEOUT)) as http:
+        async with guarded(httpx2.AsyncClient(timeout=httpx2.Timeout(TIMEOUT))) as http:
             response = await http.request(method, url, headers=headers, json=json)
     except (httpx2.TransportError, OSError) as error:
         raise SourceUnavailable(f"{title} did not answer: {error or type(error).__name__}") from error
