@@ -99,7 +99,7 @@ async def _known(run: ToolRun, tool_name: str, sources: list[Source]) -> None:
         side = run.reach.field(type_name, prop).limited_by
         refused = FieldRefused(
             f"{type_name}.{prop} is hidden from this agent; a board it lays out cannot read it.",
-            side="cap" if side == "cap" else "job",
+            **run.reach.blame("cap" if side == "cap" else "job"),
             target=f"{type_name}.{prop}",
         )
         if run.gate is None:

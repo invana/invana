@@ -82,6 +82,14 @@ def matches(path: str, path_glob: str) -> bool:
     return _pattern(path_glob).fullmatch(path) is not None
 
 
+def access_of(matched: list[tuple[str, FileAccess]]) -> FileAccess:
+    """What a path gets from the rows (glob, access) that match it: a ``none`` wins, then the most specific glob; no
+    row is None."""
+    if not matched or any(access is FileAccess.NONE for _, access in matched):
+        return FileAccess.NONE
+    return max(matched, key=lambda m: len(m[0].replace("*", "")))[1]
+
+
 @dataclass(frozen=True)
 class Policy:
     """One policy's rows, as loaded."""
@@ -98,12 +106,7 @@ class Policy:
 
     def path(self, connection_id: uuid.UUID, path: str) -> FileAccess:
         """How much of ``path`` on the store ``connection_id`` this policy gives."""
-        matched = [(g, access) for g, access in self.paths.get(connection_id, ()) if matches(path, g)]
-        if not matched:
-            return FileAccess.NONE
-        if any(access is FileAccess.NONE for _, access in matched):
-            return FileAccess.NONE
-        return max(matched, key=lambda m: len(m[0].replace("*", "")))[1]
+        return access_of([(g, access) for g, access in self.paths.get(connection_id, ()) if matches(path, g)])
 
     def tool(self, connection_id: uuid.UUID | None, tool: str) -> Mode:
         """This policy's mode for ``tool`` of the server ``connection_id`` (None: one of Invana's own); one it does not
@@ -241,6 +244,11 @@ class Reach:
         item |= {"policy_id": str(policy.id)} if policy else {}
         item |= {"connection": connection} if side == "cap" and connection else {}
         return item
+
+    def blame(self, side: Literal["job", "cap"]) -> dict[str, Any]:
+        """The ``side`` that refuses and its policy, as ``Refused`` takes them."""
+        policy = self.job if side == "job" else self.cap
+        return {"side": side, "policy_id": policy.id if policy else None, "policy": policy.name if policy else None}
 
     def field(self, type_name: str, prop: str) -> Resolved:
         """The level ``prop`` of ``type_name`` is carried at: the lowest of job, cap and the session."""

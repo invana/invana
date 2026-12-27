@@ -290,14 +290,12 @@ async def _checked(
     write = kind is StepKind.FILE_WRITE
     found = reach.path(store.id, path, write=write)
     if found.limited_by is not None or found.access is FileAccess.NONE:
-        side = found.limited_by or "job"
-        policy = reach.cap if side == "cap" else reach.job
+        side = "cap" if found.limited_by == "cap" else "job"
         needs = "Read and write" if write else "Read"
         where = f"{llm.name}'s cap" if side == "cap" and llm else "its job"
         error = PathRefused(
             f"{path} on the store {store.name} is not {needs} in {where}.",
-            side=side,
-            policy=policy.name if policy else None,
+            **reach.blame(side),
             target=path,
         )
         await gate.refuse(kind, store, path, error, via=via)
@@ -315,11 +313,10 @@ async def _refuse_held_back(
     error = PathRefused(
         f"{len(held_back)} file(s) under {prefix or 'the store'} on {store.name} are not Read in {llm.name}'s cap, "
         f"so the listing left them out: {shown}.",
-        side="cap",
-        policy=reach.cap.name if reach.cap else None,
+        **reach.blame("cap"),
         target=prefix or None,
     )
-    await gate.record_refusal(StepKind.FILE_READ, store, prefix, error, via=llm)
+    await gate.record_refusal(StepKind.FILE_READ, store, prefix, error, via=llm, rows=0)
 
 
 UndoState = Literal["can", "done", "expired"]

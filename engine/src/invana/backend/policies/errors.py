@@ -148,6 +148,13 @@ class PolicyInUse(Conflict):
     code = "policy.in_use"
 
 
+class GainsChanged(Conflict):
+    """Who gains from a change is not what the person confirmed, so nothing is saved."""
+
+    code = "policy.gains_changed"
+    title = "Who gains has changed"
+
+
 class FileNotText(ValidationFailed):
     """A file whose bytes are not UTF-8 text, so an LLM is not given it."""
 

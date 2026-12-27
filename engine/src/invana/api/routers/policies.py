@@ -21,14 +21,13 @@ from invana.backend.core.db import Database
 from invana.backend.graphdata.run import Acting
 from invana.backend.graphs.graphs import get_graph
 from invana.backend.policies.check import CheckOut, MoveOut, check_access, move
+from invana.backend.policies.gains import Impact, impact
 from invana.backend.policies.models import AttachedAs
 from invana.backend.policies.overview import (
-    Gain,
     Limit,
     Overview,
     SeesNothing,
     StoreView,
-    impact,
     limits,
     overview,
     sees_nothing,
@@ -220,9 +219,9 @@ async def what_limits_it(policy_id: uuid.UUID, principal: CurrentPrincipal, data
 @router.post("/{policy_id}/impact")
 async def who_gains(
     policy_id: uuid.UUID, body: PolicyIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
-) -> list[Gain]:
+) -> Impact:
     """Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is
-    saved."""
+    saved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds."""
     async with database.session() as session:
         return await impact(session, request.app.state.connector_pool, principal, policy_id, body)
 
@@ -257,10 +256,12 @@ async def replace(
     principal: CurrentPrincipal,
     database: DatabaseDep,
     context: AccessContextDep,
+    seen: str | None = None,
 ) -> PolicyOut:
-    """Replace a policy's tabs; one that shows more needs a fresh sign-in."""
+    """Replace a policy's tabs; one that shows more needs a fresh sign-in. ``seen``: the ``seen`` of the impact the
+    person confirmed; when who gains what has changed since, 409 ``policy.gains_changed`` and nothing is saved."""
     async with database.session() as session:
-        return await save_policy(session, principal, context, body, policy_id)
+        return await save_policy(session, principal, context, body, policy_id, seen=seen)
 
 
 @router.delete("/{policy_id}", status_code=status.HTTP_204_NO_CONTENT)
