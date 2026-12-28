@@ -397,13 +397,17 @@ class NodeUpdate(BaseModel):
 
 
 class EdgeRow(BaseModel):
-    """An edge named by its two ends' key values, with the values to write, set or remove."""
+    """An edge named by its two ends' key values, with the values to write, set or remove.
+
+    Where several edges of the type join the two, ``stamped`` names one; without it, an update or a delete is of all.
+    """
 
     source: Any  # the key value of the node it leaves
     target: Any  # the key value of the node it reaches
     values: dict[str, Any] = {}  # for create
     set: dict[str, Any] = {}  # for update
     unset: list[str] = []  # for update
+    stamped: tuple[str, int] | None = None  # for update, delete: the ``_inv_load_id`` and ``_inv_row`` it holds
 
 
 class Search(BaseModel):
@@ -642,11 +646,9 @@ class GraphConnector(Connector):
     @abstractmethod
     async def edges_by_ends(
         self, type_: str, source: End, target: End, pairs: list[tuple[Any, Any]]
-    ) -> dict[tuple[Any, Any], dict[str, Any]]:
-        """(source key, target key) → every stored property, for the ``type_`` edges joining those pairs.
-
-        Two edges of one type between one pair answer as one: the last read.
-        """
+    ) -> dict[tuple[Any, Any], list[dict[str, Any]]]:
+        """(source key, target key) → the stored properties of each ``type_`` edge joining them; a pair none joins
+        is left out. Invana makes one edge of a type between two nodes; a database may hold several."""
 
     @tool(READ_RECORDS)
     @abstractmethod
@@ -690,7 +692,7 @@ class GraphConnector(Connector):
     @tool(UPDATE_RECORDS)
     @abstractmethod
     async def update_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
-        """Set and remove values on the existing ``type_`` edges between the two nodes; the rows not found."""
+        """Set and remove values on the existing ``type_`` edges each row names; the rows not found."""
 
     @tool(DELETE_RECORDS)
     @abstractmethod
@@ -700,7 +702,7 @@ class GraphConnector(Connector):
     @tool(DELETE_RECORDS)
     @abstractmethod
     async def delete_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> Deleted:
-        """Delete the ``type_`` edges between the nodes each row names."""
+        """Delete the ``type_`` edges each row names."""
 
     @tool(RUN_QUERY_PLAN)
     @abstractmethod

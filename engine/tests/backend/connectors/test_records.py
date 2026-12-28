@@ -122,10 +122,36 @@ def test_records_are_created_read_in_key_order_updated_and_deleted_alike(kind: s
     assert [(e.source, e.target) for e in seen["from_ber"]] == [("BER", "DE")]
     assert list(seen["held"]) == ["TXL"] and seen["held"]["TXL"]["runways"] == 2
     assert "city" not in seen["held"]["TXL"]
-    assert seen["joined"] == {("BER", "DE"): {"since": 2020}}
+    assert seen["joined"] == {("BER", "DE"): [{"since": 2020}]}
     assert seen["edge_gone"] == Deleted(nodes=0, edges=1)
     assert seen["nodes_gone"] == Deleted(nodes=1, edges=3)  # DE, with its three RC_IN edges
     assert seen["left"] == 5
+
+
+def test_each_of_several_edges_between_two_nodes_is_read_and_a_stamp_names_one(kind: str) -> None:
+    def edge(n: int, **more: Any) -> EdgeRow:
+        return EdgeRow(source="BER", target="DE", stamped=("l", n), **more)
+
+    async def run() -> tuple[Any, ...]:
+        graph = _connector(kind)
+        try:
+            await _wipe(graph)
+            await graph.create_nodes(AIRPORT.label, AIRPORTS[:1])
+            await graph.create_nodes(COUNTRY.label, [{"iso": "DE"}])
+            stamps = [{"since": 1990}, *({"since": 1991, "_inv_load_id": "l", "_inv_row": n} for n in (1, 2))]
+            made = [EdgeRow(source="BER", target="DE", values=values) for values in stamps]
+            await graph.create_edges(IN, AIRPORT, COUNTRY, made)
+            left = await graph.update_edges(IN, AIRPORT, COUNTRY, [edge(2, set={"since": 1992})])
+            held = await graph.edges_by_ends(IN, AIRPORT, COUNTRY, [("BER", "DE"), ("BER", "DE")])
+            gone = await graph.delete_edges(IN, AIRPORT, COUNTRY, [edge(1), edge(2)])
+            return left, held, gone, await graph.edges_by_ends(IN, AIRPORT, COUNTRY, [("BER", "DE")])
+        finally:
+            await graph.close()
+
+    left, held, gone, after = asyncio.run(run())
+
+    assert left == [] and sorted(e["since"] for e in held[("BER", "DE")]) == [1990, 1991, 1992]
+    assert gone == Deleted(nodes=0, edges=2) and after == {("BER", "DE"): [{"since": 1990}]}
 
 
 def test_missing_records_and_ends_are_returned_never_written_and_a_scope_hides_a_label(kind: str) -> None:

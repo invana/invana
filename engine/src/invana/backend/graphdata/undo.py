@@ -20,6 +20,9 @@ is skipped, so a failed undo can be run again. Each logged record is read as its
 own type, as the load's pinned version names it; newest first, a merge's survivor
 gets its values back before the records merged into it are made again, and those
 before their edges. What the undo removed, restored and made is logged as its own.
+
+Where a database holds several edges of a type between two nodes, the load's own are told by its stamp, and the rest
+are left alone; a value that cannot be told to be one edge's is kept.
 """
 
 import asyncio
@@ -27,7 +30,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from itertools import groupby
+from itertools import groupby, takewhile
 from typing import Any
 
 from pydantic import BaseModel
@@ -38,7 +41,7 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessAction, AccessContext, add_governance_event
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.pool import ConnectorPool
-from invana.backend.connectors.sources.graph.base import EdgeRow, NodeUpdate
+from invana.backend.connectors.sources.graph.base import EdgeRow, End, NodeUpdate
 from invana.backend.connectors.sources.graph.tools import CREATE_RECORDS, DELETE_RECORDS, UPDATE_RECORDS
 from invana.backend.connectors.tools import Tool, feature, granted
 from invana.backend.core.config import Settings
@@ -53,6 +56,7 @@ from invana.backend.graphdata.loads import (
     LoadState,
     RecordKind,
     TypeKind,
+    edge_key,
     model_name,
 )
 from invana.backend.graphdata.run import Acting, Into, add_step, guarded_graph, into, start
@@ -78,6 +82,7 @@ class Remove:
 
     record: LoadRecord
     values: list[tuple[str, Any]]  # property, value now
+    stamped: tuple[str, int] | None = None  # which edge, by its stamp (``EdgeRow.stamped``)
 
 
 @dataclass
@@ -89,6 +94,7 @@ class Restore:
     unset: list[str]  # database keys the record did not have
     values: list[tuple[str, Any, Any]]  # property, value now, value put back
     stamp_now: dict[str, Any]
+    stamped: tuple[str, int] | None = None
 
 
 @dataclass
@@ -151,21 +157,38 @@ async def _types(session: AsyncSession, load: Load) -> Callable[[uuid.UUID], Int
 
 
 async def _records(session: AsyncSession, load_id: uuid.UUID, before: int | None, limit: int) -> list[LoadRecord]:
-    """The records the load created, updated or removed, newest first, before the log row ``before``."""
+    """The records the load created, updated or removed, newest first, before the log row ``before``.
+
+    Several edges between two records come together, over ``limit`` if they must, so each is told from the others.
+    """
     query = select(LoadRecord).where(LoadRecord.load_id == load_id, LoadRecord.kind.in_(UNDONE))
     if before is not None:
         query = query.where(LoadRecord.id < before)
-    return list(await session.scalars(query.order_by(LoadRecord.id.desc()).limit(limit)))
+    query = query.order_by(LoadRecord.id.desc())
+    records = list(await session.scalars(query.limit(limit)))
+    while records and _several(records[-1]):
+        last = records[-1]
+        more = list(await session.scalars(query.where(LoadRecord.id < last.id).limit(limit)))
+        same = list(takewhile(lambda r, of=_group(last): _group(r) == of, more))
+        records += same
+        if len(same) < limit:
+            break
+    return records
+
+
+def _several(record: LoadRecord) -> bool:
+    """Whether the load made or removed several edges between the record's two ends."""
+    return isinstance(record.key, list) and record.record_key != edge_key(*record.key)
+
+
+def _group(record: LoadRecord) -> tuple[Any, ...]:
+    return record.type_key, record.kind, record.key
 
 
 def _runs(records: list[LoadRecord]) -> Iterator[list[LoadRecord]]:
     """The records in runs of one type and kind, in the order given."""
     for _, run in groupby(records, key=lambda r: (r.type_key, r.kind)):
         yield list(run)
-
-
-def _lookup(it: Into, key: Any) -> Any:
-    return key if it.target.kind is TypeKind.NODE else tuple(key)
 
 
 async def plan_undo(
@@ -183,44 +206,112 @@ async def plan_undo(
     ):
         logged[change.record_key].append(change)
     ends: tuple[set[Any], set[Any]] | None = None
+    now: dict[Any, dict[str, Any]] = {}
+    edges: dict[Any, list[dict[str, Any]]] = {}
     if it.target.kind is TypeKind.NODE:
         assert it.key is not None
         now = await graph.values_by_keys(it.name, it.key, [r.key for r in records])
     else:
         assert it.source is not None and it.to is not None
-        now = await graph.edges_by_ends(it.name, it.source, it.to, [tuple(r.key) for r in records])
+        edges = await graph.edges_by_ends(it.name, it.source, it.to, [tuple(r.key) for r in records])
         if records[0].kind is RecordKind.REMOVED:
-            sources = await graph.values_by_keys(it.source.label, it.source.key, list({r.key[0] for r in records}))
-            targets = await graph.values_by_keys(it.to.label, it.to.key, list({r.key[1] for r in records}))
-            ends = set(sources), set(targets)
+            ends = await _ends_held(graph, it.source, it.to, records)
 
     def db(name: str) -> str:
         prop = it.target.property(name)
         return prop.db_key if prop else name  # a property since dropped is still stored under its name
 
     for record in records:
-        stored = now.get(_lookup(it, record.key))
         changes = logged[record.record_key]
-        if record.kind is RecordKind.REMOVED:
-            remake = _remake_of(record, changes, stored, ends, db)
-            if remake is None:
-                plan.kept += len(changes) if _taken(record, changes, stored, ends, db) else 0
-            else:
-                plan.remakes.append(remake)
+        if it.target.kind is TypeKind.NODE:
+            stored, unsure = now.get(record.key), False
+        else:
+            stored, unsure = _edge_of(record, changes, edges.get(tuple(record.key), []), db, load_id)
+        if unsure:
+            plan.kept += len(changes)
             continue
-        if stored is None:
-            continue  # gone already
-        if record.kind is RecordKind.CREATED:
-            since = sum(1 for c in changes if stored.get(db(c.property)) != c.after)
-            plan.kept += since
-            if not since:
-                plan.removes.append(Remove(record, [(c.property, stored.get(db(c.property))) for c in changes]))
-            continue
+        _decide(plan, record, changes, stored, ends, db, load_id)
+    return plan
+
+
+def _decide(
+    plan: UndoPlan,
+    record: LoadRecord,
+    changes: list[LoadChange],
+    stored: dict[str, Any] | None,
+    ends: tuple[set[Any], set[Any]] | None,
+    db: Callable[[str], str],
+    load_id: uuid.UUID,
+) -> None:
+    """Add to ``plan`` what undoes ``record``, given what the graph holds of it now, or count what is kept."""
+    if record.kind is RecordKind.REMOVED:
+        remake = _remake_of(record, changes, stored, ends, db)
+        if remake is not None:
+            plan.remakes.append(remake)
+        elif _taken(record, changes, stored, ends, db):
+            plan.kept += len(changes)
+    elif stored is None:
+        pass  # gone already
+    elif record.kind is RecordKind.CREATED:
+        since = sum(1 for c in changes if stored.get(db(c.property)) != c.after)
+        plan.kept += since
+        if not since:
+            plan.removes.append(
+                Remove(record, [(c.property, stored.get(db(c.property))) for c in changes], _stamped(stored))
+            )
+    else:
         restore, kept = _restore_of(record, changes, stored, db, load_id)
         plan.kept += kept
         if restore is not None:
+            restore.stamped = _stamped(stored)
             plan.restores.append(restore)
-    return plan
+
+
+async def _ends_held(graph: Guarded, source: End, target: End, records: list[LoadRecord]) -> tuple[set[Any], set[Any]]:
+    """The key values the graph holds, of the edges' two ends."""
+    sources = await graph.values_by_keys(source.label, source.key, list({r.key[0] for r in records}))
+    targets = await graph.values_by_keys(target.label, target.key, list({r.key[1] for r in records}))
+    return set(sources), set(targets)
+
+
+def _edge_of(
+    record: LoadRecord,
+    changes: list[LoadChange],
+    held: list[dict[str, Any]],
+    db: Callable[[str], str],
+    load_id: uuid.UUID,
+) -> tuple[dict[str, Any] | None, bool]:
+    """The edge ``record`` is about, of those ``held`` between its ends now, and whether it could be any of several.
+
+    One edge told to be a record's is taken off ``held``, so the next record is another's.
+    """
+    if record.kind is RecordKind.REMOVED:
+        was = _was(record, changes, db)
+        if was in held:
+            held.remove(was)
+            return was, False
+        return (held[0] if held and not _several(record) else None), False
+    if len(held) == 1 and not _several(record):
+        return held[0], False
+    own = [e for e in held if e.get("_inv_load_id") == str(load_id)]
+    if record.kind is RecordKind.UPDATED:
+        return (own[0], False) if len(own) == 1 else (None, bool(own))
+    if not own:
+        return None, False
+    found = min(own, key=lambda e: sum(e.get(db(c.property)) != c.after for c in changes))
+    if all(found.get(db(c.property)) == c.after for c in changes):
+        held.remove(found)
+    return found, False
+
+
+def _stamped(stored: dict[str, Any]) -> tuple[str, int] | None:
+    load, row = stored.get("_inv_load_id"), stored.get("_inv_row")
+    return None if load is None or row is None else (load, row)
+
+
+def _was(record: LoadRecord, changes: list[LoadChange], db: Callable[[str], str]) -> dict[str, Any]:
+    """What a removed record held, its stamp included."""
+    return {db(c.property): c.before for c in changes} | (record.stamp_before or {})
 
 
 def _taken(
@@ -247,7 +338,7 @@ def _remake_of(
     if stored is not None or _taken(record, changes, stored, ends, db):
         return None
     values = [(c.property, c.before) for c in changes]
-    return Remake(record, values, {db(c.property): c.before for c in changes} | (record.stamp_before or {}))
+    return Remake(record, values, _was(record, changes, db))
 
 
 def _restore_of(
@@ -428,7 +519,7 @@ async def _remove(graph: Guarded, it: Into, removes: list[Remove]) -> int:
         assert it.key is not None
         return (await graph.delete_nodes(it.name, it.key, [r.record.key for r in removes])).edges
     assert it.source is not None and it.to is not None
-    rows = [EdgeRow(source=r.record.key[0], target=r.record.key[1]) for r in removes]
+    rows = [EdgeRow(source=r.record.key[0], target=r.record.key[1], stamped=r.stamped) for r in removes]
     await graph.delete_edges(it.name, it.source, it.to, rows)
     return 0
 
@@ -443,7 +534,10 @@ async def _restore(graph: Guarded, it: Into, restores: list[Restore]) -> list[Re
         missing = set(await graph.update_nodes(it.name, it.key, rows))
         return [r for r in restores if r.record.key not in missing]
     assert it.source is not None and it.to is not None
-    edges = [EdgeRow(source=r.record.key[0], target=r.record.key[1], set=r.set, unset=r.unset) for r in restores]
+    edges = [
+        EdgeRow(source=r.record.key[0], target=r.record.key[1], set=r.set, unset=r.unset, stamped=r.stamped)
+        for r in restores
+    ]
     gone = {(e.source, e.target) for e in await graph.update_edges(it.name, it.source, it.to, edges)}
     return [r for r in restores if tuple(r.record.key) not in gone]
 

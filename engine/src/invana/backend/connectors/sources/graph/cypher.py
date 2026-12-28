@@ -90,6 +90,12 @@ def _native(value: Any) -> Any:
     return value
 
 
+def _row(row: EdgeRow) -> dict[str, Any]:
+    """The parameters that name ``row``'s edge."""
+    load, number = row.stamped or (None, None)
+    return {"source": row.source, "target": row.target, "load": load, "row": number}
+
+
 def _values(values: dict[str, Any]) -> dict[str, Any]:
     """Property → value, each as the driver writes it."""
     return {k: _native(v) for k, v in values.items()}
@@ -437,14 +443,17 @@ class CypherConnector(GraphConnector):
 
     async def edges_by_ends(
         self, type_: str, source: End, target: End, pairs: list[tuple[Any, Any]]
-    ) -> dict[tuple[Any, Any], dict[str, Any]]:
+    ) -> dict[tuple[Any, Any], list[dict[str, Any]]]:
         if not pairs:
             return {}
         records = await self.run(
             f"UNWIND $rows AS r MATCH {self._ends(type_, source, target)} RETURN r.source AS s, r.target AS t, e",
-            rows=[{"source": s, "target": t} for s, t in pairs],
+            rows=[{"source": s, "target": t} for s, t in dict.fromkeys(pairs)],
         )
-        return {(r["s"], r["t"]): plain(dict(r["e"])) for r in records}
+        found: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+        for r in records:
+            found.setdefault((r["s"], r["t"]), []).append(plain(dict(r["e"])))
+        return found
 
     async def edges_on(
         self, type_: str, source: End, target: End, values: list[Any], side: Literal["source", "target"]
@@ -498,13 +507,15 @@ class CypherConnector(GraphConnector):
             f"(b:{quote(target.label)} {{{quote(target.key)}: r.target}})"
         )
 
+    _NAMED = "WHERE r.load IS NULL OR (e._inv_load_id = r.load AND e._inv_row = r.row)"  # ``EdgeRow.stamped``
+
     async def _per_row(
         self, query: str, rows: list[EdgeRow], values: Callable[[EdgeRow], dict[str, Any]]
     ) -> list[EdgeRow]:
         """Run ``query`` over the rows, each numbered ``r.i`` with its ends and ``values``; the rows not returned."""
         if not rows:
             return []
-        params = [{"i": i, "source": row.source, "target": row.target, **values(row)} for i, row in enumerate(rows)]
+        params = [{"i": i, **_row(row), **values(row)} for i, row in enumerate(rows)]
         done = {r["i"] for r in await self.write(query, rows=params)}
         return [row for i, row in enumerate(rows) if i not in done]
 
@@ -529,7 +540,8 @@ class CypherConnector(GraphConnector):
         return [row.key for row in rows if row.key not in found]
 
     async def update_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> list[EdgeRow]:
-        query = f"UNWIND $rows AS r MATCH {self._ends(type_, source, target)} SET e += r.set RETURN DISTINCT r.i AS i"
+        match = f"MATCH {self._ends(type_, source, target)} {self._NAMED}"
+        query = f"UNWIND $rows AS r {match} SET e += r.set RETURN DISTINCT r.i AS i"
         return await self._per_row(query, rows, lambda row: {"set": _changes(row.set, row.unset)})
 
     async def delete_nodes(self, label: str, key: str, values: list[Any]) -> Deleted:
@@ -545,9 +557,10 @@ class CypherConnector(GraphConnector):
     async def delete_edges(self, type_: str, source: End, target: End, rows: list[EdgeRow]) -> Deleted:
         if not rows:
             return Deleted(nodes=0, edges=0)
-        params = [{"source": row.source, "target": row.target} for row in rows]
+        params = [_row(row) for row in rows]
         records = await self.write(
-            f"UNWIND $rows AS r MATCH {self._ends(type_, source, target)} DELETE e RETURN count(*) AS c", rows=params
+            f"UNWIND $rows AS r MATCH {self._ends(type_, source, target)} {self._NAMED} DELETE e RETURN count(*) AS c",
+            rows=params,
         )
         return Deleted(nodes=0, edges=records[0]["c"])
 

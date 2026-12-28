@@ -48,6 +48,7 @@ export const CODES: Record<string, string> = {
 	"value.max": "a value is above its maximum",
 	"value.unique": "a unique value is held by another record",
 	"edge.no_endpoint": "an end names no record",
+	"edge.several": "several edges join the two records already",
 	"row.no_record": "no record has the key",
 	"row.key_held": "a record holds the key already",
 	"row.key_fixed": "the key would change",
@@ -65,6 +66,7 @@ export const COLUMN_CODES: Record<string, string> = {
 	"value.max": "above its maximum",
 	"value.unique": "held by another record",
 	"edge.no_endpoint": "names no record",
+	"edge.several": "joined by several edges already",
 };
 
 /** What a value of each range is, as a refusal says it: `not a whole number`. */

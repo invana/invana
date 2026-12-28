@@ -158,10 +158,15 @@ class LoadRecord(Base):
     load_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("loads.id", ondelete="CASCADE"), index=True)
     graph_id: Mapped[uuid.UUID]  # the load's, so a record's history is one indexed read
     type_key: Mapped[uuid.UUID]  # the load's
-    record_key: Mapped[str]  # the key value as text; an edge's is "from→to"
+    record_key: Mapped[str]  # the key value as text; an edge's is ``edge_key``
     key: Mapped[Any | None] = mapped_column(JSONB)  # the key value as written; an edge's is [from, to]
     kind: Mapped[RecordKind] = mapped_column(_enum(RecordKind, "load_record_kind"))
     stamp_before: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the _inv_* it had; null when created
+
+
+def edge_key(source: Any, target: Any, number: int | None = None) -> str:
+    """An edge's ``record_key``: ``from→to``, or ``from→to (2)`` for one of several a load made or removed."""
+    return f"{source}→{target}" + (f" ({number})" if number else "")
 
 
 class LoadChange(Base):
