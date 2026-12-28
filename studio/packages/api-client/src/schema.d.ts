@@ -3853,6 +3853,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/activity/events/fields": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Event Fields
+		 * @description Every field the caller's steps carried for these filters, by name; no value.
+		 */
+		get: operations["event_fields_api_activity_events_fields_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/activity/events/export": {
 		parameters: {
 			query?: never;
@@ -5914,6 +5934,8 @@ export interface components {
 			fields: components["schemas"]["SentField"][];
 			/** Sent */
 			sent: string | null;
+			/** Waiting */
+			waiting: boolean;
 			/** Question */
 			question: string | null;
 			/** Asked At */
@@ -19942,6 +19964,45 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["EventPage"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
+				};
+			};
+		};
+	};
+	event_fields_api_activity_events_fields_get: {
+		parameters: {
+			query?: {
+				agent?: string | null;
+				kind?: components["schemas"]["StepKind"] | null;
+				state?: components["schemas"]["StepState-Input"] | null;
+				destination?: string | null;
+				field?: string | null;
+				since?: string | null;
+				until?: string | null;
+				tz?: string | null;
+				min_ms?: number | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": string[];
 				};
 			};
 			/** @description Validation Error */

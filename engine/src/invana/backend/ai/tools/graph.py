@@ -352,6 +352,16 @@ def _cell(run: ToolRun, target: str, level: Level, value: Any) -> Any:
     return run.gate.stand_ins.token(target, str(value))
 
 
+def _values_of(cell: Any) -> list[str]:
+    """The values in ``cell`` as text, each on its own: a list's one by one, a cut one without its ``…``. A yes or no
+    is none: on its own it tells nothing of the field."""
+    if isinstance(cell, dict):
+        cell = list(cell.values())
+    if isinstance(cell, list | tuple | set):
+        return [v for c in cell for v in _values_of(c)]
+    return [] if cell is None or isinstance(cell, bool) else [str(cell).removesuffix("…")]
+
+
 class FindRecords(OnGraph):
     model: Text
     type: Text
@@ -418,6 +428,7 @@ async def find_records(run: ToolRun, args: FindRecords) -> ToolResult:
         rows: list[dict[str, Any]] = []
         values: dict[str, Level] = {}
         stand_ins: dict[str, int] = {}
+        readable: dict[str, list[str]] = {}
         for record in page.records:
             row: dict[str, Any] = {}
             for c in columns:
@@ -429,11 +440,19 @@ async def find_records(run: ToolRun, args: FindRecords) -> ToolResult:
                 values[target] = levels[c]
                 if values[target] is Level.MASKED:
                     stand_ins[target] = stand_ins.get(target, 0) + 1
+                else:
+                    readable.setdefault(target, []).extend(_values_of(cell))
             rows.append(row)
         if step is not None and run.gate is not None:
             took = (time.perf_counter() - started) * 1000
             await run.gate.settle(
-                step, StepState.SENT, took_ms=took, rows=len(rows), values=values, stand_ins=stand_ins
+                step,
+                StepState.SENT,
+                took_ms=took,
+                rows=len(rows),
+                values=values,
+                stand_ins=stand_ins,
+                readable=readable,
             )
     block = {
         "kind": "filters",

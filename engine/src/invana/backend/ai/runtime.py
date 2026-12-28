@@ -68,7 +68,7 @@ from invana.backend.connectors.sources.llm.tools import GENERATE
 from invana.backend.connectors.tools import Feature, feature
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
-from invana.backend.core.errors import InvanaError, SourceUnavailable
+from invana.backend.core.errors import InvanaError, PermissionDenied, SourceUnavailable
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
@@ -471,10 +471,15 @@ async def _one_llm_step(begun: Begun, messages: list[Message], tools: list[ToolS
         fields=dict(begun.carried),
         stand_ins=dict(begun.gate.sent_stand_ins),
         sent=sent,
+        beside=as_text([t.model_dump() for t in tools]) if tools else "",
     )
     began = time.perf_counter()
     try:
         answer = await _in(begun, None, _converse(begun.provider, begun.llm, messages, tools, max_tokens))
+    except PermissionDenied as error:  # the LLM connection's switches
+        took = (time.perf_counter() - began) * 1000
+        await begun.gate.switched_off(step, error, begun.destination, begun.llm, took_ms=took)
+        raise
     except Exception:
         await begun.gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
         raise

@@ -186,6 +186,38 @@ def test_ask_waits_then_approve_once_runs_the_call_and_deny_tells_the_llm(
     assert _steps(settings) == [("sent", None), ("refused", "access.request_denied")]
 
 
+def test_an_llm_step_shows_the_tools_sent_with_it(
+    ollama: str, client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    owner = _bearer(client, add_user("grace"))
+    session = _session(client, owner, _setup(client, owner, ollama, "allow"))
+
+    _ask(client, owner, session)
+    steps = client.get("/api/activity/events", params={"kind": "llm"}, headers=owner).json()["events"]
+    sent = [client.get(f"/api/activity/events/{s['id']}", headers=owner).json()["sent"] for s in steps]
+
+    assert len(sent) == 2  # the round that called the tool, and the one that answered
+    for text in sent:
+        assert "Which policies?" in text
+        assert "each with what it is attached to and its Graphs" in text  # list_policies, as it was described
+        assert "read_policy" in text and "which records, the file paths and tools" in text  # offered, never called
+
+
+def test_a_call_the_person_denied_shows_nothing_as_sent(
+    ollama: str, client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    owner = _bearer(client, add_user("grace"))
+    session = _session(client, owner, _setup(client, owner, ollama, "ask"))
+    request = _ask(client, owner, session)["request"][0]
+
+    _stream(client, f"/api/assistant/requests/{request['id']}/deny", owner, {})
+    step = client.get("/api/activity/events", params={"kind": "tool"}, headers=owner).json()["events"][0]
+    detail = client.get(f"/api/activity/events/{step['id']}", headers=owner).json()
+
+    assert (detail["state"], detail["refusal"]) == ("refused", "access.request_denied")
+    assert detail["sent"] is None
+
+
 @pytest.mark.usefixtures("airports")
 def test_an_approved_call_sends_a_masked_value_as_its_stand_in_even_inside_a_readable_one(
     ollama: str, client: TestClient, add_user: Callable[..., Account]

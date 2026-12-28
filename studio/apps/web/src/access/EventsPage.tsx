@@ -25,16 +25,16 @@ import { Pager } from "@/agents/RunsPage";
 import { count } from "@/app/PageTitle";
 import { ErrorAlert, Loading } from "@/app/states";
 import { ActivityEventSheet } from "./ActivityEventSheet";
-import { ActivityHeader, refusalWords, useWindow } from "./ActivityHeader";
+import { ActivityHeader, refusalWords, useEventWindow } from "./ActivityHeader";
 import {
 	type ActivityEvent,
 	EVENTS_PAGE,
 	type EventFilters,
 	exportEvents,
 	useEvents,
-	useSummary,
 } from "./activityQueries";
 import { useDestinations } from "./checkQueries";
+import { FieldFilter } from "./FieldFilter";
 
 const STATES = [
 	{ value: "sent", label: "allowed" },
@@ -78,7 +78,7 @@ function carried(e: ActivityEvent): string {
 }
 
 export function EventsPage() {
-	const when = useWindow();
+	const when = useEventWindow();
 	const [params, setParams] = useSearchParams();
 	const filters: EventFilters = {
 		when,
@@ -94,8 +94,6 @@ export function EventsPage() {
 	const agents = useAgents();
 	const destinations = useDestinations();
 	const events = useEvents(filters);
-	// The fields the window's steps carried most, to filter by one; the engine's own top list.
-	const fields = useSummary(when, "");
 	const [exporting, setExporting] = useState(false);
 	const [error, setError] = useState<unknown>(null);
 
@@ -174,17 +172,10 @@ export function EventsPage() {
 								value={one(filters.state)}
 								onChange={(v) => set("state", v[0] ?? "")}
 							/>
-							<MultiFilterChip
-								label="Field"
-								multiple={false}
-								options={[
-									...new Set([
-										...(filters.field ? [filters.field] : []),
-										...(fields.data?.fields ?? []).map((f) => f.target),
-									]),
-								].map((t) => ({ value: t, label: t }))}
-								value={one(filters.field)}
-								onChange={(v) => set("field", v[0] ?? "")}
+							<FieldFilter
+								when={when}
+								value={filters.field}
+								onChange={(f) => set("field", f)}
 							/>
 							<MultiFilterChip
 								label="Sent to"

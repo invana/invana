@@ -289,7 +289,8 @@ class StepFieldDaily(HasId, Base):
 
 
 class StepText(Base):
-    """What a step sent, stand-ins in place, encrypted; cleared with its conversation."""
+    """What a step sent, as it left: each value real or as its stand-in; with a query's, the Readable values it
+    answered the LLM. Encrypted, and cleared with its conversation."""
 
     __tablename__ = "step_texts"
 

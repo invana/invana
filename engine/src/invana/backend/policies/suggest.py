@@ -30,7 +30,7 @@ from invana.backend.connectors.sources.llm.access import Job, in_use, list_defau
 from invana.backend.connectors.sources.llm.base import Message
 from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.core.db import Database
-from invana.backend.core.errors import InvanaError
+from invana.backend.core.errors import InvanaError, PermissionDenied
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
@@ -200,6 +200,10 @@ async def _ask_llm(
     try:
         provider = await drafting.pool.guarded(connection, principal)
         answer = await provider.generate(llm=llm, messages=messages, max_tokens=ANSWER_TOKENS)
+    except PermissionDenied as error:
+        await gate.switched_off(step, error, connection, llm, took_ms=(time.perf_counter() - began) * 1000)
+        log.info("suggest_llm_failed", error=error.detail)
+        return None
     except InvanaError as error:
         await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
         log.info("suggest_llm_failed", error=error.detail)

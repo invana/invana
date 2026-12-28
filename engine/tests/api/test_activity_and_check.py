@@ -8,6 +8,7 @@ import asyncio
 import io
 import json
 import os
+import uuid
 import zipfile
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -16,11 +17,14 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
+from invana.backend.ai.sessions import Session
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.config import Settings
 from invana.backend.core.db import Database
+from invana.backend.core.secrets import SecretBox
 from invana.backend.policies import activity
 from invana.backend.policies.evidence import verify
+from invana.backend.policies.gateway import Gateway
 from invana.backend.policies.models import Level, RunStep, StepFieldDaily, StepKind, StepState
 from tests.api.test_connections import _bearer
 from tests.api.test_model_health import _airroutes
@@ -92,6 +96,70 @@ def test_the_dashboard_and_events_count_my_steps_only_and_what_was_sent_needs_a_
     assert "Say hi." in one.json()["sent"]
     assert (stale.status_code, stale.json()["code"]) == (401, "auth.reauth_required")
     assert not_theirs.status_code == 404
+
+
+def test_events_filtered_by_agent_and_refused_counts_those_steps_and_their_runs(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    me = _bearer(client, add_user("grace"))
+    mine = client.post("/api/agents", json={"name": "Summariser"}, headers=me).json()["id"]
+    other = client.post("/api/agents", json={"name": "Booker"}, headers=me).json()["id"]
+    user = client.get("/api/auth/me", headers=me).json()["id"]
+
+    async def steps() -> None:
+        database = Database(settings)
+        try:
+            async with database.session() as session:
+                runs = [Session(user_id=user, llm=LLM, title="") for _ in range(7)]
+                session.add_all(runs)
+                await session.flush()
+
+                def step(agent: str, n: int, state: StepState) -> RunStep:
+                    refusal = "access.field" if state is StepState.REFUSED else None
+                    return RunStep(
+                        user_id=user,
+                        agent_id=agent,
+                        session_id=runs[n].id,
+                        kind=StepKind.LLM,
+                        name=LLM,
+                        state=state,
+                        refusal=refusal,
+                    )
+
+                session.add_all([step(mine, n % 6, StepState.REFUSED) for n in range(31)])
+                session.add_all([step(mine, 6, StepState.SENT), step(other, 6, StepState.REFUSED)])
+        finally:
+            await database.dispose()
+
+    asyncio.run(steps())
+    params = {"agent": mine, "state": "refused", "limit": 200}
+    page = client.get("/api/activity/events", params=params, headers=me).json()
+
+    assert (page["total"], page["runs"], len(page["events"])) == (31, 6, 31)
+    assert {(e["agent_id"], e["state"]) for e in page["events"]} == {(mine, "refused")}
+
+
+def test_a_querys_row_says_when_what_it_is_the_field_it_carried_and_that_it_was_allowed(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    me = _bearer(client, add_user("grace"))
+    user = uuid.UUID(client.get("/api/auth/me", headers=me).json()["id"])
+
+    async def query() -> None:
+        database = Database(settings)
+        key = settings.encryption_key
+        try:
+            gate = Gateway(database, SecretBox(key), key, user_id=user, agent_id=None, graph=None)
+            step = await gate.open(StepKind.QUERY, None, "find_records", sent="Law.Case")
+            await gate.settle(step, StepState.SENT, rows=2, values={"Law.Case.title": Level.READABLE})
+        finally:
+            await database.dispose()
+
+    asyncio.run(query())
+    row = client.get("/api/activity/events", headers=me).json()["events"][0]
+
+    assert (row["kind"], row["state"], row["carried"], row["rows"]) == ("query", "sent", ["Law.Case.title"], 2)
+    assert row["created_at"]
 
 
 def test_check_access_names_the_side_that_limits_a_tool(

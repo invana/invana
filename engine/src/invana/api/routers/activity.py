@@ -28,6 +28,7 @@ from invana.backend.policies.activity import (
     event,
     events,
     export,
+    fields,
     listed,
     summary,
     zone,
@@ -94,6 +95,13 @@ async def list_events(
     """The caller's steps, newest first, filtered by agent, kind, state, destination, field and time."""
     async with database.session() as session:
         return await events(session, principal, f, offset=offset, limit=limit)
+
+
+@router.get("/events/fields")
+async def event_fields(principal: CurrentPrincipal, database: DatabaseDep, f: Filters) -> list[str]:
+    """Every field the caller's steps carried for these filters, by name; no value."""
+    async with database.session() as session:
+        return await fields(session, principal, f)
 
 
 @router.get("/events/export", response_class=Response, responses={200: {"content": {"text/csv": {}}}})

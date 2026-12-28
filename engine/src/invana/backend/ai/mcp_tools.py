@@ -9,8 +9,10 @@ and its answer cut to ``ANSWER_CHARS`` goes back to the LLM::
     specs = [o.spec for o in offers.values()]                       # beside Invana's own tools
     text = await call(run, offers[name], arguments)                 # run: the turn's ToolRun
 
-The arguments go as the LLM wrote them: the LLM holds no record value, so no field is parsed from them. The answer is
-not Invana's data, so no policy applies to it.
+The arguments go as the LLM wrote them, but a stand-in whose field is Readable at the server goes as its real value.
+The step keeps them as they left, with each field they carry and the level it went at: a field a stand-in names, and
+one whose Readable value the LLM was sent in this conversation and wrote itself. The answer is not Invana's data, so no
+policy applies to it.
 """
 
 import asyncio
@@ -19,6 +21,7 @@ import json
 import re
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,9 +34,10 @@ from invana.backend.connectors.pool import ConnectorPool
 from invana.backend.connectors.sources.llm.base import ToolSpec
 from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.connectors.tools import Kind
-from invana.backend.core.errors import InvanaError, SourceRefused, SourceUnavailable
+from invana.backend.core.errors import InvanaError, NotFound, PermissionDenied, SourceRefused, SourceUnavailable
 from invana.backend.core.logging import get_logger
 from invana.backend.policies.compiled import Reach
+from invana.backend.policies.errors import LogUnavailable, ToolDenied
 from invana.backend.policies.gateway import Gateway
 from invana.backend.policies.models import Level, StepKind, StepState
 
@@ -112,16 +116,59 @@ def _answer(content: list[Any]) -> str:
     return text
 
 
-def _values_in(gate: Gateway, reach: Reach, value: Any) -> Any:
-    """``value`` with each stand-in whose field is Readable at the server (the job and its cap both) swapped for its
-    real value; every other stand-in goes as it is. The step's text keeps the stand-ins."""
+def _readable(reach: Reach, target: str) -> bool:
+    """Whether the field ``target`` is Readable at the server: by the job and its cap both."""
+    type_name, prop = target.rsplit(".", 1)
+    return reach.field(type_name, prop).level is Level.READABLE
+
+
+def _strings(value: Any, *, name: bool = False) -> Iterator[tuple[str, bool]]:
+    """Every string and number in ``value`` as text, with whether it is a name in an object rather than a value."""
     if isinstance(value, str):
+        yield value, name
+    elif isinstance(value, int | float) and not isinstance(value, bool):
+        yield str(value), name
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v)
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield from _strings(k, name=True)
+            yield from _strings(v)
 
-        def readable(target: str) -> bool:
-            type_name, prop = target.rsplit(".", 1)
-            return reach.field(type_name, prop).level is Level.READABLE
 
-        return gate.stand_ins.swap_in(value, readable)
+def _carried(
+    gate: Gateway, reach: Reach, arguments: dict[str, Any], declared: set[str]
+) -> tuple[dict[str, Level], dict[str, int]]:
+    """The fields ``arguments`` carry to the server: Readable when a real value goes, a stand-in's or one the LLM was
+    sent and wrote itself, with a stand-in inside it or not; else Masked, with how many stand-ins each goes as. A
+    stand-in in a name always goes as it is. ``declared``: the arguments the tool itself names, whose names are never
+    a value."""
+    names = (name for name in arguments if name not in declared)
+    texts = [*_strings(list(arguments.values())), *((name, True) for name in names)]
+    real: set[str] = set()
+    masked: dict[str, set[str]] = {}
+    for text, is_name in texts:
+        for token in gate.stand_ins.known_in(text):
+            target = gate.stand_ins.targets[token]
+            if not is_name and _readable(reach, target):
+                real.add(target)
+            else:
+                masked.setdefault(target, set()).add(token)
+        for target, tokens in gate.read_in(text, lambda t: _readable(reach, t)).items():
+            if tokens:
+                masked.setdefault(target, set()).update(tokens)
+            else:
+                real.add(target)
+    fields = dict.fromkeys(masked, Level.MASKED) | dict.fromkeys(real, Level.READABLE)
+    return fields, {target: len(tokens) for target, tokens in masked.items()}
+
+
+def _values_in(gate: Gateway, reach: Reach, value: Any) -> Any:
+    """``value`` with each stand-in whose field is Readable at the server swapped for its real value; every other
+    stand-in, and any in a name, goes as it is. Names are recorded unencrypted, so they never take a value."""
+    if isinstance(value, str):
+        return gate.stand_ins.swap_in(value, lambda target: _readable(reach, target))
     if isinstance(value, list):
         return [_values_in(gate, reach, v) for v in value]
     if isinstance(value, dict):
@@ -132,7 +179,8 @@ def _values_in(gate: Gateway, reach: Reach, value: Any) -> Any:
 async def call(run: ToolRun, offer: McpOffer, arguments: dict[str, Any], *, step: uuid.UUID | None = None) -> str:
     """Check, write, run and settle one MCP tool call; the answer for the LLM. A refusal or a failure raises, its
     message the LLM's answer, and ``ask`` raises ``Waits``. ``step``: the open step of a request the person approved,
-    which runs without the checks."""
+    which runs without the mode checks. One the connection's guard refuses, such as a tool switched off since it was
+    approved, is a refused step that carried nothing."""
     gate = run.gate
     assert gate is not None
     server, sent = offer.connection, json.dumps(arguments, ensure_ascii=False)
@@ -143,15 +191,40 @@ async def call(run: ToolRun, offer: McpOffer, arguments: dict[str, Any], *, step
         )
         step = await gate.open(StepKind.TOOL, server, offer.tool, sent=sent)
     reach = await gate.reach(server)
-    began = time.perf_counter()
+    leaving = _values_in(gate, reach, arguments)
+    fields, stand_ins = _carried(gate, reach, arguments, set(offer.spec.input_schema.get("properties", {})))
+    began, let_through = time.perf_counter(), False
+
+    async def before() -> None:
+        """Write what the call carries, once the guard has let it through."""
+        nonlocal let_through
+        let_through = True
+        if fields:
+            await gate.carry(step, server, fields, stand_ins, json.dumps(leaving, ensure_ascii=False))
+
     try:
         guarded = await run.pool.guarded(server, run.principal, run.record)
-        result = await asyncio.wait_for(guarded.call(offer.tool, _values_in(gate, reach, arguments)), CALL_SECONDS)
+        result = await asyncio.wait_for(guarded.call(offer.tool, leaving, before=before), CALL_SECONDS)
+    except LogUnavailable as error:
+        await gate.settle(step, StepState.REFUSED, refused=error)
+        raise
+    except (PermissionDenied, NotFound) as error:
+        took = (time.perf_counter() - began) * 1000
+        if let_through:
+            await gate.settle(step, StepState.FAILED, took_ms=took)
+            raise
+        # off in Settings since it was approved, or a tool the server no longer offers
+        settings = {"side": "settings", "connection_id": server.id, "tab": "tools"}
+        refused = ToolDenied(error.detail, target=target, **(settings if isinstance(error, PermissionDenied) else {}))
+        await gate.settle(step, StepState.REFUSED, took_ms=took, refused=refused)
+        raise refused from error
     except TimeoutError:
-        await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
+        took = (time.perf_counter() - began) * 1000
+        await gate.settle(step, StepState.FAILED, took_ms=took, unsent=not let_through)
         raise SourceUnavailable(f"{target} gave no answer in {CALL_SECONDS} seconds.") from None
     except BaseException:
-        await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
+        took = (time.perf_counter() - began) * 1000
+        await gate.settle(step, StepState.FAILED, took_ms=took, unsent=not let_through)
         raise
     took = (time.perf_counter() - began) * 1000
     if result.is_error:

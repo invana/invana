@@ -14,6 +14,7 @@ over streamable HTTP by uvicorn in a thread on a free local port::
 ``token_seconds`` sets how long an access token lives.
 """
 
+import asyncio
 import secrets
 import socket
 import threading
@@ -158,8 +159,10 @@ def _flights(base: str, approver: Approver | None) -> MCPServer:
     server = MCPServer("flights", version="1.0.0", auth_server_provider=approver, auth=auth)
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True), structured_output=True)
-    def find_flight(code: str) -> dict[str, str]:
+    async def find_flight(code: str) -> dict[str, str]:
         """Find a flight by its code."""
+        if code == "SLOW":
+            await asyncio.sleep(3)  # longer than a test lets a call take
         return {"code": code, "from": "LHR", "to": "JFK"}
 
     @server.tool(annotations=ToolAnnotations(destructive_hint=True))

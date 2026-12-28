@@ -22,7 +22,11 @@ refuses a step whose text holds a real value the session has a stand-in for::
     args = gate.stand_ins.swap_in(text, readable)          # real values in, for the fields ``readable`` lets through
 
 Once a query has sent the LLM a Readable value of a field (``settle(..., values=)``), every later LLM or tool step
-of the session must be allowed that field Readable too, else it is refused ``access.field``.
+of the session must be allowed that field Readable too, else it is refused ``access.field``. The values themselves
+(``settle(..., readable=)``) are kept encrypted with the query's text, so a later step that carries one names its
+field, in the session or in a fork that reads the turn::
+
+    gate.read_in("Dublin to London", readable)             # {"Air.Airport.name": set()}, sent as Readable before
 
 A file step names its store as the destination; a read is checked against the LLM it goes to (``via``). Once a
 session has read a file, every later LLM or tool step in it must be allowed to read that path too, else it is refused
@@ -46,20 +50,29 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, or_, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import Database
-from invana.backend.core.errors import ValidationFailed
+from invana.backend.core.errors import PermissionDenied, ValidationFailed
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.policies.compiled import FileAccess, Reach, compile_reach, load_policy
 from invana.backend.policies.destinations import is_private, private_networks
-from invana.backend.policies.errors import FieldRefused, Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
+from invana.backend.policies.errors import (
+    FieldRefused,
+    Leak,
+    LogUnavailable,
+    NoCap,
+    NoJob,
+    PathRefused,
+    Refused,
+    ToolDenied,
+)
 from invana.backend.policies.models import (
     AttachedAs,
     Level,
@@ -199,6 +212,22 @@ class StandIns:
 
         return STAND_IN.sub(into, text)
 
+    def known_in(self, text: str) -> set[str]:
+        """The session's own stand-ins that ``text`` holds."""
+        return {m.group(0) for m in STAND_IN.finditer(text) if m.group(0) in self.values}
+
+    def opened(self, text: str) -> tuple[str, list[tuple[int, int, str]]]:
+        """``text`` with every stand-in of the session swapped for its real value, and where each one's value starts
+        and ends in it, in order. For looking only: it is never sent."""
+        real, spans, at = "", [], 0
+        for match in STAND_IN.finditer(text):
+            token = match.group(0)
+            if token in self.values:
+                real += text[at : match.start()]
+                spans.append((len(real), len(real) + len(self.values[token]), token))
+                real, at = real + self.values[token], match.end()
+        return real + text[at:], spans
+
 
 class Gateway:
     """The steps of one run, each checked and written before it is sent."""
@@ -233,10 +262,12 @@ class Gateway:
         self._reading: dict[uuid.UUID, tuple[uuid.UUID, str]] = {}  # open file reads: the store and the path
         self.read: set[tuple[uuid.UUID, str]] = set()  # every file this session has read: the store and the path
         self.held: set[str] = set()  # every field this session was sent a Readable value of: Model.Type.field
+        self.readable: dict[str, set[str]] = {}  # Model.Type.field → the Readable values this session was sent of it
         self.sent_stand_ins: dict[str, int] = {}  # Model.Type.field → the stand-ins this run's queries answered
 
     async def begin(self) -> None:
-        """Read the session's stand-ins and the files it has read; call once before the first step."""
+        """Read the session's stand-ins, the files it has read and the Readable values it was sent; call once before
+        the first step."""
         async with self.database.session() as session:
             await self.stand_ins.load(session)
             if self.session_id is not None:
@@ -261,6 +292,63 @@ class Gateway:
                     )
                 )
                 self.held |= set(held)
+                await self._load_readable(session)
+
+    async def _load_readable(self, session: AsyncSession) -> None:
+        """Read the Readable values the session's queries sent, and for a fork those of the turns it reads of the
+        conversations above it, whose answers its LLM is sent."""
+        from invana.backend.ai.sessions import Session, inherited  # noqa: PLC0415 — the assistant imports the gateway
+
+        row = await session.get(Session, self.session_id)
+        above = [(t.session_id, t.n) for t in await inherited(session, row)] if row is not None else []
+        queries = await session.scalars(
+            select(StepText.text)
+            .join(RunStep, RunStep.id == StepText.step_id)
+            .where(
+                or_(
+                    RunStep.session_id == self.session_id,
+                    tuple_(RunStep.session_id, RunStep.turn_n).in_(above),
+                ),
+                RunStep.kind == StepKind.QUERY,
+                RunStep.state == StepState.SENT,
+            )
+        )
+        for kept in queries:
+            self._hold(json.loads(self.box.decrypt(kept).get("readable", "{}")))
+
+    def _hold(self, readable: dict[str, list[str]]) -> None:
+        for target, values in readable.items():
+            self.readable.setdefault(target, set()).update(v for v in values if _held(v))
+
+    def read_in(self, text: str, allowed: Callable[[str], bool]) -> dict[str, set[str]]:
+        """The fields whose value ``text`` holds as a whole word, of those this session was sent as Readable; every
+        such field when several share the value. A value of one character is not looked for.
+
+        A value the LLM was sent with a stand-in inside it is found too. Each field comes with the stand-ins that are
+        all that is left of its value where ``allowed`` lets no other field's stand-in through; none when any of the
+        value goes as it is."""
+        real, spans = self.stand_ins.opened(text)
+        found: dict[str, set[str]] = {}
+        for target, values in self.readable.items():
+            for value in values:
+                if value not in real:
+                    continue
+                for match in _word(value).finditer(real):
+                    start, end = match.span()
+                    inside = [s for s in spans if s[0] < end and s[1] > start]
+                    if any(s[0] < start or s[1] > end for s in inside):
+                        continue  # only a part of a stand-in's value: the LLM wrote the stand-in, not this
+                    kept, left, at = set(), "", start
+                    for first, last, token in inside:
+                        if not allowed(self.stand_ins.targets[token]):
+                            kept.add(token)
+                            left, at = left + real[at:first], last
+                    goes_real = not kept or any(c.isalnum() for c in left + real[at:end])
+                    if goes_real or found.get(target) == set():
+                        found[target] = set()
+                    else:
+                        found.setdefault(target, set()).update(kept)
+        return found
 
     def on(self, graph: Graph) -> None:
         """Read on ``graph`` from now on: a run with no Graph of its own reads on the one a tool names, one a turn."""
@@ -293,10 +381,13 @@ class Gateway:
         fields: dict[str, Level] | None = None,
         stand_ins: dict[str, int] | None = None,
         sent: str = "",
+        beside: str = "",
         via: Connection | None = None,
     ) -> uuid.UUID:
-        """Check the step and write it as ``open``; refused steps are written as ``refused`` and raised. ``via``: the
-        LLM a file read goes to, whose cap and label the step takes."""
+        """Check the step and write it as ``open``; refused steps are written as ``refused`` and raised. ``beside``:
+        what goes with ``sent`` and is kept with it, but is not part of the leak check: the tools an LLM is offered,
+        whose words are the tools' own and may match a value by chance. ``via``: the LLM a file read goes to, whose
+        cap and label the step takes."""
         reach = await self.reach(via or destination)
         if self.agent_id is not None and reach.job is None:
             await self._refuse(
@@ -324,10 +415,53 @@ class Gateway:
             await self._refuse(
                 kind, destination, name, Leak(f"The step holds the real value behind {token}; it is not sent.")
             )
-        step_id = await self._write(kind, destination, name, reach, fields or {}, stand_ins or {}, sent, via=via)
+        step_id = await self._write(
+            kind, destination, name, reach, fields or {}, stand_ins or {}, sent, beside=beside, via=via
+        )
         if kind is StepKind.FILE_READ and destination is not None:
             self._reading[step_id] = (destination.id, name)
         return step_id
+
+    async def carry(
+        self,
+        step_id: uuid.UUID,
+        destination: Connection,
+        fields: dict[str, Level],
+        stand_ins: dict[str, int],
+        sent: str,
+    ) -> None:
+        """Write on an open step, before it is sent, the ``fields`` it carries to ``destination`` and ``sent``, the
+        text as it leaves: real values in place of the stand-ins ``destination`` may read. ``stand_ins``: how many
+        stand-ins each field goes as. ``access.log_unavailable`` when it cannot be written."""
+        text_row = insert(StepText).values(
+            step_id=step_id, session_id=self.session_id, text=self.box.encrypt({"text": sent})
+        )
+        try:
+            async with self.database.session() as session:
+                await session.execute(insert(StepField).values(self._field_rows(step_id, fields, stand_ins)))
+                await session.execute(
+                    text_row.on_conflict_do_update(index_elements=["step_id"], set_={"text": text_row.excluded.text})
+                )
+        except SQLAlchemyError as error:
+            log.warning("step_not_written", error=type(error).__name__)
+            raise LogUnavailable("The step could not be written, so it was not sent.") from error
+        self._fields[step_id] = (destination.id, fields)
+
+    def _field_rows(
+        self, step_id: uuid.UUID, fields: dict[str, Level], stand_ins: dict[str, int]
+    ) -> list[dict[str, object]]:
+        """A ``step_fields`` row for each of ``fields`` on ``step_id``, today."""
+        return [
+            {
+                "step_id": step_id,
+                "day": _today(),
+                "target": t,
+                "graph_id": self.graph.id if self.graph else None,
+                "level": lv,
+                "stand_ins": stand_ins.get(t, 0),
+            }
+            for t, lv in fields.items()
+        ]
 
     async def _held_files(self, kind: StepKind, destination: Connection, name: str, reach: Reach, sent: str) -> None:
         """Refuse a step to a destination that may not read a file this session has read: the LLM holds its text."""
@@ -395,12 +529,12 @@ class Gateway:
         stand_ins: dict[str, int],
         sent: str,
         *,
+        beside: str = "",
         refused: Refused | None = None,
         via: Connection | None = None,
         rows: int | None = None,
     ) -> uuid.UUID:
         step_id = uuid.uuid7()
-        day = _today()
         try:
             async with self.database.session() as session:
                 session.add(
@@ -430,25 +564,10 @@ class Gateway:
                 )
                 await session.flush()
                 if fields:
-                    await session.execute(
-                        insert(StepField).values(
-                            [
-                                {
-                                    "step_id": step_id,
-                                    "day": day,
-                                    "target": t,
-                                    "graph_id": self.graph.id if self.graph else None,
-                                    "level": lv,
-                                    "stand_ins": stand_ins.get(t, 0),
-                                }
-                                for t, lv in fields.items()
-                            ]
-                        )
-                    )
+                    await session.execute(insert(StepField).values(self._field_rows(step_id, fields, stand_ins)))
                 if sent:
-                    session.add(
-                        StepText(step_id=step_id, session_id=self.session_id, text=self.box.encrypt({"text": sent}))
-                    )
+                    kept = self.box.encrypt({"text": sent, **({"beside": beside} if beside else {})})
+                    session.add(StepText(step_id=step_id, session_id=self.session_id, text=kept))
                 await self._save_stand_ins(session)
         except SQLAlchemyError as error:
             log.warning("step_not_written", error=str(error))
@@ -521,6 +640,15 @@ class Gateway:
         """Write ``error`` as a refused step, with what it tried to send, then raise it."""
         await self._refuse(kind, destination, name, error, sent, via=via)
 
+    async def switched_off(
+        self, step_id: uuid.UUID, error: PermissionDenied, destination: Connection, name: str, *, took_ms: float
+    ) -> None:
+        """Close as refused an open step that the connection's switches stopped before it was sent."""
+        refused = ToolDenied(
+            error.detail, side="settings", target=f"{destination.name}.{name}", connection_id=destination.id
+        )
+        await self.settle(step_id, StepState.REFUSED, took_ms=took_ms, refused=refused)
+
     async def settle(
         self,
         step_id: uuid.UUID,
@@ -532,13 +660,17 @@ class Gateway:
         rows: int | None = None,
         values: dict[str, Level] | None = None,
         stand_ins: dict[str, int] | None = None,
+        readable: dict[str, list[str]] | None = None,
         refused: Refused | None = None,
+        unsent: bool = False,
     ) -> None:
         """Close a step: sent or failed, with its tokens, time and, for a query or a list, its rows; a sent step adds
         to the day's roll-up, and a sent file read to what the session holds. ``values``: the fields a query sent the
         LLM values of, at their level, with ``stand_ins`` the values sent as stand-ins; a Readable one the session
-        holds from then on. ``refused``: what refused a step that was open (a tool that refused its own call), written
-        as its refusal and marked recorded."""
+        holds from then on. ``readable``: the values themselves of those Readable fields, kept with the step's text
+        and cleared with it. ``refused``: what refused a step that was open (a tool that refused its own call), written
+        as its refusal and marked recorded. ``unsent``: the step failed before it was let through, so its text is
+        emptied; empty says nothing left, where no text says it was cleared."""
         connection_id, fields = self._fields.pop(step_id, (None, {}))
         fields = fields | (values or {})
         reading = self._reading.pop(step_id, None)
@@ -548,6 +680,7 @@ class Gateway:
             self.held |= {t for t, lv in (values or {}).items() if lv is Level.READABLE}
             for t, n in (stand_ins or {}).items():
                 self.sent_stand_ins[t] = self.sent_stand_ins.get(t, 0) + n
+            self._hold(readable or {})
         async with self.database.session() as session:
             await session.execute(
                 update(RunStep)
@@ -568,20 +701,11 @@ class Gateway:
             )
             if refused is not None:
                 refused.recorded = True
+            if unsent:
+                emptied = update(StepText).where(StepText.step_id == step_id)
+                await session.execute(emptied.values(text=self.box.encrypt({"text": ""})))
             if values:
-                sent = insert(StepField).values(
-                    [
-                        {
-                            "step_id": step_id,
-                            "day": _today(),
-                            "target": t,
-                            "graph_id": self.graph.id if self.graph else None,
-                            "level": lv,
-                            "stand_ins": (stand_ins or {}).get(t, 0),
-                        }
-                        for t, lv in values.items()
-                    ]
-                )
+                sent = insert(StepField).values(self._field_rows(step_id, values, stand_ins or {}))
                 await session.execute(
                     sent.on_conflict_do_update(
                         index_elements=["step_id", "day", "target"],
@@ -589,6 +713,8 @@ class Gateway:
                     )
                 )
                 await self._save_stand_ins(session)
+            if readable and self.session_id is not None:
+                await self._keep_readable(session, step_id, readable)
             if state is StepState.SENT and fields:
                 rows = [
                     {
@@ -610,6 +736,14 @@ class Gateway:
                         constraint="uq_step_fields_daily_key", set_={"steps": StepFieldDaily.steps + 1}
                     )
                 )
+
+    async def _keep_readable(self, session: AsyncSession, step_id: uuid.UUID, readable: dict[str, list[str]]) -> None:
+        """Keep ``readable`` with the step's text, for the session's later runs; nothing when the text was cleared
+        while the step ran."""
+        row = await session.scalar(select(StepText).where(StepText.step_id == step_id).with_for_update())
+        if row is not None:
+            kept = self.box.decrypt(row.text)
+            row.text = self.box.encrypt({**kept, "readable": json.dumps(readable, ensure_ascii=False)})
 
 
 async def clear_texts(session: AsyncSession, session_ids: list[uuid.UUID]) -> None:

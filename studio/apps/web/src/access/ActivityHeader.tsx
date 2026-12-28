@@ -18,21 +18,34 @@ import {
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeader, StripTabs } from "@/app/pageParts";
-import { useSummary, WINDOWS, type Window } from "./activityQueries";
+import {
+	EVENT_WINDOWS,
+	type EventWindow,
+	useStepCount,
+	WINDOWS,
+	type Window,
+} from "./activityQueries";
 import { accessPaths } from "./paths";
 
-/** The window in the address; Today when it names none. */
+/** The Dashboard's window in the address; Today when it names none it offers. */
 export function useWindow(): Window {
 	const [params] = useSearchParams();
 	const when = params.get("when");
 	return WINDOWS.find((w) => w.value === when)?.value ?? "today";
 }
 
-/** The window's name in a sentence: `today`, `in 7 days`. */
-export function windowWords(when: Window): string {
-	return when === "today"
-		? "today"
-		: `in ${WINDOWS.find((w) => w.value === when)?.label}`;
+/** Events' window in the address, which may be longer than the Dashboard's; Today when it names none. */
+export function useEventWindow(): EventWindow {
+	const [params] = useSearchParams();
+	const when = params.get("when");
+	return EVENT_WINDOWS.find((w) => w.value === when)?.value ?? "today";
+}
+
+/** The window's name in a sentence: `today`, `in 7 days`, `in all`. */
+export function windowWords(when: EventWindow): string {
+	if (when === "today") return "today";
+	if (when === "all") return "in all";
+	return `in ${EVENT_WINDOWS.find((w) => w.value === when)?.label}`;
 }
 
 const REFUSALS: Record<string, string> = {
@@ -63,13 +76,14 @@ export function ActivityHeader({
 }: {
 	tab: "dashboard" | "events";
 	lead: string;
-	when: Window;
+	when: EventWindow;
 	/** The page's own controls, before the window. */
 	actions?: ReactNode;
 }) {
 	const navigate = useNavigate();
 	const [params, setParams] = useSearchParams();
-	const summary = useSummary(when, "");
+	const steps = useStepCount(when);
+	const windows = tab === "events" ? EVENT_WINDOWS : WINDOWS;
 
 	const setWhen = (next: string) =>
 		setParams(
@@ -83,9 +97,10 @@ export function ActivityHeader({
 			{ replace: true },
 		);
 
-	/** The other tab keeps the window. */
+	/** The other tab keeps the window, when it offers it. */
 	const open = (next: string) => {
-		const keep = params.get("when");
+		const offered = next === "events" ? EVENT_WINDOWS : WINDOWS;
+		const keep = offered.find((w) => w.value === params.get("when"))?.value;
 		const to =
 			next === "events" ? accessPaths.events() : accessPaths.activity();
 		navigate(keep ? `${to}?when=${keep}` : to);
@@ -104,7 +119,7 @@ export function ActivityHeader({
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
-								{WINDOWS.map((w) => (
+								{windows.map((w) => (
 									<SelectItem key={w.value} value={w.value}>
 										{w.label}
 									</SelectItem>
@@ -124,8 +139,8 @@ export function ActivityHeader({
 						key: "events",
 						label: "Events",
 						count:
-							summary.data &&
-							`${summary.data.totals.steps.toLocaleString()} ${windowWords(when)}`,
+							steps.data != null &&
+							`${steps.data.toLocaleString()} ${windowWords(when)}`,
 					},
 				]}
 			/>
