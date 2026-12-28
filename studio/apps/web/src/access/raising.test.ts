@@ -92,6 +92,8 @@ describe("the cap with a raise in place", () => {
 		],
 		paths: [{ connection_id: "store", path: SHEETS }],
 		closed: [{ connection_id: "store", path: "cases/sealed/**" }],
+		kept: [],
+		blocked: [],
 	};
 
 	it("changes only what is raised; a model it did not cover comes in Hidden, and another None stays", () => {
@@ -109,6 +111,15 @@ describe("the cap with a raise in place", () => {
 			{ connection_id: "store", path: SHEETS, access: "read" },
 		]);
 		expect(cap.models).toHaveLength(1);
+	});
+
+	it("saves each field kept shut as a Hidden row of its own", () => {
+		const target = "Billing.Invoice.number";
+		const body = raisedCap(cap, {
+			...change,
+			kept: [{ graph: "g", target, level: "hidden" }],
+		});
+		expect(body.fields).toContainEqual({ graph: "g", target, level: "hidden" });
 	});
 });
 

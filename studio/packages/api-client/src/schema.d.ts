@@ -3502,6 +3502,8 @@ export interface paths {
 		 * Who Gains
 		 * @description Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is
 		 *     saved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds.
+		 *     ``version``: the version the tabs were made from; when the policy
+		 *     has moved on, 409 ``policy.gains_changed``.
 		 */
 		post: operations["who_gains_api_policies__policy_id__impact_post"];
 		delete?: never;
@@ -6143,6 +6145,18 @@ export interface components {
 			fetches: components["schemas"]["FetchRecord"][];
 		};
 		/**
+		 * FieldBlocked
+		 * @description A field refused that can't be raised alone: ``needs`` holds it, and was not refused.
+		 */
+		FieldBlocked: {
+			/** Graph */
+			graph: string;
+			/** Target */
+			target: string;
+			/** Needs */
+			needs: string;
+		};
+		/**
 		 * FieldCheck
 		 * @description One field: the job's level, the cap's, what the agent gets, who limited it, and its use in 30 days.
 		 */
@@ -6197,6 +6211,17 @@ export interface components {
 			field: components["schemas"]["FieldKind"];
 			/** Property */
 			property: string;
+		};
+		/**
+		 * FieldKept
+		 * @description A field a raise pins at the level it has now, which the raise's other rows would otherwise move.
+		 */
+		FieldKept: {
+			/** Graph */
+			graph: string;
+			/** Target */
+			target: string;
+			level: components["schemas"]["Level"];
 		};
 		/**
 		 * FieldKind
@@ -9420,6 +9445,18 @@ export interface components {
 			 * @default []
 			 */
 			closed: components["schemas"]["StorePath"][];
+			/**
+			 * Kept
+			 * @default []
+			 */
+			kept: components["schemas"]["FieldKept"][];
+			/**
+			 * Blocked
+			 * @default []
+			 */
+			blocked: components["schemas"]["FieldBlocked"][];
+			/** Version */
+			version?: number | null;
 		};
 		/**
 		 * Range
@@ -19251,7 +19288,9 @@ export interface operations {
 	};
 	who_gains_api_policies__policy_id__impact_post: {
 		parameters: {
-			query?: never;
+			query?: {
+				version?: number | null;
+			};
 			header?: never;
 			path: {
 				policy_id: string;

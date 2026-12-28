@@ -106,7 +106,7 @@ function Loaded({ policy }: { policy: Policy }) {
 	const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 	const sealed = (useSealedFilters(draft).data ?? []).length > 0; // the engine refuses it: policy.invalid
 	const edit = policy.builtin ? undefined : setDraft;
-	const impact = useImpact(policy.id, draft, dirty);
+	const impact = useImpact(policy.id, draft, { enabled: dirty });
 	const gains = (impact.data?.gains ?? []).filter((g) => !gainsNothing(g)); // a row that gains nothing lets nothing through
 	const save = useSavePolicy(policy.id);
 	const create = useCreatePolicy();

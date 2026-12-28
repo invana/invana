@@ -203,6 +203,9 @@ class Desk:
         fields = {f["target"]: f["level"] for f in found["fields"]}
         return {"fields": fields} | {k: [p["path"] for p in found[k]] for k in ("paths", "closed")}
 
+    def full_raise(self, agent: str, llm: str) -> dict[str, Any]:
+        return self.get("/api/policies/check", agent=self.ids[agent], destination=self.ids[llm])["raise"]
+
     def impact(self, tabs: dict[str, Any]) -> dict[str, Any]:
         return self.post(f"/api/policies/{self.ids[tabs['name']]}/impact", tabs)
 
@@ -522,3 +525,89 @@ def test_a_field_the_cap_holds_lower_without_refusing_a_run_is_not_raised_and_th
     assert held["Namer", "cloud"]["fields"][0]["level"] == "metadata_only"
     assert why(more["Namer", "cloud"]) == [("AirRoutes.airport.city", "job", "Names", "metadata_only")]
     assert desk.raise_("Summariser", "cloud") == {"fields": {}, "paths": [], "closed": []}
+
+
+def care(desk: Desk) -> None:
+    """A published model ``Care``: ``Patient`` extends ``Person`` and inherits its ``name`` and ``phone``."""
+    models = "/api/graphs/airways/models"
+    desk.post(models, {"name": "Care"})
+    person = {"name": "Person", "properties": [{"name": "name", "key": True}, {"name": "phone"}]}
+    desk.post(f"{models}/Care/draft/node-types", person)
+    desk.post(f"{models}/Care/draft/node-types", {"name": "Patient", "extends": "Person"})
+    desk.post(f"{models}/Care/publish", {"note": "test"})
+
+
+def levels(desk: Desk) -> dict[str, str]:
+    """What ``Cloud safe`` alone would give ``Reader`` of each field of ``Care``, by its saved rows."""
+    cap = desk.get(f"/api/policies/{desk.ids['Cloud safe']}")
+    found = desk.get("/api/policies/check", agent=desk.ids["Reader"], destination=desk.ids["cloud"])
+    assert cap["version"] == found["raise"]["version"]
+    return {f["target"]: f["cap"] for f in found["fields"] if f["target"].startswith("Care.")}
+
+
+@pytest.mark.parametrize(
+    ("covered", "rows", "kept_by_job", "refused", "names", "blocked"),
+    [
+        # A parent raised on a model the cap covers: the subtype stays.
+        (True, {}, "", "Person", {"Care.Person.name"}, set()),
+        # A subtype the cap holds with its parent's row: its name is not raised, and it says so.
+        (True, {"Care.Person.name": "hidden"}, "", "Patient", set(), {"Care.Patient.name"}),
+        # A wildcard row on a model the cap did not cover: what the job keeps stays shut.
+        (False, {"*.phone": "readable"}, "phone", "Person", {"Care.Person.name", "Care.Patient.name"}, set()),
+    ],
+)
+def test_a_raise_saved_opens_the_fields_it_names_and_no_other(
+    desk: Desk,
+    client: TestClient,
+    settings: Settings,
+    covered: bool,
+    rows: dict[str, str],
+    kept_by_job: str,
+    refused: str,
+    names: set[str],
+    blocked: set[str],
+) -> None:
+    _airroutes(client, settings, desk.owner, "grace")
+    care(desk)
+    of = {"graph": "airways", "model": "Care"}
+    hidden = [{"graph": "airways", "target": f"Care.Person.{kept_by_job}", "level": "hidden"}] if kept_by_job else []
+    desk.agent("Reader", "cloud", desk.tabs("Reading", models=[of | {"default_level": "readable"}], fields=hidden))
+    capped = desk.tabs(
+        "Cloud safe",
+        models=[of | {"default_level": "hidden"}] if covered else [],
+        fields=[{"graph": "airways", "target": t, "level": v} for t, v in rows.items()],
+    )
+    assert desk.save(capped).is_success
+    desk.tries("Reader", "cloud", "find_records", model="Care", type=refused, where={"name": "Ada"})
+    before = levels(desk)
+
+    out = desk.full_raise("Reader", "cloud")
+    raised = {f["target"] for f in out["fields"]}
+    saved = [{k: f[k] for k in ("graph", "target", "level")} for f in [*out["fields"], *out["kept"]]]
+    keep = [f for f in capped["fields"] if f["target"] not in {s["target"] for s in saved}]
+    models = [of | {"default_level": "hidden"}]
+    assert desk.save(capped | {"models": models, "fields": [*keep, *saved]}).is_success
+    after = levels(desk)
+
+    assert {t for t in raised if t.endswith(".name")} == names
+    assert {f["target"] for f in out["blocked"]} == blocked
+    assert {t for t in after if after[t] != before[t]} == raised  # nothing else moved, and nothing did nothing
+
+
+def test_a_list_asked_for_an_older_version_of_the_cap_is_refused(desk: Desk) -> None:
+    policy = desk.ids["Cloud safe"]
+    version = desk.get(f"/api/policies/{policy}")["version"]
+    assert desk.save(desk.tabs("Cloud safe", {SHEETS: "none", "cases/sealed/**": "none"})).is_success
+
+    old = client_impact(desk, policy, version)
+    now = client_impact(desk, policy, version + 1)
+
+    assert (old.status_code, old.json()["code"]) == (409, "policy.gains_changed")
+    assert now.status_code == 200
+
+
+def client_impact(desk: Desk, policy: str, version: int) -> Any:
+    tabs = desk.tabs("Cloud safe", {SHEETS: "read"})
+    return desk.client.post(
+        f"/api/policies/{policy}/impact", json=tabs, params={"version": version}, headers=desk.owner
+    )

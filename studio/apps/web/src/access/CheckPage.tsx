@@ -57,7 +57,7 @@ import { type Destination, useDestinations } from "./checkQueries";
 import { ModeBadge, Named, PlaceTag, SeesNothingTag } from "./parts";
 import { accessPaths } from "./paths";
 import { usePolicies } from "./queries";
-import { list } from "./raising";
+import { blockedWords, list } from "./raising";
 
 type Side = Check["fields"][number]["limited_by"];
 
@@ -328,7 +328,7 @@ function Checked({
 		capPolicy?.attached.filter((a) => a.kind === "cap").map((a) => a.name) ??
 		[];
 	const alt = elsewhere(choices, destination);
-	const { fields = [], paths = [], closed = [] } = c.raise;
+	const { fields = [], paths = [], closed = [], blocked = [] } = c.raise;
 	const canRaise =
 		!!capPolicy && !capPolicy.builtin && fields.length + paths.length > 0;
 	const toolServer = (id: string) =>
@@ -445,6 +445,8 @@ function Checked({
 									<span className="col-span-2 text-muted-foreground text-sm">
 										{capPolicy.builtin ? (
 											`${c.cap} can't be raised: it is the install's, and no one can change it.`
+										) : blocked.length > 0 ? (
+											`Raising ${c.cap} would not open it: ${blocked.map(blockedWords).join(" ")}`
 										) : closed.length > 0 ? (
 											<>
 												Raising {c.cap} would not open it: {c.cap} keeps{" "}

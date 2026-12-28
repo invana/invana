@@ -431,12 +431,20 @@ async def _before(session: AsyncSession, principal: Principal, policy_id: uuid.U
 
 
 async def impact(
-    session: AsyncSession, pool: ConnectorPool, principal: Principal, policy_id: uuid.UUID, tabs: PolicyIn
+    session: AsyncSession,
+    pool: ConnectorPool,
+    principal: Principal,
+    policy_id: uuid.UUID,
+    tabs: PolicyIn,
+    version: int | None = None,
 ) -> Impact:
     """Who would get more, and of what, were the policy's tabs these: every agent it is the job of, at every place it
     sends, and every agent that can still send to a place it caps; what each does not gain says why. Each path counts
-    the files it newly opens to that agent."""
+    the files it newly opens to that agent. ``version``: the policy's version ``tabs`` were made from; an older one is
+    refused (``GainsChanged``), as saving them would undo what changed since."""
     before = await _before(session, principal, policy_id)
+    if version is not None and version != before.version:
+        raise GainsChanged(f"{before.name} has changed since it was loaded; load it again before changing it.")
     after = await policy_from(session, principal, before, tabs)
     scope = await Scope.load(session, principal)
     rows = await _rows(session, principal, scope, before, after)
