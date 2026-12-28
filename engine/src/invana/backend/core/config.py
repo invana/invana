@@ -23,6 +23,7 @@ from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import make_url
+from sqlalchemy.exc import ArgumentError
 
 DEV_DATABASE_PASSWORD = "change_this_password"
 DEV_DATABASE_URL = f"postgresql+asyncpg://invana_user:{DEV_DATABASE_PASSWORD}@localhost:5432/invana_db"
@@ -60,6 +61,20 @@ def _is_http_url(value: str) -> bool:
     except ValueError:
         return False
     return parts.scheme in ("http", "https") and bool(parts.hostname) and not any(c.isspace() for c in value)
+
+
+def _is_database_url(value: str) -> bool:
+    """Whether ``value`` is a postgresql+asyncpg URL that parses, with a port that can be one.
+
+    A host with an ``@`` in it is the rest of a password whose own ``@`` was not percent-encoded.
+    """
+    if not value.startswith("postgresql+asyncpg://"):
+        return False
+    try:
+        url = make_url(value)
+    except ArgumentError, ValueError:
+        return False
+    return "@" not in (url.host or "") and 0 <= (url.port or 0) <= 65535
 
 
 def _same_address(value: str, address: str) -> bool:
@@ -133,8 +148,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"INVANA_ACCESS_EVENTS_KEEP_DAYS is -1 (for ever) or {MIN_ACCESS_EVENTS_KEEP_DAYS} or more"
             )
-        if not self.database_url.startswith("postgresql+asyncpg://"):
-            raise ValueError("INVANA_DATABASE_URL must be a postgresql+asyncpg:// URL")
+        if not _is_database_url(self.database_url):
+            raise ValueError(
+                "INVANA_DATABASE_URL must have the form postgresql+asyncpg://user:password@host:port/database, "
+                "with a number as its port and any @, : or / in the password percent-encoded"
+            )
         try:
             Fernet(self.encryption_key.encode())
         except ValueError as error:

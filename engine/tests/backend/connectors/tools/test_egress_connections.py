@@ -8,6 +8,7 @@ import socket
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -64,7 +65,10 @@ async def _get(url: str) -> str:
 
 
 @pytest.mark.parametrize("protocol", ["smtp", "imap"])
-def test_mail_over_ssl_is_refused_when_its_name_moves_inside(protocol: str, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_mail_over_ssl_is_refused_when_its_name_moves_inside(
+    protocol: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # away from a developer's own .env
     monkeypatch.delenv("INVANA_EGRESS_ALLOW", raising=False)
     resolve(monkeypatch, [PUBLIC], [INSIDE])
     with socket.create_server((INSIDE, 0)) as listener:

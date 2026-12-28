@@ -76,7 +76,8 @@ def inside() -> Iterator[Listener]:
 
 
 @pytest.fixture(autouse=True)
-def nothing_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+def nothing_allowed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # away from a developer's own .env
     monkeypatch.delenv("INVANA_EGRESS_ALLOW", raising=False)
     monkeypatch.setenv("NO_PROXY", "*")  # a proxy would look the name up itself
     monkeypatch.setenv("no_proxy", "*")
