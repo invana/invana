@@ -13,7 +13,9 @@ active only when every change succeeds; when one fails it stays a draft and the 
 says what was applied.
 
 A stitch whose end the published version no longer has is marked removed;
-the draft check says so first. Before any change, the data is counted against the draft: a uniqueness
+the draft check says so first. What a World loses with the version (a place its area is
+read from, a filter a type no longer inherits) is kept, and it refuses reads until that part
+of it is changed. Before any change, the data is counted against the draft: a uniqueness
 constraint publish would create over values that already repeat refuses the
 publish; a ``required``, ``min``, ``max`` or allowed-values rule that is new or
 changed on a node type, which the database never enforces, only warns::
@@ -40,6 +42,7 @@ from typing import Literal
 
 from pydantic import BaseModel, computed_field
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.guard import Guarded
@@ -282,15 +285,52 @@ async def precheck(
     return found
 
 
+def _world_loses(world: str, where: str, reader: str) -> Precheck:
+    """The warning that ``reader`` of ``world`` reads ``where``, which the draft removes."""
+    return Precheck(
+        where=where,
+        rule="world",
+        count=1,
+        refuses=False,
+        message=f"World {world} filters on {where}, which this draft removes; it will refuse reads until {reader} is "
+        "changed.",
+    )
+
+
+async def _world_neighbourhoods_dropped(session: AsyncSession, model: Model, content: Content) -> list[Precheck]:
+    """Seed types and edge types a World's neighbourhood names that ``content`` drops."""
+    from invana.backend.ontology.scope.world import World  # noqa: PLC0415 — scope builds on models
+
+    active = await active_version(session, model)
+    if active is None:
+        return []
+    before = await version_content(session, active)
+    names = {t.key: t.name for t in [*before.node_types, *before.edge_types]}
+    after = {t.key for t in [*content.node_types, *content.edge_types]}
+    seeded = (
+        select(World).where(World.graph_id == model.graph_id, World.neighbourhood.is_not(None)).order_by(World.name)
+    )
+    found = []
+    for world in await session.scalars(seeded):
+        stored = world.neighbourhood
+        assert stored is not None  # the query asks for it
+        for ref in [stored["seed"], *stored["via"]]:
+            key = uuid.UUID(ref["type"])
+            if ref["model"] == str(model.id) and key in names and key not in after:
+                found.append(_world_loses(world.name, f"{model.name}.{names[key]}", "its neighbourhood"))
+    return found
+
+
 async def _world_reads_dropped(session: AsyncSession, model: Model, content: Content) -> list[Precheck]:
-    """Properties a World's fields, conditions or neighbourhood seed read that ``content`` drops; after publish those
-    Worlds refuse reads until they are changed."""
+    """Properties a World's fields, conditions or neighbourhood seed read, and places its area is read from, that
+    ``content`` drops; after publish those Worlds refuse reads until they are changed."""
     from invana.backend.ontology.scope.conditions import (  # noqa: PLC0415 — scope builds on models
         CONDITION,
         WorldCondition,
         read_properties,
     )
     from invana.backend.ontology.scope.fields import WorldField  # noqa: PLC0415
+    from invana.backend.ontology.scope.scope import inherited_dropped, places_dropped  # noqa: PLC0415
     from invana.backend.ontology.scope.world import World  # noqa: PLC0415
 
     reads: list[tuple[str, uuid.UUID, set[str], str]] = []  # World, type key, properties, what reads them
@@ -316,20 +356,51 @@ async def _world_reads_dropped(session: AsyncSession, model: Model, content: Con
     for world, type_key, properties, reader in reads:
         shape = next((t for t in [*content.node_types, *content.edge_types] if t.key == type_key), None)
         if shape is None:
-            continue
+            continue  # the type goes too: ``inherited_dropped`` finds what its subtypes lose
         for name in sorted(properties - {p.name for p in shape.properties}):
-            where = f"{model.name}.{shape.name}.{name}"
-            found.append(
-                Precheck(
-                    where=where,
-                    rule="world",
-                    count=1,
-                    refuses=False,
-                    message=f"World {world} filters on {where}, which this draft removes; it will refuse reads until "
-                    f"{reader} is changed.",
-                )
+            found.append(_world_loses(world, f"{model.name}.{shape.name}.{name}", reader))
+    readers = {"condition": "its condition", "time": "its field", "region": "its field", "hidden": "what it hides"}
+    inherited = await inherited_dropped(session, model, content)
+    for world, name, kind in dict.fromkeys((i.world.name, i.name, i.kind.value) for i in inherited):
+        found.append(_world_loses(world, name, readers[kind]))
+    found += await _world_neighbourhoods_dropped(session, model, content)
+    for boxed, placed in await places_dropped(session, model, content):
+        where = f"{model.name}.{placed.name}"
+        found.append(
+            Precheck(
+                where=where,
+                rule="world",
+                count=1,
+                refuses=False,
+                message=f"World {boxed.name} reads its area from the place of {where}, which this draft removes; it "
+                "will refuse reads until its area is changed.",
             )
+        )
     return found
+
+
+async def _keep_losses(session: AsyncSession, model: Model, content: Content) -> None:
+    """Keep what each World loses when ``content`` replaces the active version: a place its area is read from, or a
+    filter a type no longer inherits. Called while the active version is still the one being replaced."""
+    from invana.backend.ontology.scope.scope import inherited_dropped, places_dropped  # noqa: PLC0415
+    from invana.backend.ontology.scope.world import LossKind, WorldLoss  # noqa: PLC0415 — scope builds on models
+
+    losses = [(w, t, LossKind.PLACE, t.key, t.name) for w, t in await places_dropped(session, model, content)]
+    inherited = await inherited_dropped(session, model, content)
+    losses += [(i.world, i.type_, i.kind, i.source, i.name) for i in inherited]
+    rows = [
+        {
+            "world_id": world.id,
+            "model_id": model.id,
+            "type_key": type_.key,
+            "kind": kind,
+            "source_key": source,
+            "name": name,
+        }
+        for world, type_, kind, source, name in losses
+    ]
+    if rows:  # one lost before, had again and lost again is there already
+        await session.execute(insert(WorldLoss).values(rows).on_conflict_do_nothing())
 
 
 def shared_uniques(content: Content) -> list[Precheck]:
@@ -510,6 +581,7 @@ async def publish(
                 f"v{draft.number} stays a draft."
             )
     if active is not None:
+        await _keep_losses(session, model, draft_content)
         active.state = VersionState.RETIRED
         await session.flush()
     draft.state = VersionState.ACTIVE

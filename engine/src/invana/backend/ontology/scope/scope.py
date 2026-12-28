@@ -8,7 +8,7 @@ caller may use the World (``access.py``), and answers four things:
 |---|---|
 | ``await scope(connector)`` | the ``Scope``: labels and relationship types with their filters, a virtual subgraph |
 | ``shape(subgraph)`` | the result by model names |
-| ``require_whole()`` | ``WorldInvalid`` while a property, type or edge type it filters on is gone |
+| ``require_whole()`` | ``WorldInvalid`` while a property, place, type or edge type it filters on is gone |
 | ``snapshot`` | the scope as it is now, its ``hash`` and the versions read; kept with every run |
 
 ::
@@ -45,6 +45,7 @@ from invana.backend.ontology.errors import WorldInvalid, WorldTooLarge
 from invana.backend.ontology.models.base import (
     Content,
     EdgeTypeShape,
+    Model,
     ModelVersion,
     NodeTypeShape,
     Property,
@@ -52,10 +53,24 @@ from invana.backend.ontology.models.base import (
     VersionState,
 )
 from invana.backend.ontology.models.hierarchy import ancestors, geo_of
+from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.scope.conditions import CONDITION, WorldCondition, compiled, read_properties
 from invana.backend.ontology.scope.fields import FieldKind, WorldField
 from invana.backend.ontology.scope.neighbourhood import CAP, resolved
-from invana.backend.ontology.scope.world import Lens, World, world_conditions, world_fields, world_lens
+from invana.backend.ontology.scope.world import (
+    Lens,
+    LossKind,
+    World,
+    WorldLoss,
+    WorldModel,
+    field_group,
+    lens,
+    world_conditions,
+    world_fields,
+    world_lens,
+    world_losses,
+    world_sees,
+)
 
 
 class PlanNode(BaseModel):
@@ -126,7 +141,7 @@ class WorldScope:
     members: list[Any] | None = None  # the neighbourhood's, found by the read's first ``scope``
 
     def require_whole(self) -> None:
-        """Refuse every read while a property, type or edge type the World filters on is gone."""
+        """Refuse every read while a property, place, type or edge type the World filters on is gone."""
         if self.broken and self.world is not None:
             raise WorldInvalid(
                 f"World {self.world.name} filters on {', '.join(self.broken)}, which the active versions no longer "
@@ -321,6 +336,132 @@ def _geo(content: Content, shape: NodeTypeShape) -> tuple[Property, Property] | 
     return (lat, lon) if lat and lon else None
 
 
+def _successor(content: Content, was: NodeTypeShape) -> NodeTypeShape | None:
+    """The type of ``content`` that holds ``was``'s records: itself, or one added under its label in its place."""
+    return content.node_type(was.key) or next((t for t in content.node_types if t.db_label == was.db_label), None)
+
+
+async def places_dropped(session: AsyncSession, model: Model, content: Content) -> list[tuple[World, NodeTypeShape]]:
+    """Each World and node type of ``model`` whose place its area is read from now, and ``content`` has none for."""
+    graph = await session.get_one(Graph, model.graph_id)
+    boxed = (
+        select(World)
+        .join(WorldModel, WorldModel.world_id == World.id)
+        .where(WorldModel.model_id == model.id, World.bbox.is_not(None))
+        .order_by(World.name)
+    )
+    found = []
+    for world in list(await session.scalars(boxed)):
+        shown = next((c for m, c in (await lens(session, graph, world)).models if m.id == model.id), Content())
+        for before in shown.node_types:
+            after = _successor(content, before)
+            if after is None or before.abstract or after.abstract:
+                continue
+            if _geo(shown, before) is not None and _geo(content, after) is None:
+                found.append((world, after))
+    return found
+
+
+@dataclass(frozen=True)
+class Loss:
+    """A filter a type would stop inheriting: the World, the type, the parent it came from and what to name."""
+
+    world: World
+    type_: NodeTypeShape
+    kind: LossKind
+    source: uuid.UUID
+    name: str
+
+
+def _named_loss(model: Model, content: Content, type_: NodeTypeShape, source: NodeTypeShape, what: str) -> str:
+    """``what`` of ``source``, naming the type that loses it too when the parent stays for others."""
+    stays = content.node_type(source.key) is not None
+    return f"{model.name}.{what} on {model.name}.{type_.name}" if stays else f"{model.name}.{what}"
+
+
+def _lost(losses: list[WorldLoss], world: World, type_: ScopedType, key: tuple[Any, Any], chain: set[Any]) -> list[str]:
+    """What ``world`` still refuses reads for on a shown type: a place it has none for, or a parent it is not under."""
+    found = []
+    for row in losses:
+        if (row.model_id, row.type_key) != key:
+            continue
+        if row.kind is LossKind.PLACE:
+            if world.bbox and type_.geo is None:
+                found.append(f"the place of {type_.name}")
+        elif row.source_key not in chain:
+            found.append(row.name)
+    return found
+
+
+def _carried_over(before: Content, content: Content) -> list[tuple[Any, Any, list[Any], set[Any]]]:
+    """Each concrete node type and edge type whose records ``content`` still reads: as it was, as it is, its chain
+    then and its keys now. One removed and added again under its label carries over."""
+    kept: list[tuple[Any, Any, list[Any], set[Any]]] = []  # as it was, as it is, its chain then, its keys now
+    for node in content.node_types:
+        if node.abstract:
+            continue
+        was = before.node_type(node.key) or next(
+            (t for t in before.node_types if t.db_label == node.db_label and content.node_type(t.key) is None), None
+        )
+        if was is not None and not was.abstract:
+            after = {node.key, *(a.key for a in ancestors(content, node))}
+            kept.append((was, node, [was, *ancestors(before, was)], after))
+    keys = {e.key for e in content.edge_types}
+    for edge in content.edge_types:
+        old = next((e for e in before.edge_types if e.key == edge.key), None) or next(
+            (e for e in before.edge_types if e.db_type == edge.db_type and e.key not in keys), None
+        )
+        if old is not None:
+            kept.append((old, edge, [old], {edge.key}))
+    return kept
+
+
+async def inherited_dropped(session: AsyncSession, model: Model, content: Content) -> list[Loss]:
+    """What each World would stop applying to a node type of ``model`` when ``content`` replaces the active version:
+    a condition, a field or the hiding the type inherits from a parent that ``content`` removes, or moves it from
+    under. A type's own, or a nearer parent's, wins over a farther one, so losing the farther one changes nothing."""
+    graph = await session.get_one(Graph, model.graph_id)
+    before = next((c for m, c in await actives(session, graph) if m.id == model.id), Content())
+    seeing = (
+        select(World)
+        .join(WorldModel, WorldModel.world_id == World.id)
+        .where(WorldModel.model_id == model.id)
+        .order_by(World.name)
+    )
+    kept = _carried_over(before, content)
+    found: list[Loss] = []
+    for world in list(await session.scalars(seeing)):
+        hidden = {k for m, k in (await world_sees(session, world))[1] if m == model.id}
+        rows = [r for r in await world_fields(session, world) if r.model_id == model.id]
+        held = {c.type_key: c for c in await world_conditions(session, world) if c.model_id == model.id}
+        for type_, now, chain, after in kept:
+            if any(s.key in hidden for s in chain):
+                if not after & hidden:
+                    source = next(s for s in chain if s.key in hidden)
+                    found.append(
+                        Loss(
+                            world,
+                            now,
+                            LossKind.HIDDEN,
+                            source.key,
+                            _named_loss(model, content, type_, source, source.name),
+                        )
+                    )
+                continue  # hidden, or newly shown: nothing else of it was read
+            source = next((s for s in chain if s.key in held), None)
+            if source is not None and source.key not in after:
+                for name in sorted(read_properties(CONDITION.validate_python(held[source.key].condition))):
+                    what = _named_loss(model, content, type_, source, f"{source.name}.{name}")
+                    found.append(Loss(world, now, LossKind.CONDITION, source.key, what))
+            for kind in FieldKind:
+                ruled = {r.type_key: r for r in rows if r.field == kind}
+                source = next((s for s in chain if s.key in ruled), None)
+                if source is not None and source.key not in after:
+                    what = _named_loss(model, content, type_, source, f"{source.name}.{ruled[source.key].property}")
+                    found.append(Loss(world, now, field_group(kind), source.key, what))
+    return found
+
+
 def _condition(
     rows: list[WorldCondition],
     model_id: Any,
@@ -348,22 +489,25 @@ async def world_scope(session: AsyncSession, graph: Graph, name: str | None, pri
     world, view = await world_lens(session, graph, name)
     rows = await world_fields(session, world) if world is not None else []
     conditions = await world_conditions(session, world) if world is not None else []
+    losses = await world_losses(session, world) if world is not None else []
     nodes: dict[str, ScopedType] = {}
     edges: dict[str, ScopedType] = {}
     broken: list[str] = []
     for model, content in view.models:
         for kind, shapes in (("node", content.node_types), ("edge", content.edge_types)):
             for shape in shapes:
-                if kind == "node" and shape.abstract:  # type: ignore[union-attr]
-                    continue  # no label of its own; its subtypes are scoped each under theirs
                 name_ = f"{model.name}.{shape.name}"
                 db = shape.db_label if kind == "node" else shape.db_type  # type: ignore[union-attr]
                 t = ScopedType(name=name_, kind=kind, db=db, properties=shape.properties)  # type: ignore[arg-type]
                 chain = [shape, *(ancestors(content, shape) if kind == "node" else [])]  # type: ignore[arg-type]
-                if kind == "node":
-                    t.geo = _geo(content, shape)  # type: ignore[arg-type]
                 t.fields = _fields(rows, model.id, [s.key for s in chain], t, broken)
                 t.condition = _condition(conditions, model.id, [(s.key, s) for s in chain], name_, broken)
+                if kind == "node":
+                    if shape.abstract:  # type: ignore[union-attr]
+                        continue  # no label of its own; its subtypes are scoped each under theirs
+                    t.geo = _geo(content, shape)  # type: ignore[arg-type]
+                if world is not None:
+                    broken += _lost(losses, world, t, (model.id, shape.key), {s.key for s in chain})
                 (nodes if kind == "node" else edges)[name_] = t
     for stitch in view.stitches:
         if stitch.type and stitch.name and stitch.crossable:
@@ -372,6 +516,7 @@ async def world_scope(session: AsyncSession, graph: Graph, name: str | None, pri
     if world is not None and world.neighbourhood is not None:
         neighbourhood, gone = resolved(world.neighbourhood, view.models)
         broken += gone
+    broken = list(dict.fromkeys(broken))  # several types losing one parent's filter name it once
     snapshot = await _snapshot(session, graph, world, view, (rows, conditions), sorted([*nodes, *edges]))
     return WorldScope(
         world=world,

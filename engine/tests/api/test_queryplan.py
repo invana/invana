@@ -265,6 +265,172 @@ def test_a_worlds_box_filters_by_geo_and_a_dropped_field_is_refused(
         assert sorted(e["detail"]["name"] for e in events) == ["dated", "early-europe"]
 
 
+EUROPE = [35, -15, 60, 30]  # holds LHR's hub, not JFK's
+
+
+def _draft_type(client: TestClient, graph: str, owner: dict[str, str], model: str, name: str) -> dict[str, Any]:
+    """Node type ``name`` of ``model``'s draft, which is started if there is none."""
+    client.post(f"{graph}/models/{model}/draft", headers=owner)
+    types = client.get(f"{graph}/models/{model}", headers=owner).json()["draft_version"]["node_types"]
+    return next(t for t in types if t["name"] == name)
+
+
+def _change_type(client: TestClient, graph: str, owner: dict[str, str], model: str, key: str, change: dict) -> None:
+    changed = client.patch(f"{graph}/models/{model}/draft/node-types/{key}", json=change, headers=owner)
+    assert changed.status_code == 200, changed.text
+
+
+def _publish(client: TestClient, graph: str, owner: dict[str, str], model: str) -> None:
+    published = client.post(f"{graph}/models/{model}/publish", json={"note": "test"}, headers=owner)
+    assert published.status_code == 200, published.text
+
+
+def _read(client: TestClient, graph: str, owner: dict[str, str], type_: str, world: str | None = None) -> Any:
+    params = {"type": type_} | ({"world": world} if world else {})
+    return client.get(f"{graph}/nodes", params=params, headers=owner)
+
+
+def _keys(response: Any) -> list[str]:
+    assert response.status_code == 200, response.text
+    return sorted(n["properties"].get("code") or n["properties"].get("iata") for n in response.json()["nodes"])
+
+
+@pytest.mark.parametrize("dropped", ["place", "latitude"])
+def test_a_draft_that_drops_the_place_a_worlds_area_is_read_from_warns_of_that_world_alone(
+    client: TestClient, owner: dict[str, str], dropped: str
+) -> None:
+    for graph in _stitched(client, owner, "neo4j"):
+        for world in (
+            {"name": "europe", "models": ["Ports", "Hubs"], "bbox": EUROPE},
+            {"name": "anywhere", "models": ["Ports", "Hubs"]},  # no area
+            {"name": "docks", "models": ["Ports"], "bbox": EUROPE},  # an area, but no sight of Hubs
+        ):
+            assert client.post(f"{graph}/worlds", json=world, headers=owner).status_code == 201
+
+        hub = _draft_type(client, graph, owner, "Hubs", "Hub")
+        added = [*hub["properties"], {"name": "city"}]
+        _change_type(client, graph, owner, "Hubs", hub["key"], {"properties": added})
+        untouched = client.get(f"{graph}/models/Hubs/draft/check", headers=owner).json()
+
+        kept = [p for p in added if p["name"] != "lat"]
+        change = {"geo": None} if dropped == "place" else {"properties": kept}
+        _change_type(client, graph, owner, "Hubs", hub["key"], change)
+        checked = client.get(f"{graph}/models/Hubs/draft/check", headers=owner).json()
+
+        assert [p for p in untouched["prechecks"] if p["rule"] == "world"] == []
+        warned = [p for p in checked["prechecks"] if p["rule"] == "world"]
+        assert len(warned) >= 1, checked["prechecks"]
+        for warning in warned:
+            assert "europe" in warning["message"] and "Hub" in warning["message"], warning
+            assert warning["refuses"] is False
+        assert {c["code"]: c["outcome"] for c in checked["checks"]}["worlds.reads"] == "warns"
+        assert _keys(_read(client, graph, owner, "Hubs.Hub", "europe")) == ["LHR"]  # a draft changes no read
+
+
+def test_a_world_whose_area_read_a_place_that_was_published_away_answers_nothing_until_it_is_changed(
+    client: TestClient, owner: dict[str, str]
+) -> None:
+    for graph in _stitched(client, owner, "neo4j"):
+        europe = {"name": "europe", "models": ["Ports", "Hubs"], "bbox": EUROPE}
+        assert client.post(f"{graph}/worlds", json=europe, headers=owner).status_code == 201
+        assert _keys(_read(client, graph, owner, "Hubs.Hub", "europe")) == ["LHR"]
+
+        hub = _draft_type(client, graph, owner, "Hubs", "Hub")
+        _change_type(client, graph, owner, "Hubs", hub["key"], {"geo": None})
+        _publish(client, graph, owner, "Hubs")
+        hubs = _read(client, graph, owner, "Hubs.Hub", "europe")
+        ports = _read(client, graph, owner, "Ports.Port", "europe")
+        planned = client.post(f"{graph}/query", json={"world": "europe", "start": {"type": "Hubs.Hub"}}, headers=owner)
+
+        for refused in (hubs, ports):  # the whole World, not only the type that lost its place
+            assert (refused.status_code, refused.json().get("code")) == (422, "world.invalid"), refused.text
+            assert "europe" in refused.json()["detail"] and "Hub" in refused.json()["detail"]
+        assert (planned.status_code, planned.json().get("code")) == (422, "plan.out_of_world"), planned.text
+        assert _keys(_read(client, graph, owner, "Hubs.Hub")) == ["JFK", "LHR"]
+
+        hub = _draft_type(client, graph, owner, "Hubs", "Hub")
+        _change_type(client, graph, owner, "Hubs", hub["key"], {"properties": [*hub["properties"], {"name": "city"}]})
+        _publish(client, graph, owner, "Hubs")
+        still = _read(client, graph, owner, "Hubs.Hub", "europe")
+        assert (still.status_code, still.json().get("code")) == (422, "world.invalid"), still.text
+
+        later = {"name": "later", "models": ["Ports", "Hubs"], "bbox": EUROPE}  # made after: it lost nothing
+        assert client.post(f"{graph}/worlds", json=later, headers=owner).status_code == 201
+        assert _keys(_read(client, graph, owner, "Hubs.Hub", "later")) == ["JFK", "LHR"]
+
+        cleared = client.patch(f"{graph}/worlds/europe", json={"set_bbox": True, "bbox": None}, headers=owner)
+        assert cleared.status_code == 200, cleared.text
+        assert _keys(_read(client, graph, owner, "Hubs.Hub", "europe")) == ["JFK", "LHR"]
+
+
+INHERITED = {  # what a World reads of the abstract Place, the property then dropped, and what it keeps until then
+    "condition": (
+        {"conditions": {"Places.Place": {"property": "zone", "op": "eq", "value": "eu"}}},
+        "zone",
+        (["LHR"], ["LHR"]),
+    ),
+    "field": (
+        {
+            "fields": [{"model": "Places", "type": "Place", "field": "time", "property": "opened"}],
+            "window_to": "1947-12-31T23:59:59Z",
+        },
+        "opened",
+        (["LHR"], []),
+    ),
+    "place": ({"bbox": EUROPE}, "lat", ([], ["LHR"])),
+}
+
+
+@pytest.mark.parametrize("read", list(INHERITED))
+def test_a_world_answers_nothing_once_an_abstract_types_property_it_reads_is_published_away(
+    client: TestClient, owner: dict[str, str], read: str
+) -> None:
+    filters, gone, (ports_before, hubs_before) = INHERITED[read]
+    _load("neo4j", NEO4J)
+    with GraphDatabase.driver(NEO4J["uri"], auth=(NEO4J.get("username") or "neo4j", NEO4J["password"])) as driver:
+        driver.execute_query("MATCH (n) SET n.zone = CASE coalesce(n.code, n.iata) WHEN 'LHR' THEN 'eu' ELSE 'us' END")
+    graph = _graph(client, owner, "neo4j", NEO4J, name="places-gone")
+    draft = f"{graph}/models/Places/draft/node-types"
+    client.post(f"{graph}/models", json={"name": "Places"}, headers=owner)
+    place = {
+        "name": "Place",
+        "abstract": True,
+        "properties": [
+            {"name": "opened", "range": "date"},
+            {"name": "lat", "range": "float"},
+            {"name": "lon", "range": "float"},
+            {"name": "zone"},
+        ],
+        "geo": {"lat": "lat", "lon": "lon"},
+    }
+    try:
+        assert client.post(draft, json=place, headers=owner).status_code == 201
+        for name, key in (("Port", "code"), ("Hub", "iata")):
+            typed = {"name": name, "extends": "Place", "properties": [{"name": key, "key": True}]}
+            assert client.post(draft, json=typed, headers=owner).status_code == 201
+        _publish(client, graph, owner, "Places")
+        created = client.post(f"{graph}/worlds", json={"name": "narrow", "models": ["Places"]} | filters, headers=owner)
+        assert created.status_code == 201, created.text
+        assert _keys(_read(client, graph, owner, "Places.Port", "narrow")) == ports_before
+        assert _keys(_read(client, graph, owner, "Places.Hub", "narrow")) == hubs_before
+
+        shape = _draft_type(client, graph, owner, "Places", "Place")
+        change = {"properties": [p for p in shape["properties"] if p["name"] != gone]}
+        _change_type(client, graph, owner, "Places", shape["key"], change | ({"geo": None} if gone == "lat" else {}))
+        warned = client.get(f"{graph}/models/Places/draft/check", headers=owner).json()["prechecks"]
+        _publish(client, graph, owner, "Places")
+
+        assert any(p["rule"] == "world" and "narrow" in p["message"] for p in warned), warned
+        for type_ in ("Places.Port", "Places.Hub"):
+            refused = _read(client, graph, owner, type_, "narrow")
+            assert (refused.status_code, refused.json().get("code")) == (422, "world.invalid"), refused.text
+            detail = refused.json()["detail"]
+            assert "narrow" in detail and ("Places." in detail if gone == "lat" else gone in detail), detail
+        assert _keys(_read(client, graph, owner, "Places.Port")) == ["JFK", "LHR"]
+    finally:
+        _load("neo4j", NEO4J, wipe_only=True)
+
+
 @pytest.mark.parametrize("kind", list(DATABASES))
 def test_a_plan_over_a_parent_reads_its_subtypes_everywhere_and_hiding_the_parent_hides_them(
     client: TestClient, owner: dict[str, str], kind: str

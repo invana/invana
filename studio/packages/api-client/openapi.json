@@ -32773,11 +32773,16 @@
 						"type": "boolean",
 						"title": "Set Neighbourhood",
 						"default": false
+					},
+					"drop_gone": {
+						"type": "boolean",
+						"title": "Drop Gone",
+						"default": false
 					}
 				},
 				"type": "object",
 				"title": "WorldPatch",
-				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window, box and neighbourhood are replaced whole: send both window ends (or none), the whole box (or none)\nand the whole neighbourhood (or none)."
+				"description": "What to change on a World; a field left out stays, a list given replaces the old one.\n\nThe window, box and neighbourhood are replaced whole: send both window ends (or none), the whole box (or none)\nand the whole neighbourhood (or none).\n\nA filter that uses something the active versions no longer have is kept, and reads stay refused, until the save\nchooses another for that type, or sends ``drop_gone``."
 			},
 			"WorldPreview": {
 				"properties": {

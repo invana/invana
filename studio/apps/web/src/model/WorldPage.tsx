@@ -406,6 +406,7 @@ export function WorldPage() {
 				<WorldDialog
 					graph={graph}
 					world={own}
+					broken={w.broken}
 					open={editing}
 					onOpenChange={setEditing}
 				/>

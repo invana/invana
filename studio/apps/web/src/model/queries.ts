@@ -1012,6 +1012,7 @@ export function useStitch(graph: string) {
 export type WorldSummary = components["schemas"]["WorldSummary"];
 export type WorldInfo = components["schemas"]["WorldOut"];
 export type WorldInput = components["schemas"]["WorldIn"];
+export type WorldPatch = components["schemas"]["WorldPatch"];
 export type WorldField = components["schemas"]["FieldIn"];
 export type FieldCandidates = components["schemas"]["Candidates"];
 
@@ -1081,7 +1082,7 @@ export function useWorldPreview(graph: string, draft: WorldInput) {
 
 export type WorldEdit =
 	| { op: "create"; body: WorldInput }
-	| { op: "change"; world: string; body: components["schemas"]["WorldPatch"] }
+	| { op: "change"; world: string; body: WorldPatch }
 	| { op: "delete"; world: string };
 
 /** Create, change or delete a World; the list and the World refetch. */
