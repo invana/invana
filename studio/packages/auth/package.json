@@ -16,8 +16,8 @@
 		"@invana/forms": "^0.0.48",
 		"@invana/themes": "^0.0.48",
 		"@invana/ui": "^0.0.48",
-		"lucide-react": "^1.94.0",
-		"zustand": "^5.1.0"
+		"lucide-react": "^1.96.0",
+		"zustand": "^5.1.1"
 	},
 	"peerDependencies": {
 		"react": "^19.2.0",
