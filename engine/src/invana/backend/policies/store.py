@@ -1,9 +1,8 @@
 """Making, changing, attaching and deleting access policies, each change a ``policy_changed`` event.
 
 A policy names Graphs and models by name and stores their ids; its tabs are replaced whole on save. A change that
-lets anything see more (a model, path or tool added, a level raised, a record filter dropped, a job attached, a cap
-attached to a Cloud destination) needs a fresh sign-in; narrowing needs none. Every change raises the policy's
-``version``, so the compiled policy is rebuilt::
+lets anything see more (``shows_more``, a job attached, a cap attached to a Cloud destination) needs a fresh sign-in;
+narrowing needs none. Every change raises the policy's ``version``, so the compiled policy is rebuilt::
 
     out = await save_policy(session, principal, context, PolicyIn(name="Records finder", models=[...]))
     await attach(session, principal, context, out.id, agent_id=agent.id)        # its job
@@ -33,9 +32,9 @@ from invana.backend.connectors.sources.tools.base import ToolConnector
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model, NodeTypeShape
 from invana.backend.ontology.models.store import actives
-from invana.backend.ontology.models.targets import resolve_target
+from invana.backend.ontology.models.targets import reach, resolve_target
 from invana.backend.ontology.queryplan.ir import Filter, filter_problem
-from invana.backend.policies.compiled import specificity, view_of
+from invana.backend.policies.compiled import GraphView, specificity, view_of
 from invana.backend.policies.destinations import DestinationKind, destination_kind, is_private, private_networks
 from invana.backend.policies.errors import PolicyInUse, PolicyInvalid, PolicyNotFound
 from invana.backend.policies.models import (
@@ -53,9 +52,8 @@ from invana.backend.policies.models import (
     PolicyRecords,
     PolicyTool,
 )
+from invana.backend.policies.paths import opens_more
 from invana.backend.policies.starter import ensure_starter
-
-ACCESS_ORDER = list(FileAccess)  # none · read · read_write
 
 
 class ModelLevel(BaseModel):
@@ -277,32 +275,48 @@ def _rank(level: Level) -> int:
     return LEVELS.index(level)
 
 
-def shows_more(before: PolicyIn | None, after: PolicyIn) -> bool:
-    """Whether ``after`` lets anything see more than ``before``: a model, path or tool added or raised, a field raised
-    above what it had, or a record filter dropped or changed."""
+def _view(name: str, data: PolicyIn, models: list[tuple[Model, Content]]) -> GraphView:
+    """``data`` resolved against the published ``models`` of Graph ``name``, without its Which records."""
+    covered = {m.model: m.default_level for m in data.models if m.graph == name}
+    return view_of(covered, [(f.target, f.level) for f in data.fields if f.graph == name], {}, models)
+
+
+def _fields_raised(was: GraphView, now: GraphView, models: list[tuple[Model, Content]]) -> bool:
+    """Whether ``now`` covers a model ``was`` did not, or gives a model's default or any field a higher level."""
+    if any(m not in was.models or _rank(level) > _rank(was.models[m]) for m, level in now.models.items()):
+        return True
+    return any(
+        _rank(now.level(type_name, p.name)) > _rank(was.level(type_name, p.name))
+        for type_name, p, _, _ in reach(models)
+    )
+
+
+def _records_opened(name: str, was: PolicyIn, now: PolicyIn) -> bool:
+    """Whether a type of Graph ``name`` that ``now`` still covers lost one of its Which records filters: every filter
+    holds, so one added only narrows."""
+    covered = {m.model for m in now.models if m.graph == name}
+    kept = {r.type: [f.model_dump_json() for f in r.where] for r in now.records if r.graph == name}
+    return any(
+        f.model_dump_json() not in kept.get(r.type, [])
+        for r in was.records
+        if r.graph == name and r.type.split(".")[0] in covered
+        for f in r.where
+    )
+
+
+def shows_more(before: PolicyIn | None, after: PolicyIn, published: dict[str, list[tuple[Model, Content]]]) -> bool:
+    """Whether ``after`` lets anything see more than ``before``: a model added, its default raised, or a field, path or
+    tool that ends up with more once every row is resolved, or a record filter dropped or changed. Fields are compared
+    over ``published``, the active models of each Graph ``after`` names."""
     was = before or PolicyIn(name=after.name)
-    models = {(m.graph, m.model): m.default_level for m in was.models}
-    for m in after.models:
-        held = models.get((m.graph, m.model))
-        if held is None or _rank(m.default_level) > _rank(held):
+    for name, models in published.items():
+        if _fields_raised(_view(name, was, models), _view(name, after, models), models):
             return True
-    fields = {(f.graph, f.target): f.level for f in was.fields}
-    for f in after.fields:
-        model_default = next(
-            (lv for (g, name), lv in models.items() if g == f.graph and f.target.split(".")[0] == name), Level.HIDDEN
-        )
-        held = fields.get((f.graph, f.target), model_default)
-        if _rank(f.level) > _rank(held):
+        if _records_opened(name, was, after):
             return True
-    records = {(r.graph, r.type): r.where for r in was.records}
-    if any(records.get((r.graph, r.type)) != r.where for r in after.records if (r.graph, r.type) in records):
-        return True
-    if set(records) - {(r.graph, r.type) for r in after.records}:
-        return True
-    paths = {(p.connection_id, p.path): p.access for p in was.paths}
-    for p in after.paths:
-        held = paths.get((p.connection_id, p.path), FileAccess.NONE)
-        if ACCESS_ORDER.index(p.access) > ACCESS_ORDER.index(held):
+    for store in {p.connection_id for p in after.paths}:
+        held, given = ([(p.path, p.access) for p in tabs.paths if p.connection_id == store] for tabs in (was, after))
+        if opens_more(held, given):
             return True
     tools = {(t.connection_id, t.tool): t.mode for t in was.tools}
     named = {(t.connection_id, t.tool) for t in after.tools}
@@ -347,7 +361,7 @@ class SealedFilter(BaseModel):
 def _sealed(name: str, models: list[tuple[Model, Content]], data: PolicyIn) -> list[SealedFilter]:
     """Each Which records filter in Graph ``name`` on a field ``data`` seals, with the row that seals it."""
     rows = [(f.target, f.level) for f in data.fields if f.graph == name]
-    view = view_of({m.model: m.default_level for m in data.models if m.graph == name}, rows, {}, models)
+    view = _view(name, data, models)
     found = []
     for r in (r for r in data.records if r.graph == name):
         for prop in dict.fromkeys(f.property for f in r.where):
@@ -503,20 +517,28 @@ async def save_policy(
     *,
     drafted_for: uuid.UUID | None = None,
     attach_it: bool = False,
+    seen: str | None = None,
 ) -> PolicyOut:
     """Make a policy, or replace one's tabs; showing more needs a fresh sign-in. A new one made from an agent's
     instructions keeps that agent as ``drafted_for``; another person's agent is not found. With ``attach_it`` it is
-    also made that agent's job, in the same change: both happen, or neither."""
+    also made that agent's job, in the same change: both happen, or neither. ``seen``, of the ``impact`` the person
+    confirmed, refuses the save when who gains what has changed since (``GainsChanged``)."""
     if attach_it and (drafted_for is None or policy_id is not None):
         raise PolicyInvalid("Attaching on create needs the agent it was drafted for.")
     row = await own_policy(session, principal, policy_id) if policy_id else None
     if row is not None and row.builtin:
         raise PolicyInUse(f"{row.name} is built in; duplicate it to change it.")
+    if row is not None and seen is not None:
+        await session.refresh(row, with_for_update=True)  # of two confirming one list, the second reads the first's
     before = await _out(session, principal, row) if row else None
-    more = shows_more(before, data)
+    graphs = await check_tabs(session, principal, data)
+    more = shows_more(before, data, {name: await actives(session, graph) for name, graph in graphs.items()})
     if more:
         require_fresh(principal)
-    graphs = await check_tabs(session, principal, data)
+    if row is not None and seen is not None:
+        from invana.backend.policies.gains import confirm  # noqa: PLC0415 - the gains read policies
+
+        await confirm(session, principal, row.id, data, seen)
     if row is None:
         if drafted_for is not None:
             agent = await session.get(Agent, drafted_for)

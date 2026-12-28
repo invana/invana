@@ -23,9 +23,9 @@ from invana.backend.ontology.models.store import actives
 from invana.backend.ontology.queryplan.ir import Filter
 from invana.backend.policies.compiled import Policy, graph_view
 from invana.backend.policies.errors import PolicyInvalid
+from invana.backend.policies.gains import policy_from
 from invana.backend.policies.gateway import stand_in_kind
 from invana.backend.policies.models import Level
-from invana.backend.policies.overview import policy_from
 from invana.backend.policies.store import PolicyIn, node_type, where_problem
 
 

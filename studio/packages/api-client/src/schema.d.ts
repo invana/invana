@@ -3414,7 +3414,8 @@ export interface paths {
 		get: operations["one_api_policies__policy_id__get"];
 		/**
 		 * Replace
-		 * @description Replace a policy's tabs; one that shows more needs a fresh sign-in.
+		 * @description Replace a policy's tabs; one that shows more needs a fresh sign-in. ``seen``: the ``seen`` of the impact the
+		 *     person confirmed; when who gains what has changed since, 409 ``policy.gains_changed`` and nothing is saved.
 		 */
 		put: operations["replace_api_policies__policy_id__put"];
 		post?: never;
@@ -3500,7 +3501,7 @@ export interface paths {
 		/**
 		 * Who Gains
 		 * @description Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is
-		 *     saved.
+		 *     saved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds.
 		 */
 		post: operations["who_gains_api_policies__policy_id__impact_post"];
 		delete?: never;
@@ -4982,6 +4983,7 @@ export interface components {
 			paths: components["schemas"]["PathCheck"][];
 			/** Tools */
 			tools: components["schemas"]["ToolCheck"][];
+			raise: components["schemas"]["Raise"];
 		};
 		/**
 		 * Choice
@@ -6173,6 +6175,17 @@ export interface components {
 			capped_cloud: boolean;
 		};
 		/**
+		 * FieldGain
+		 * @description A field an agent would get more of, and the level it would get it at.
+		 */
+		FieldGain: {
+			/** Graph */
+			graph: string;
+			/** Target */
+			target: string;
+			level: components["schemas"]["Level"];
+		};
+		/**
 		 * FieldIn
 		 * @description A field to set: a type (``model`` and ``type`` names), which field, and the property it reads.
 		 */
@@ -6233,6 +6246,18 @@ export interface components {
 			kind: "node" | "edge";
 			/** Ok */
 			ok: boolean;
+		};
+		/**
+		 * FieldRaise
+		 * @description A field to raise, and the level the agent's job gives it.
+		 */
+		FieldRaise: {
+			/** Graph */
+			graph: string;
+			/** Target */
+			target: string;
+			level: components["schemas"]["Level"];
+			was: components["schemas"]["Level"];
 		};
 		/**
 		 * Figure
@@ -6388,8 +6413,8 @@ export interface components {
 		};
 		/**
 		 * Gain
-		 * @description What one agent would get more of at one destination, were the policy changed; nothing says why it gains
-		 *     none.
+		 * @description What one agent would get more of at one destination, were the policy changed; every list empty is nothing, and
+		 *     ``held`` says why.
 		 */
 		Gain: {
 			/**
@@ -6409,16 +6434,21 @@ export interface components {
 			kind: components["schemas"]["invana__backend__policies__overview__Kind"];
 			/** Private */
 			private: boolean;
+			sends: components["schemas"]["Sends"];
+			/** By Job */
+			by_job: boolean;
 			/** Fields */
-			fields: string[];
+			fields: components["schemas"]["FieldGain"][];
 			/** More Fields */
 			more_fields: number;
 			/** Paths */
 			paths: components["schemas"]["PathGain"][];
 			/** Tools */
 			tools: string[];
-			/** Nothing */
-			nothing: "job" | null;
+			/** Held */
+			held: components["schemas"]["HeldBack"][];
+			/** More Held */
+			more_held: number;
 		};
 		/**
 		 * GenerateIn
@@ -6710,6 +6740,26 @@ export interface components {
 			files: boolean;
 		};
 		/**
+		 * HeldBack
+		 * @description Something the change opens that an agent does not gain, and what keeps it from the agent.
+		 */
+		HeldBack: {
+			/** Target */
+			target: string | null;
+			/**
+			 * By
+			 * @enum {string}
+			 */
+			by: "no_job" | "job" | "no_cap" | "cap";
+			/** Policy */
+			policy: string | null;
+			/** Level */
+			level:
+				| components["schemas"]["Level"]
+				| components["schemas"]["FileAccess"]
+				| null;
+		};
+		/**
 		 * Hidden
 		 * @description What the session's agent's job or its LLM's cap keeps from the LLM, and what would change it.
 		 */
@@ -6959,6 +7009,20 @@ export interface components {
 		 * @enum {string}
 		 */
 		How: "upload" | "connection" | "fix" | "add" | "merge" | "undo";
+		/**
+		 * Impact
+		 * @description Who gains from a change of a policy; nothing is saved.
+		 */
+		Impact: {
+			/** Seen */
+			seen: string;
+			/** Raises */
+			raises: boolean;
+			/** Fresh */
+			fresh: boolean;
+			/** Gains */
+			gains: components["schemas"]["Gain"][];
+		};
 		/**
 		 * ImportIn
 		 * @description A file to import as a new model.
@@ -8629,7 +8693,7 @@ export interface components {
 		};
 		/**
 		 * PathGain
-		 * @description A path an agent would newly read, the job's glob that gives it, and the store's files it matches.
+		 * @description A path an agent would newly read, the part of it that its job gives, and the store's files that opens to it.
 		 */
 		PathGain: {
 			/**
@@ -8641,6 +8705,8 @@ export interface components {
 			path: string;
 			/** Job Path */
 			job_path: string;
+			/** Part */
+			part: boolean;
 			/** Files */
 			files: number | null;
 			/** More Files */
@@ -9333,6 +9399,27 @@ export interface components {
 			title: string;
 			/** Url */
 			url: string;
+		};
+		/**
+		 * Raise
+		 * @description What the cap refused to the agent's runs and a raise would open; no field and no path is nothing to raise.
+		 */
+		Raise: {
+			/**
+			 * Fields
+			 * @default []
+			 */
+			fields: components["schemas"]["FieldRaise"][];
+			/**
+			 * Paths
+			 * @default []
+			 */
+			paths: components["schemas"]["StorePath"][];
+			/**
+			 * Closed
+			 * @default []
+			 */
+			closed: components["schemas"]["StorePath"][];
 		};
 		/**
 		 * Range
@@ -10087,6 +10174,8 @@ export interface components {
 			/** Runs */
 			runs: number;
 		};
+		/** @enum {string} */
+		Sends: "always" | "fallback" | "earlier";
 		/**
 		 * SendsTo
 		 * @description One destination of an agent, and since when it sends there.
@@ -10793,6 +10882,19 @@ export interface components {
 			connection: components["schemas"]["StorageConnection"] | null;
 			/** Choices */
 			choices: components["schemas"]["StorageConnection"][];
+		};
+		/**
+		 * StorePath
+		 * @description A path of a file store: one to raise to Read, or one that stays None.
+		 */
+		StorePath: {
+			/**
+			 * Connection Id
+			 * Format: uuid
+			 */
+			connection_id: string;
+			/** Path */
+			path: string;
 		};
 		/**
 		 * StoreView
@@ -18990,7 +19092,9 @@ export interface operations {
 	};
 	replace_api_policies__policy_id__put: {
 		parameters: {
-			query?: never;
+			query?: {
+				seen?: string | null;
+			};
 			header?: never;
 			path: {
 				policy_id: string;
@@ -19166,7 +19270,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					"application/json": components["schemas"]["Gain"][];
+					"application/json": components["schemas"]["Impact"];
 				};
 			};
 			/** @description Validation Error */

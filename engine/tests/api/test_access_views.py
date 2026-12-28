@@ -97,7 +97,7 @@ def test_limits_name_each_destination_and_impact_names_who_gains_a_tool(
         f"/api/policies/{job}/impact",
         json={**tabs, "tools": [{"connection_id": w["hook"], "tool": "send", "mode": "allow"}]},
         headers=admin,
-    ).json()
+    ).json()["gains"]
 
     assert {(h["destination"], h["cap"]) for h in held} == {("lab", "Metadata only"), ("alerts", None)}
     assert [(a["name"], a["destination_kind"]) for a in capping if a["kind"] == "cap"] == [("lab", "llm")]
@@ -374,19 +374,16 @@ def test_raising_a_cap_names_who_gains_a_path_and_who_gains_nothing_and_why(
         client.post(f"/api/policies/{cap}/attachments", json={"connection_id": destination}, headers=admin)
     raised = {"name": "Cloud safe", "paths": [{"connection_id": store, "path": "cases/**/sheet.pdf", "access": "read"}]}
 
-    gains = client.post(f"/api/policies/{cap}/impact", json=raised, headers=admin).json()
+    gains = client.post(f"/api/policies/{cap}/impact", json=raised, headers=admin).json()["gains"]
 
     rows = {(g["agent"], g["destination"]): g for g in gains}
     assert set(rows) == {("Idle", "lab"), ("Pager", "lab"), ("Pager", "alerts")}
     assert [(p["path"], p["job_path"], p["files"]) for p in rows["Pager", "lab"]["paths"]] == [
         ("cases/**/sheet.pdf", "cases/**", None)
     ]
-    assert rows["Pager", "lab"]["nothing"] is None
-    assert (rows["Pager", "alerts"]["nothing"], [p["path"] for p in rows["Pager", "alerts"]["paths"]]) == (
-        None,
-        ["cases/**/sheet.pdf"],
-    )
-    assert rows["Idle", "lab"]["nothing"] == "job"
+    assert [p["path"] for p in rows["Pager", "alerts"]["paths"]] == ["cases/**/sheet.pdf"]
+    assert rows["Pager", "lab"]["held"] == rows["Pager", "alerts"]["held"] == rows["Idle", "lab"]["paths"] == []
+    assert [(h["target"], h["by"], h["policy"]) for h in rows["Idle", "lab"]["held"]] == [(None, "job", "Empty")]
 
 
 def test_which_records_on_a_property_the_type_lacks_or_an_op_it_does_not_take_is_refused(

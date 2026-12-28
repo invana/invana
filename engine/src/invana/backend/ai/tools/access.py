@@ -31,7 +31,7 @@ from invana.backend.ai.tools.registry import Text, ToolResult, ToolRun, as_json,
 from invana.backend.connectors.connections import Connection, list_connections
 from invana.backend.core.errors import NotFound, ValidationFailed
 from invana.backend.graphs.graphs import get_graph
-from invana.backend.policies import activity, check, overview, store
+from invana.backend.policies import activity, check, gains, overview, store
 from invana.backend.policies.compiled import attached
 from invana.backend.policies.errors import PolicyInvalid, SelfTarget
 from invana.backend.policies.models import AccessPolicy, AttachedAs, PolicyAttachment, StepKind, StepState
@@ -182,7 +182,8 @@ class PolicyChange(BaseModel):
     "policy_impact",
     ACCESS_READ,
     "Who would get more, and of what, were a policy's models or fields tabs as given (a tab left out stays): every "
-    "agent it is the job of and every agent sending where it is the cap. Nothing is saved.",
+    "agent it is the job of and every agent sending where it is the cap; `held` says what an agent does not gain and "
+    "why. Nothing is saved.",
 )
 async def policy_impact(run: ToolRun, args: PolicyChange) -> ToolResult:
     """The impact of a change to a policy's models or fields, as Access shows it before a save."""
@@ -192,12 +193,11 @@ async def policy_impact(run: ToolRun, args: PolicyChange) -> ToolResult:
         tabs = store.PolicyIn.model_validate(now.model_dump()).model_copy(
             update={k: v for k, v in (("models", args.models), ("fields", args.fields)) if v is not None}
         )
-        gains = await overview.impact(session, run.pool, run.principal, policy_id, tabs)
+        found = await gains.impact(session, run.pool, run.principal, policy_id, tabs)
     answer = [
-        g.model_dump(mode="json", include={"agent", "destination", "kind", "private", "fields", "more_fields", "tools"})
+        g.model_dump(mode="json", exclude={"agent_id", "destination_id", "paths"})
         | {"paths": [p.path for p in g.paths]}
-        | ({"gains_nothing": "its job gives none of it"} if g.nothing else {})
-        for g in gains
+        for g in found.gains
     ]
     return ToolResult(as_json({"gains": answer}), result=f"{len(answer)} agents")
 

@@ -203,7 +203,7 @@ class ToolRun:
                 target = f"{model}.{type_name}.{f.property}"
                 refused = FieldRefused(
                     f"Which records keeps {model}.{type_name} to its {f.property}, which is Sealed for this agent.",
-                    side="cap" if level.limited_by == "cap" else "job",
+                    **self.reach.blame("cap" if level.limited_by == "cap" else "job"),
                     target=target,
                 )
                 if self.gate is None:

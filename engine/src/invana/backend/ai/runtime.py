@@ -443,8 +443,7 @@ async def _fall_back(begun: Begun) -> bool:
                 llm,
                 FieldRefused(
                     f"The fallback {destination.name} is capped below what this run has sent ({target}).",
-                    side="cap",
-                    policy=reach.cap.name if reach.cap else None,
+                    **reach.blame("cap"),
                     target=target,
                 ),
             )

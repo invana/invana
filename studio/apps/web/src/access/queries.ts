@@ -43,6 +43,7 @@ export type Limit = components["schemas"]["Limit"];
 export type HistoryRow = components["schemas"]["HistoryRow"];
 export type AgentFit = components["schemas"]["AgentFit"];
 export type Gain = components["schemas"]["Gain"];
+export type Impact = components["schemas"]["Impact"];
 export type Suggestion =
 	components["schemas"]["invana__backend__policies__suggest__Suggestion"];
 export type UsedAs = components["schemas"]["AttachedAs"];
@@ -194,10 +195,13 @@ export function useStoreView(id: string, store: string) {
 }
 
 /** Who would get more, and of what, were the policy `body`; nothing is saved. */
-export function useImpact(id: string, body: PolicyIn, enabled: boolean) {
-	return useQuery<Gain[]>({
+export function useImpact(id: string, body: PolicyIn, enabled = true) {
+	return useQuery<Impact>({
 		queryKey: policyKeys.impact(id, body),
 		enabled,
+		// The list a person confirms stays the one they read: it is read again when asked for, never behind them.
+		staleTime: Number.POSITIVE_INFINITY,
+		gcTime: 0,
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.POST(
 				"/api/policies/{policy_id}/impact",

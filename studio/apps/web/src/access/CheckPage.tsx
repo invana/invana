@@ -7,7 +7,8 @@
  * When its runs there were refused since it started sending there (the engine's `since`, `refused_runs_since`
  * and `last_refusal`), the banner says so, with the two fixes, each with its consequence: **Send it to …**
  * changes this agent only (AC-7a, `CheckSendDialog`), **Raise the cap…** changes it for every agent that
- * sends where the cap is attached (AC-7b, `CheckRaiseDialog`).
+ * sends where the cap is attached (AC-7b, `CheckRaiseDialog`). It is offered when the cap refused this agent's
+ * runs something a raise would open (the engine's `raise`); otherwise the banner says why it is not.
  *
  * The agent, the destination and the Graph live in the address (`agent`, `destination`, `graph`); with
  * none, the person's first agent at the LLM it runs on. The check is the engine's
@@ -56,6 +57,7 @@ import { type Destination, useDestinations } from "./checkQueries";
 import { ModeBadge, Named, PlaceTag, SeesNothingTag } from "./parts";
 import { accessPaths } from "./paths";
 import { usePolicies } from "./queries";
+import { list } from "./raising";
 
 type Side = Check["fields"][number]["limited_by"];
 
@@ -88,7 +90,12 @@ export function CheckPage() {
 	const agent = agents.data?.find((a) => a.id === agentId);
 	const llms = useLlmChoices(agentId || undefined);
 	const own = agent ? ownLlm(agent, llms.data) : undefined;
-	const destination = params.get("destination") ?? own?.connection_id ?? "";
+	// The agent's own provider first: one that can't be reached now is missing from the choices.
+	const destination =
+		params.get("destination") ??
+		agent?.connection_id ??
+		own?.connection_id ??
+		"";
 	const graph = params.get("graph") ?? "";
 	const check = useCheck(agent ? agentId : "", agent ? destination : "", graph);
 	const sentTo = destinations.data?.find((d) => d.id === destination);
@@ -321,10 +328,9 @@ function Checked({
 		capPolicy?.attached.filter((a) => a.kind === "cap").map((a) => a.name) ??
 		[];
 	const alt = elsewhere(choices, destination);
-	const capHolds = [...c.fields, ...c.paths, ...c.tools].some(
-		(r) => r.limited_by === "cap",
-	);
-	const canRaise = !!capPolicy && !capPolicy.builtin && capHolds;
+	const { fields = [], paths = [], closed = [] } = c.raise;
+	const canRaise =
+		!!capPolicy && !capPolicy.builtin && fields.length + paths.length > 0;
 	const toolServer = (id: string) =>
 		destinations.find((d) => d.id === id)?.name ?? "";
 
@@ -407,7 +413,7 @@ function Checked({
 								{c.last_refusal?.target ? ` at ${c.last_refusal.target}` : ""}.
 							</span>
 						</span>
-						{(alt || canRaise) && (
+						{(alt || capPolicy) && (
 							<div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 pl-6">
 								{alt && (
 									<>
@@ -431,9 +437,26 @@ function Checked({
 										</Button>
 										<span className="text-muted-foreground text-sm">
 											changes the cap for every agent that sends to{" "}
-											{capped.join(", ")}.
+											{list(capped, "or")}.
 										</span>
 									</>
+								)}
+								{capPolicy && !canRaise && (
+									<span className="col-span-2 text-muted-foreground text-sm">
+										{capPolicy.builtin ? (
+											`${c.cap} can't be raised: it is the install's, and no one can change it.`
+										) : closed.length > 0 ? (
+											<>
+												Raising {c.cap} would not open it: {c.cap} keeps{" "}
+												<span className="font-mono">
+													{list(closed.map((p) => p.path))}
+												</span>{" "}
+												at None, and None always wins.
+											</>
+										) : (
+											`There is nothing to raise in ${c.cap}: no run on record was refused by it at something it still holds back.`
+										)}
+									</span>
 								)}
 							</div>
 						)}
@@ -624,8 +647,8 @@ function Checked({
 			{fix === "raise" && capPolicy && (
 				<CheckRaiseDialog
 					cap={capPolicy}
-					check={c}
-					agent={agent.id}
+					change={c.raise}
+					agent={agent}
 					alt={alt}
 					onClose={() => setFix(null)}
 					onSendInstead={() => setFix("send")}
