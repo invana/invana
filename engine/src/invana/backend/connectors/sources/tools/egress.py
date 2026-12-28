@@ -23,7 +23,6 @@ looked up, by the proxy: only ``check_egress`` holds for it.
 
 import asyncio
 import ipaddress
-import os
 import socket
 import time
 from collections.abc import Iterable
@@ -33,6 +32,7 @@ from urllib.parse import urlsplit
 import httpcore2
 import httpx2
 
+from invana.backend.core.config import egress_allow
 from invana.backend.core.errors import ValidationFailed
 
 ALLOW_VARIABLE = "INVANA_EGRESS_ALLOW"
@@ -51,7 +51,7 @@ def _name(host: str) -> str:
 def _allowed() -> tuple[set[str], list[ipaddress.IPv4Network | ipaddress.IPv6Network]]:
     hosts: set[str] = set()
     networks = []
-    for entry in filter(None, (e.strip() for e in os.environ.get(ALLOW_VARIABLE, "").split(","))):
+    for entry in filter(None, (e.strip() for e in egress_allow().split(","))):
         try:
             networks.append(ipaddress.ip_network(entry, strict=False))
         except ValueError:
