@@ -126,7 +126,7 @@ test("an agent that starts sending there meanwhile is shown, and must be confirm
 	page,
 }) => {
 	// The engine says a sign-in is due once: the password typed in the dialog is that sign-in.
-	await page.route("**/impact", async (route) => {
+	await page.route("**/impact?*", async (route) => {
 		const answer = await route.fetch();
 		await route.fulfill({ json: { ...(await answer.json()), fresh: true } });
 	});
@@ -134,7 +134,7 @@ test("an agent that starts sending there meanwhile is shown, and must be confirm
 	await expect(dialog).toContainText("5 files: what it needs");
 	await dialog.getByLabel("Your password", { exact: true }).fill(E2E_PASSWORD);
 	seed("join");
-	await page.unroute("**/impact");
+	await page.unroute("**/impact?*");
 
 	const raise = dialog.getByRole("button", { name: `Raise ${CAP}` });
 	await raise.click();
@@ -163,7 +163,7 @@ test("nothing can be raised without the list; a count that failed does not stop 
 	const held = new Promise<void>((resolve) => {
 		answer = resolve;
 	});
-	await page.route("**/impact", async (route) => {
+	await page.route("**/impact?*", async (route) => {
 		await held;
 		await route.fulfill({ status: 503, json: { detail: "Not now." } });
 	});
@@ -178,7 +178,7 @@ test("nothing can be raised without the list; a count that failed does not stop 
 	await expect(raise).toHaveCount(0);
 	expect(await access()).toBe("none");
 
-	await page.unroute("**/impact");
+	await page.unroute("**/impact?*");
 	const store = await find("/api/connections", "e2e-case-store");
 	await ok(
 		api.patch(`/api/connections/${store.id}`, {
@@ -237,4 +237,44 @@ test("a cap that can't be raised, or would open nothing, says why instead", asyn
 		`${starter?.name} can't be raised: it is the install's, and no one can change it.`,
 	);
 	await expect(raise).toHaveCount(0);
+});
+
+test("a cap changed under an open page is read again once, and the raise keeps the change", async ({
+	page,
+}) => {
+	await check(page);
+	const policy = await cap();
+	const files = policy.paths[0]?.connection_id ?? "";
+	const sealed = { connection_id: files, path: "cases/sealed/**" };
+	await ok(
+		api.put(`/api/policies/${policy.id}`, {
+			data: {
+				name: CAP,
+				paths: [
+					{ connection_id: files, path: SHEETS, access: "none" },
+					{ ...sealed, access: "none" },
+				],
+			},
+		}),
+	);
+	let asked = 0;
+	page.on("request", (r) => {
+		if (r.url().includes("/impact")) asked += 1;
+	});
+	await page.getByRole("button", { name: `Raise ${CAP}…` }).click();
+	const dialog = page.getByRole("dialog", { name: `Raise ${CAP}?` });
+	await expect(dialog).toContainText(
+		`${CAP} had changed since this page loaded it.`,
+	);
+	await expect(dialog).toContainText("5 files: what it needs");
+	// The old version, refused and tried once more; then the new one. More would be a loop.
+	expect(asked).toBeLessThanOrEqual(3);
+	await dialog.getByRole("button", { name: `Raise ${CAP}` }).click();
+	await expect(dialog).toHaveCount(0);
+	expect((await cap()).paths).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ ...sealed, access: "none" }),
+			expect.objectContaining({ path: SHEETS, access: "read" }),
+		]),
+	);
 });

@@ -12428,7 +12428,7 @@
 			"post": {
 				"tags": ["policies"],
 				"summary": "Who Gains",
-				"description": "Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is\nsaved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds.",
+				"description": "Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is\nsaved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds.\n``version``: the version the tabs were made from; when the policy\nhas moved on, 409 ``policy.gains_changed``.",
 				"operationId": "who_gains_api_policies__policy_id__impact_post",
 				"security": [
 					{
@@ -12444,6 +12444,22 @@
 							"type": "string",
 							"format": "uuid",
 							"title": "Policy Id"
+						}
+					},
+					{
+						"name": "version",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Version"
 						}
 					}
 				],
@@ -19399,6 +19415,26 @@
 				"required": ["fetches"],
 				"title": "FetchesOut"
 			},
+			"FieldBlocked": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"needs": {
+						"type": "string",
+						"title": "Needs"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "needs"],
+				"title": "FieldBlocked",
+				"description": "A field refused that can't be raised alone: ``needs`` holds it, and was not refused."
+			},
 			"FieldCheck": {
 				"properties": {
 					"graph": {
@@ -19521,6 +19557,25 @@
 				"required": ["model", "type", "field", "property"],
 				"title": "FieldIn",
 				"description": "A field to set: a type (``model`` and ``type`` names), which field, and the property it reads."
+			},
+			"FieldKept": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "level"],
+				"title": "FieldKept",
+				"description": "A field a raise pins at the level it has now, which the raise's other rows would otherwise move."
 			},
 			"FieldKind": {
 				"type": "string",
@@ -26566,6 +26621,33 @@
 						"type": "array",
 						"title": "Closed",
 						"default": []
+					},
+					"kept": {
+						"items": {
+							"$ref": "#/components/schemas/FieldKept"
+						},
+						"type": "array",
+						"title": "Kept",
+						"default": []
+					},
+					"blocked": {
+						"items": {
+							"$ref": "#/components/schemas/FieldBlocked"
+						},
+						"type": "array",
+						"title": "Blocked",
+						"default": []
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
 					}
 				},
 				"type": "object",

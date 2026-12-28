@@ -218,12 +218,19 @@ async def what_limits_it(policy_id: uuid.UUID, principal: CurrentPrincipal, data
 
 @router.post("/{policy_id}/impact")
 async def who_gains(
-    policy_id: uuid.UUID, body: PolicyIn, request: Request, principal: CurrentPrincipal, database: DatabaseDep
+    policy_id: uuid.UUID,
+    body: PolicyIn,
+    request: Request,
+    principal: CurrentPrincipal,
+    database: DatabaseDep,
+    version: int | None = None,
 ) -> Impact:
     """Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is
-    saved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds."""
+    saved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds.
+    ``version``: the version the tabs were made from; when the policy
+    has moved on, 409 ``policy.gains_changed``."""
     async with database.session() as session:
-        return await impact(session, request.app.state.connector_pool, principal, policy_id, body)
+        return await impact(session, request.app.state.connector_pool, principal, policy_id, body, version)
 
 
 @router.get("/{policy_id}/stores/{connection_id}")

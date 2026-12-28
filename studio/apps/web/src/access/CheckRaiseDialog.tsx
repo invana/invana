@@ -37,7 +37,13 @@ import {
 import { useAuth } from "@invana-studio/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import {
 	type Agent,
 	agentKeys,
@@ -54,6 +60,7 @@ import { useSaveCap } from "./checkQueries";
 import { AgentChip, DestinationChip } from "./parts";
 import { type Gain, useImpact } from "./queries";
 import {
+	blockedWords,
 	type Change,
 	changesSince,
 	gainsNothing,
@@ -95,6 +102,9 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 	);
 }
 
+/** How many of the fields held where they are get named; the rest are counted. */
+const KEPT_SHOWN = 6;
+
 export function CheckRaiseDialog({
 	cap,
 	change,
@@ -114,9 +124,20 @@ export function CheckRaiseDialog({
 	onClose: () => void;
 	onSendInstead: () => void;
 }) {
-	const { fields = [], paths = [], closed = [] } = change;
+	const {
+		fields = [],
+		paths = [],
+		closed = [],
+		kept = [],
+		blocked = [],
+	} = change;
 	const body = useMemo(() => raisedCap(cap, change), [cap, change]);
-	const impact = useImpact(cap.id, body);
+	// The check says which version of the cap its refusals were read against; no list is asked for until they agree.
+	const agree = change.version === cap.version;
+	const impact = useImpact(cap.id, body, {
+		version: cap.version,
+		enabled: agree,
+	});
 	const save = useSaveCap(cap.id);
 	const fresh = useFreshSignIn();
 	const queries = useQueryClient();
@@ -130,8 +151,39 @@ export function CheckRaiseDialog({
 	const [older, setOlder] = useState<Gain[] | null>(null);
 	const [raising, setRaising] = useState(false);
 
-	const loading = impact.isFetching;
-	const seen = impact.isError || loading ? undefined : impact.data;
+	/** The cap moved on since this page loaded it: the engine refused the version, or the two reads disagree. */
+	const stale =
+		!agree ||
+		(impact.error instanceof ProblemError &&
+			impact.error.code === "policy.gains_changed");
+	const versions = `${cap.version} ${change.version}`;
+	/** The versions already read again for, so each is read again once. */
+	const [tried, setTried] = useState<string | null>(null);
+	const [rereading, setRereading] = useState(false);
+	const reread = useCallback(async () => {
+		setRereading(true);
+		// Not the list itself: asked again with the old version it is refused again, without end.
+		await Promise.all([
+			queries.invalidateQueries({
+				queryKey: ["policies"],
+				predicate: (q) => q.queryKey[1] !== "impact",
+			}),
+			queries.invalidateQueries({ queryKey: agentKeys.all }),
+		]);
+		setRereading(false);
+	}, [queries]);
+	useEffect(() => {
+		if (!stale || tried === versions) return;
+		setTried(versions);
+		void reread();
+	}, [stale, tried, versions, reread]);
+
+	/** Read again, and still not in agreement: said, with a Retry. */
+	const stuck = stale && tried === versions && !rereading;
+	const failed = stuck || (!stale && impact.isError);
+	const loading = !failed && (stale || impact.isFetching);
+	const seen = failed || loading ? undefined : impact.data;
+	const retry = () => (stale ? reread() : impact.refetch());
 	const gains = seen?.gains ?? [];
 	const since = older && seen ? changesSince(older, gains) : null;
 	const cloud = warning(gains, agent.id);
@@ -193,6 +245,16 @@ export function CheckRaiseDialog({
 					<DialogDescription>{reachWords(cap)}</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="flex flex-col gap-3.5">
+					{tried && !stale && !since && (
+						<div role="status">
+							<Note
+								icon={<TriangleAlert className="text-warning" aria-hidden />}
+							>
+								{cap.name} had changed since this page loaded it. This is it as
+								it stands now.
+							</Note>
+						</div>
+					)}
 					{since && (
 						<div role="alert">
 							<Note
@@ -215,6 +277,31 @@ export function CheckRaiseDialog({
 								>
 									{accessRung(f.was)?.label} → {accessRung(f.level)?.label}
 								</Changed>
+							))}
+						</Part>
+					)}
+					{kept.length + blocked.length > 0 && (
+						<Part title={`Stays as it is in ${cap.name} › Models`}>
+							{kept.slice(0, KEPT_SHOWN).map((k) => (
+								<Changed
+									key={`${k.graph} ${k.target}`}
+									target={shortField(k.target)}
+								>
+									{accessRung(k.level)?.label}
+								</Changed>
+							))}
+							{kept.length > 0 && (
+								<span>
+									{kept.length > KEPT_SHOWN &&
+										`And ${kept.length - KEPT_SHOWN} more. `}
+									Rules in {cap.name} would move{" "}
+									{kept.length > 1 ? "these" : "this"} too, so{" "}
+									{kept.length > 1 ? "they are" : "it is"} held where{" "}
+									{kept.length > 1 ? "they are" : "it is"}.
+								</span>
+							)}
+							{blocked.map((b) => (
+								<span key={`${b.graph} ${b.target}`}>{blockedWords(b)}</span>
 							))}
 						</Part>
 					)}
@@ -256,7 +343,7 @@ export function CheckRaiseDialog({
 							<div role="status">
 								<Note icon={<Spinner />}>Loading who gains what…</Note>
 							</div>
-						) : impact.isError ? (
+						) : failed ? (
 							<div role="alert">
 								<Note
 									icon={
@@ -329,7 +416,7 @@ export function CheckRaiseDialog({
 					)}
 				</DialogBody>
 				<DialogFooter className="sm:justify-start">
-					{alt && !impact.isError && (
+					{alt && !failed && (
 						<Button variant="ghost" onClick={onSendInstead}>
 							Send it to {alt.connection} instead
 						</Button>
@@ -338,8 +425,8 @@ export function CheckRaiseDialog({
 					<Button variant="ghost" onClick={onClose}>
 						Cancel
 					</Button>
-					{impact.isError && !loading ? (
-						<Button variant="outline" onClick={() => impact.refetch()}>
+					{failed ? (
+						<Button variant="outline" onClick={retry}>
 							Retry
 						</Button>
 					) : (

@@ -12,14 +12,21 @@ import { accessRung } from "@invana/ui";
 import type { Check, Policy } from "@/agents/queries";
 import type { Gain, PolicyIn } from "./queries";
 
-/** What a raise opens: fields and paths, and the cap's None paths that stay. */
+/** What a raise opens: fields and paths; and what stays as it is, the cap's None paths and the fields pinned. */
 export type Change = Check["raise"];
 type Held = Gain["held"][number];
 type PathGain = Gain["paths"][number];
 
-/** `cap` with `change` in place. A field of a model it does not cover adds that model at Hidden, so nothing else opens. */
+/**
+ * `cap` with `change` in place. A field of a model it does not cover adds that model at Hidden; the fields the change
+ * would move without naming are pinned where they are by rows of their own.
+ */
 export function raisedCap(cap: Policy, change: Change): PolicyIn {
-	const { fields = [], paths = [] } = change;
+	const { fields = [], paths = [], kept: shut = [] } = change;
+	const rows = [
+		...fields.map(({ graph, target, level }) => ({ graph, target, level })),
+		...shut.map(({ graph, target, level }) => ({ graph, target, level })),
+	];
 	const models = [...cap.models];
 	for (const { graph, target } of fields) {
 		const model = target.split(".")[0] ?? "";
@@ -27,7 +34,7 @@ export function raisedCap(cap: Policy, change: Change): PolicyIn {
 			models.push({ graph, model, default_level: "hidden" });
 	}
 	const kept = cap.fields.filter(
-		(x) => !fields.some((f) => f.graph === x.graph && f.target === x.target),
+		(x) => !rows.some((f) => f.graph === x.graph && f.target === x.target),
 	);
 	const others = cap.paths.filter(
 		(x) =>
@@ -41,16 +48,19 @@ export function raisedCap(cap: Policy, change: Change): PolicyIn {
 		records: cap.records,
 		tools: cap.tools,
 		models,
-		fields: [
-			...kept,
-			...fields.map(({ graph, target, level }) => ({ graph, target, level })),
-		],
+		fields: [...kept, ...rows],
 		paths: [
 			...others,
 			...paths.map((p) => ({ ...p, access: "read" as const })),
 		],
 	};
 }
+
+/** A field refused that stays closed, and the field that would have to move with it. */
+export const blockedWords = (b: { target: string; needs: string }) =>
+	b.needs === b.target
+		? `${shortField(b.target)} stays closed: it can't be raised without changing more than was refused.`
+		: `${shortField(b.target)} stays closed: it can't be raised without changing ${shortField(b.needs)} too.`;
 
 /** `a`, `a and b`, `a, b and c`; with `last`, `a, b or c`. */
 export function list(words: string[], last: "and" | "or" = "and"): string {

@@ -65,8 +65,8 @@ export const policyKeys = {
 		["policies", "store", id, store] as const,
 	history: (id: string) => ["policies", "history", id] as const,
 	fits: (id: string) => ["policies", "fits", id] as const,
-	impact: (id: string, body: PolicyIn) =>
-		["policies", "impact", id, body] as const,
+	impact: (id: string, body: PolicyIn, version?: number) =>
+		["policies", "impact", id, version, body] as const,
 	suggest: (agent: string) => ["policies", "suggest", agent] as const,
 };
 
@@ -195,9 +195,13 @@ export function useStoreView(id: string, store: string) {
 }
 
 /** Who would get more, and of what, were the policy `body`; nothing is saved. */
-export function useImpact(id: string, body: PolicyIn, enabled = true) {
+export function useImpact(
+	id: string,
+	body: PolicyIn,
+	{ enabled = true, version }: { enabled?: boolean; version?: number } = {},
+) {
 	return useQuery<Impact>({
-		queryKey: policyKeys.impact(id, body),
+		queryKey: policyKeys.impact(id, body, version),
 		enabled,
 		// The list a person confirms stays the one they read: it is read again when asked for, never behind them.
 		staleTime: Number.POSITIVE_INFINITY,
@@ -205,7 +209,11 @@ export function useImpact(id: string, body: PolicyIn, enabled = true) {
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.POST(
 				"/api/policies/{policy_id}/impact",
-				{ params: { path: { policy_id: id } }, body, signal },
+				{
+					params: { path: { policy_id: id }, query: { version } },
+					body,
+					signal,
+				},
 			);
 			return data ?? fail(error);
 		},
