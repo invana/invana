@@ -157,10 +157,10 @@ test("a person draws a type from the Model explorer, refreshes the board and del
 
 	// Delete sits in the board's ⋯ menu, beside Fork.
 	await page.getByRole("button", { name: "Board menu" }).click();
-	await page.getByText("Delete board", { exact: true }).click();
+	await page.getByText("Delete…", { exact: true }).click();
 	const dialog = page.getByRole("alertdialog");
-	await expect(dialog).toContainText(`Delete board “${drawn?.type}”?`);
-	await dialog.getByRole("button", { name: "Delete board" }).click();
+	await expect(dialog).toContainText(`Delete board ${drawn?.type}?`);
+	await dialog.getByRole("button", { name: "Delete", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page).toHaveURL(new RegExp(`/g/${E2E_GRAPH}/explore(\\?|$)`));
 	const left = await ok(
@@ -230,6 +230,33 @@ test("a World that lists another model refuses the panel on the hidden one", asy
 	).toHaveCount(1);
 	await expect(page.getByRole("table")).toHaveCount(1);
 	await page.screenshot({ path: `${SHOTS}/refused-panel.png` });
+});
+
+test("a board left open 20 minutes marks each panel's read time and reads nothing again", async ({
+	page,
+}) => {
+	const type = "AirRoutes.airport";
+	const id = await makeBoard("e2e gone stale", [
+		panel("first", "table", type),
+		panel("second", "table", type),
+	]);
+	let reads = 0;
+	page.on("request", (r) => {
+		if (r.method() === "POST" && r.url().includes(`/boards/${id}/read`))
+			reads += 1;
+	});
+	await page.clock.install();
+	await signIn(page);
+	await page.goto(`/g/${E2E_GRAPH}/explore/boards/${id}`);
+	await expect(page.getByRole("table")).toHaveCount(2);
+	await expect(page.getByText(/min ago/)).toHaveCount(0);
+	const first = reads;
+
+	await page.clock.fastForward("20:00");
+
+	// The header's time and each of the two panels'.
+	await expect(page.getByText(/2\d min ago/)).toHaveCount(3);
+	expect(reads).toBe(first);
 });
 
 test("aggregate panels draw the engine's numbers, an empty one says so and a literal number is refused", async ({
