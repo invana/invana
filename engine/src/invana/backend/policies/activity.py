@@ -7,6 +7,7 @@ time, and exports them as CSV. One event carries exactly what was sent, behind a
     dash = await summary(session, principal, since=day, until=today)
     page = await events(session, principal, EventFilter(kind=StepKind.TOOL, state=StepState.REFUSED))
     one = await event(session, principal, box, step_id)     # with ``sent``, decrypted
+    names = await fields(session, principal, EventFilter(since=day))       # every field those steps carried
     text = await export(session, principal, EventFilter(agent_id=agent))   # CSV, never a value
 """
 
@@ -28,6 +29,7 @@ from invana.backend.access.identity.models import Principal
 from invana.backend.ai.agents import Agent
 from invana.backend.ai.sessions import Turn
 from invana.backend.ai.tools.files import undo_state
+from invana.backend.ai.tools.requests import State, ToolRequest
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import utcnow
 from invana.backend.core.errors import NotFound, ValidationFailed
@@ -442,7 +444,8 @@ class EventDetail(EventOut):
 
     refusal_detail: dict | None
     fields: list[SentField]
-    sent: str | None  # null when its conversation's text was cleared
+    sent: str | None  # null when it was refused, waits for approval, or its conversation's text was cleared
+    waiting: bool  # its call waits for approval, so nothing is sent yet
     question: str | None  # the turn's question; null once its run is deleted
     asked_at: datetime | None
     undo: Literal["can", "done", "expired"] | None = None  # an agent's sent write; null for any other step
@@ -509,6 +512,13 @@ async def events(
     found = [_event(*r) for r in rows]
     await _decorate(session, found)
     return EventPage(events=found, total=total, runs=runs)
+
+
+async def fields(session: AsyncSession, principal: Principal, f: EventFilter) -> list[str]:
+    """Every field the steps Events lists for ``f`` carried, by name: what its field filter can name."""
+    steps = _query(principal, f).with_only_columns(RunStep.id)
+    carried = select(StepField.target).where(StepField.step_id.in_(steps)).distinct().order_by(StepField.target)
+    return list(await session.scalars(carried))
 
 
 EXPORT_COLUMNS = [
@@ -591,14 +601,24 @@ async def listed(session: AsyncSession, principal: Principal, step_id: uuid.UUID
     return out
 
 
+def _sent(kept: dict[str, str]) -> str:
+    """A step's kept text whole: what it sent, then what went beside it, an LLM's tools."""
+    return "\n".join(filter(None, [kept["text"], kept.get("beside")]))
+
+
 async def event(session: AsyncSession, principal: Principal, box: SecretBox, step_id: uuid.UUID) -> EventDetail:
-    """One of the caller's steps with exactly what it sent; reading what was sent needs a fresh sign-in."""
+    """One of the caller's steps with exactly what it sent, nothing for a refused one or one that waits for approval;
+    reading what was sent needs a fresh sign-in."""
     found = (await session.execute(_query(principal, EventFilter()).where(RunStep.id == step_id))).first()
     if found is None:
         raise NotFound("No such event.")
     require_fresh(principal)
     step, agent, destination = found
-    kept = await session.scalar(select(StepText.text).where(StepText.step_id == step.id))
+    pending = exists().where(ToolRequest.step_id == step.id, ToolRequest.state == State.PENDING)
+    waiting = step.state is StepState.OPEN and bool(await session.scalar(select(pending)))
+    kept = None
+    if step.state is not StepState.REFUSED and not waiting:  # the text of either is what it would send
+        kept = await session.scalar(select(StepText.text).where(StepText.step_id == step.id))
     carried = await session.scalars(select(StepField).where(StepField.step_id == step.id).order_by(StepField.target))
     asked = (
         await session.execute(
@@ -611,7 +631,8 @@ async def event(session: AsyncSession, principal: Principal, box: SecretBox, ste
         **out.model_dump(),
         refusal_detail=step.refusal_detail,
         fields=[SentField(target=c.target, level=c.level, stand_ins=c.stand_ins) for c in carried],
-        sent=box.decrypt(kept)["text"] if kept else None,
+        sent=_sent(box.decrypt(kept)) if kept else None,
+        waiting=waiting,
         question=asked[0] if asked else None,
         asked_at=asked[1] if asked else None,
         undo=await undo_state(session, step),

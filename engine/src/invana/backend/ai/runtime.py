@@ -472,6 +472,7 @@ async def _one_llm_step(begun: Begun, messages: list[Message], tools: list[ToolS
         fields=dict(begun.carried),
         stand_ins=dict(begun.gate.sent_stand_ins),
         sent=sent,
+        beside=as_text([t.model_dump() for t in tools]) if tools else "",
     )
     began = time.perf_counter()
     try:

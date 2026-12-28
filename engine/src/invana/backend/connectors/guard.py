@@ -25,6 +25,11 @@ ends::
 
     async for batch in files.iter_rows("airports.csv"):   # read_rows, checked before the first batch
 
+A call by name (``by_name``) takes ``before``, run between the check and the call,
+for what may be written only of a call that is let through::
+
+    await app.call("find_flight", {"code": "BA1"}, before=write_it)   # refused: write_it never runs
+
 Given a ``CallRecord``, the guard writes every call it lets through or refuses
 to the access record as ``tool_called``: the connection, the tool, the World
 (``within``), the dataset or LLM it named, how long the source took, whether it
@@ -37,7 +42,7 @@ answered ``ok``, and an LLM's tokens::
 import inspect
 import time
 import uuid
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
@@ -224,18 +229,24 @@ class Guarded:
             return streamed
 
         async def checked(*args: Any, **kwargs: Any) -> Any:
-            return await self._call(t, {"method": name}, named(*args, **kwargs), member, *args, **kwargs)
+            return await self._call(t, {"method": name}, named(*args, **kwargs), None, member, *args, **kwargs)
 
         return checked
 
     def _by_name(self, member: Any) -> Any:
-        async def checked(name: str, arguments: dict[str, Any], *args: Any, **kwargs: Any) -> Any:
+        async def checked(
+            name: str,
+            arguments: dict[str, Any],
+            *args: Any,
+            before: Callable[[], Awaitable[None]] | None = None,
+            **kwargs: Any,
+        ) -> Any:
             offered = {t.name: t for t in await self.connector.tools()}
             t = offered.get(name)
             if t is None:
                 raise NotFound(f"{self.connector.manifest.title} offers no tool named {name!r}.")
             return await self._call(
-                t, {"argument_keys": sorted(arguments)}, {}, member, name, arguments, *args, **kwargs
+                t, {"argument_keys": sorted(arguments)}, {}, before, member, name, arguments, *args, **kwargs
             )
 
         return checked
@@ -245,12 +256,18 @@ class Guarded:
         t: Tool,
         detail: dict[str, Any],
         named: dict[str, str | None],
+        before: Callable[[], Awaitable[None]] | None,
         member: Any,
+        /,
         *args: Any,
         **kwargs: Any,
     ) -> Any:
-        """Check ``t`` (and the LLM it names), run the call, and record it with what it named."""
+        """Check ``t`` (and the LLM it names), run the call, and record it with what it named. ``before`` runs once
+        the check has let the call through and before it is made; what it raises stops the call. Its own parameters
+        are positional only: ``kwargs`` are the connector's, which may use the same names."""
         await self._check(t, detail, named)
+        if before is not None:
+            await before()
         started = time.perf_counter()
         try:
             result = await member(*args, **kwargs)

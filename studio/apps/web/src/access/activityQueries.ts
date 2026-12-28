@@ -6,6 +6,8 @@
  * |---|---|
  * | `useSummary` | `GET /api/activity/summary`: totals, by hour, refused, writes, most-sent fields, by agent |
  * | `useEvents` | `GET /api/activity/events`: the person's steps, filtered and paged by the engine, and their runs |
+ * | `useStepCount` | `GET /api/activity/events`: how many steps the window holds |
+ * | `useEventFields` | `GET /api/activity/events/fields`: every field the window's steps carried |
  * | `exportEvents` | `GET /api/activity/events/export`: every step the filters match, saved as a CSV file |
  * | `exportEvidence` | `POST /api/activity/evidence`: the signed pack for the window, saved as a file (a fresh sign-in) |
  * | `undoWrite` | `POST /api/activity/events/{id}/undo`: put back what an agent's write replaced (a fresh sign-in) |
@@ -36,12 +38,24 @@ export const WINDOWS = [
 ] as const;
 export type Window = (typeof WINDOWS)[number]["value"];
 
+/** The windows Events offers: the Dashboard's, then longer ones, to every step there is (`days` null). */
+export const EVENT_WINDOWS = [
+	...WINDOWS,
+	{ value: "90d", label: "90 days", days: 90 },
+	{ value: "1y", label: "1 year", days: 365 },
+	{ value: "all", label: "All time", days: null },
+] as const;
+export type EventWindow = (typeof EVENT_WINDOWS)[number]["value"];
+
 /** The person's time zone (`Asia/Kolkata`): the engine reads the window's days, and buckets its hours, in it. */
 export const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** The window's first and last day, the person's own (not UTC's), as ISO dates the engine reads. */
-export function windowDates(when: Window): { since: string; until: string } {
-	const days = WINDOWS.find((w) => w.value === when)?.days ?? 1;
+export function windowDates(when: Exclude<EventWindow, "all">): {
+	since: string;
+	until: string;
+} {
+	const days = EVENT_WINDOWS.find((w) => w.value === when)?.days ?? 1;
 	const until = new Date();
 	const since = new Date(until);
 	since.setDate(until.getDate() - (days - 1));
@@ -50,8 +64,13 @@ export function windowDates(when: Window): { since: string; until: string } {
 	return { since: iso(since), until: iso(until) };
 }
 
+/** The window as Events' query: its days in the person's time zone; no days for every step. */
+function windowQuery(when: EventWindow) {
+	return when === "all" ? { tz: TZ } : { ...windowDates(when), tz: TZ };
+}
+
 export interface EventFilters {
-	when: Window;
+	when: EventWindow;
 	agent: string;
 	kind: "" | StepKind;
 	state: "" | StepState;
@@ -80,6 +99,8 @@ export const activityKeys = {
 	summary: (when: Window, graph: string) =>
 		["activity", "summary", when, graph] as const,
 	events: (f: EventFilters) => ["activity", "events", f] as const,
+	steps: (when: EventWindow) => ["activity", "steps", when] as const,
+	fields: (when: EventWindow) => ["activity", "fields", when] as const,
 };
 
 /** The Dashboard for the window, in one Graph or every Graph. */
@@ -103,8 +124,7 @@ export function useSummary(when: Window, graph: string) {
 /** The filters as the engine reads them, for the list and its export. */
 function filterQuery(f: EventFilters) {
 	return {
-		...windowDates(f.when),
-		tz: TZ,
+		...windowQuery(f.when),
 		agent: f.agent || undefined,
 		kind: f.kind || undefined,
 		state: f.state || undefined,
@@ -141,6 +161,38 @@ export function useEvents(f: EventFilters) {
 						limit: EVENTS_PAGE,
 					},
 				},
+				signal,
+			});
+			if (!data) throw new ProblemError(error);
+			return data;
+		},
+	});
+}
+
+/** How many steps the window holds, whatever the list is filtered to. */
+export function useStepCount(when: EventWindow) {
+	return useQuery<number>({
+		queryKey: activityKeys.steps(when),
+		placeholderData: keepPreviousData,
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/activity/events", {
+				params: { query: { ...windowQuery(when), limit: 1 } },
+				signal,
+			});
+			if (!data) throw new ProblemError(error);
+			return data.total;
+		},
+	});
+}
+
+/** Every field the window's steps carried, by name, to filter by one. */
+export function useEventFields(when: EventWindow) {
+	return useQuery<string[]>({
+		queryKey: activityKeys.fields(when),
+		placeholderData: keepPreviousData,
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/activity/events/fields", {
+				params: { query: windowQuery(when) },
 				signal,
 			});
 			if (!data) throw new ProblemError(error);

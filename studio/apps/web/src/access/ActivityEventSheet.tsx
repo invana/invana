@@ -211,9 +211,11 @@ export function ActivityEventSheet({
 								<p className="text-muted-foreground text-sm">
 									{event.state === "refused"
 										? "Nothing was sent."
-										: file
-											? "A file step keeps its path; the text is in the run's LLM steps."
-											: "Its text was cleared with its conversation."}
+										: event.waiting
+											? "Nothing was sent yet: it waits for approval."
+											: file
+												? "A file step keeps its path; the text is in the run's LLM steps."
+												: "Its text was cleared with its conversation."}
 								</p>
 							)}
 						</section>
