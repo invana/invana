@@ -35,8 +35,9 @@ def test_a_refusal_never_shows_the_value_it_refused() -> None:
         ("postgresql+asyncpg://ursula:hunter2@dbhost7:54x2/graphs9", ["hunter2", "54x2"]),
         ("postgresql+asyncpg://ursula:hunt@er2:zebra@dbhost7:5432/graphs9", ["hunt", "er2", "zebra"]),
         ("postgresql+asyncpg://ursula:hunt:er2@zebra@dbhost7:5432/graphs9", ["hunt", "er2", "zebra"]),
+        ("postgresql+asyncpg://ursula:hunt@er2/zebra@dbhost7:5432/graphs9", ["hunt", "er2", "zebra"]),
     ],
-    ids=["bad-port", "password-with-at-then-colon", "password-with-colon-then-at"],
+    ids=["bad-port", "password-with-at-then-colon", "password-with-colon-then-at", "password-with-at-then-slash"],
 )
 def test_a_database_url_that_cannot_be_parsed_is_named_and_never_shown(env: str, url: str, parts: list[str]) -> None:
     with pytest.raises(ValidationError) as refusal:

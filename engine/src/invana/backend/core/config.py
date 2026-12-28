@@ -66,7 +66,7 @@ def _is_http_url(value: str) -> bool:
 def _is_database_url(value: str) -> bool:
     """Whether ``value`` is a postgresql+asyncpg URL that parses, with a port that can be one.
 
-    A host with an ``@`` in it is the rest of a password whose own ``@`` was not percent-encoded.
+    A host or database name with an ``@`` in it is the rest of a password whose own ``@`` was not percent-encoded.
     """
     if not value.startswith("postgresql+asyncpg://"):
         return False
@@ -74,7 +74,7 @@ def _is_database_url(value: str) -> bool:
         url = make_url(value)
     except ArgumentError, ValueError:
         return False
-    return "@" not in (url.host or "") and 0 <= (url.port or 0) <= 65535
+    return "@" not in f"{url.host}{url.database}" and 0 <= (url.port or 0) <= 65535
 
 
 def _same_address(value: str, address: str) -> bool:
