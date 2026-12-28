@@ -203,9 +203,9 @@ def test_a_file_and_a_dataset_load_into_node_and_edge_types_and_a_rerun_writes_n
         1,
         "airports.csv",
     )
-    assert seen["joined"][("BER", "DE")]["since"] == 1990 and seen["joined"][("BER", "DE")]["_inv_load_id"] == str(
-        edges.id
-    )
+    assert seen["joined"][("BER", "DE")][0]["since"] == 1990 and seen["joined"][("BER", "DE")][0][
+        "_inv_load_id"
+    ] == str(edges.id)
     assert [(c.record_key, c.property, c.before, c.after) for c in seen["changes"] if c.record_key == "BER"] == [
         ("BER", "runways", 2, 3)
     ]

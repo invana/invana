@@ -209,7 +209,8 @@ export function ActivityEventSheet({
 								</pre>
 							) : (
 								<p className="text-muted-foreground text-sm">
-									{event.state === "refused"
+									{event.state === "refused" ||
+									(event.state === "failed" && event.sent === "" && !file)
 										? "Nothing was sent."
 										: event.waiting
 											? "Nothing was sent yet: it waits for approval."

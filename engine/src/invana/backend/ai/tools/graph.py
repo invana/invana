@@ -388,14 +388,15 @@ async def find_records(run: ToolRun, args: FindRecords) -> ToolResult:
         if not isinstance(found, NodeTypeShape):
             raise NotFound(f"{found.name} is an edge type; records are read on node types.")
         hidden = [k for k in where or {} if not run.knows(model.name, found.name, k)]
-        if hidden and run.gate is not None:
+        if hidden and run.gate is not None and run.reach is not None:
+            side = run.reach.field(f"{model.name}.{found.name}", hidden[0]).limited_by
             await run.gate.refuse(
                 StepKind.QUERY,
                 None,
                 "find_records",
                 FieldRefused(
                     f"{model.name}.{found.name}.{hidden[0]} is hidden from this agent; it cannot filter on it.",
-                    side="job",
+                    **run.reach.blame("cap" if side == "cap" else "job"),
                     target=f"{model.name}.{found.name}.{hidden[0]}",
                 ),
                 json.dumps({"model": model.name, "type": found.name, "where": where, "q": q}, ensure_ascii=False),

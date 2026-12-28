@@ -5,8 +5,7 @@
  * |---|---|
  * | `useDestinations` | `GET /api/connections`: the LLM providers and MCP servers an agent may send to |
  * | `useMove` | `GET /api/policies/move`: what sending an agent to another LLM would change; nothing is saved |
- * | `useImpact` | `POST /api/policies/{id}/impact`: who would gain what were the cap changed, and who gains nothing and why |
- * | `useSaveCap` | `PUT /api/policies/{id}`: the raised cap; it shows more, so it needs a fresh sign-in |
+ * | `useSaveCap` | `PUT /api/policies/{id}`: the raised cap; it shows more, so it needs a fresh sign-in, and 409 `policy.gains_changed` when the list confirmed no longer holds |
  *
  * Every figure is the engine's; the page only formats it.
  */
@@ -17,7 +16,6 @@ import { agentKeys, ProblemError } from "@/agents/queries";
 import { api } from "@/app/session";
 
 export type PolicyIn = components["schemas"]["PolicyIn"];
-export type Gain = components["schemas"]["Gain"];
 export type Destination = components["schemas"]["ConnectionOut"];
 export type Move = components["schemas"]["MoveOut"];
 
@@ -56,37 +54,22 @@ export function useDestinations() {
 	});
 }
 
-/** Who would gain what, per agent and destination, were the policy's tabs `body`. */
-export function useImpact(policy: string, body: PolicyIn) {
-	return useQuery<Gain[]>({
-		queryKey: ["policies", policy, "impact", body],
-		queryFn: async ({ signal }) => {
-			const { data, error } = await api.POST(
-				"/api/policies/{policy_id}/impact",
-				{ params: { path: { policy_id: policy } }, body, signal },
-			);
-			if (!data) throw new ProblemError(error);
-			return data;
-		},
-	});
-}
-
-/** Save the cap's tabs; afterwards every check and LLM choice reads again. */
+/** Save the cap's tabs as confirmed on the list `seen` stands for; afterwards every check and LLM choice reads again. */
 export function useSaveCap(policy: string) {
 	const queries = useQueryClient();
 	return useMutation({
-		mutationFn: async (body: PolicyIn) => {
+		mutationFn: async ({ body, seen }: { body: PolicyIn; seen: string }) => {
 			const { data, error } = await api.PUT("/api/policies/{policy_id}", {
-				params: { path: { policy_id: policy } },
+				params: { path: { policy_id: policy }, query: { seen } },
 				body,
 			});
 			if (!data) throw new ProblemError(error);
 			return data;
 		},
-		onSuccess: () =>
-			Promise.all([
-				queries.invalidateQueries({ queryKey: ["policies"] }),
-				queries.invalidateQueries({ queryKey: agentKeys.all }),
-			]),
+		onSuccess: () => {
+			// Not awaited: the dialog closes on the save, not on what the page behind it reads again.
+			void queries.invalidateQueries({ queryKey: ["policies"] });
+			void queries.invalidateQueries({ queryKey: agentKeys.all });
+		},
 	});
 }

@@ -2,7 +2,7 @@
 
 Each file is hashed (SHA-256) into ``manifest.json``, and the manifest is signed with the install's Ed25519 key
 (``manifest.sig``); the key pair is made on first use and its private half kept encrypted. A pack never holds a
-value, a stand-in, sent text or a record id::
+value, a stand-in, sent text or a record id: a Which records filter keeps its property and op, without its value::
 
     pack = await evidence_pack(session, box, principal, since=day, until=today)  # bytes of the ZIP
     keys = await signing_keys(session)                                 # the public keys that signed packs
@@ -35,6 +35,8 @@ from invana.backend.policies.models import InstallKey, RunStep
 from invana.backend.policies.store import list_policies
 
 FILES = ("policies.json", "history.csv", "activity.csv")
+# What a policy's Which records filters compare with: a value from the data, which can be a record's id.
+FILTER_VALUES = {"records": {"__all__": {"where": {"__all__": {"value"}}}}}
 
 
 class SigningKey(BaseModel):
@@ -93,7 +95,7 @@ async def evidence_pack(
     days are the person's in ``tz`` (UTC without one), named in the manifest."""
     local = tz or ZoneInfo("UTC")
     since, until, start, end = window(since, until, local)
-    policies = [p.model_dump(mode="json") for p in await list_policies(session, principal)]
+    policies = [p.model_dump(mode="json", exclude=FILTER_VALUES) for p in await list_policies(session, principal)]
     history = await session.scalars(
         select(AccessEvent)
         .where(

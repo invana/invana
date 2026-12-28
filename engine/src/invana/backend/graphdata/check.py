@@ -448,6 +448,14 @@ def check_ends(
     return [_refusal(checked, "edge.no_endpoint", message, None, row)]
 
 
+def check_single(target: Target, checked: CheckedRow, held: int, row: dict[str, Any]) -> list[Refusal]:
+    """An edge row whose two ends several edges of the type join already: which one it is cannot be told."""
+    if held < 2:
+        return []
+    message = f"{held} {target.name} edges join {checked.source} to {checked.target}; the row cannot say which it is"
+    return [_refusal(checked, "edge.several", message, None, row)]
+
+
 # ── rows typed by hand ──
 
 

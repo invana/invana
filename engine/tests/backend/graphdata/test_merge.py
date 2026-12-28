@@ -9,13 +9,14 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.sources.graph.base import EdgeRow, End
 from invana.backend.graphdata.check import HandRow
 from invana.backend.graphdata.errors import MergeOtherEdges, MergeSameRecord
 from invana.backend.graphdata.hand import add_records
-from invana.backend.graphdata.loads import Load, LoadState
+from invana.backend.graphdata.loads import Load, LoadRefusal, LoadState
 from invana.backend.graphdata.merge import MergePreview, merge_records, preview_merge, run_merge
 from invana.backend.graphdata.run import Acting, preview_load, run_load, wait_load
 from invana.backend.graphdata.undo import undo_load
@@ -27,6 +28,7 @@ from tests.conftest import Account
 
 AIRPORT, COUNTRY = End(label="LdAirport", key="code"), End(label="LdCountry", key="iso")
 IN_EDGES = b"from,to,since\nBER,DE,1990\nSXF,DE,2000\nSXF,FR,2001\n"
+IN_ROWS = b"from,to,since\nBER,DE,1995\nCDG,FR,2000\n"
 
 
 async def _graph(read: Callable[[Any], Any]) -> Any:
@@ -103,6 +105,71 @@ def test_a_merge_moves_edges_to_the_survivor_drops_one_it_has_and_its_undo_makes
     assert back["nodes"]["BER"]["_inv_load_id"] == before["nodes"]["BER"]["_inv_load_id"]
     assert set(back["edges"]) == set(before["edges"])
     assert back["edges"][("SXF", "FR")]["since"] == 2001
+
+
+async def _since(graph: Any) -> list[tuple[str, str, int]]:
+    """Every LD_IN edge leaving BER, CDG and SXF, one by one, with its since."""
+    found = await graph.edges_on("LD_IN", AIRPORT, COUNTRY, ["BER", "CDG", "SXF"], "source")
+    return sorted((e.source, e.target, e.values["since"]) for e in found)
+
+
+def _join(client: TestClient, *edges: tuple[str, str, int]) -> None:
+    """LD_IN edges written outside Invana, which makes no second one between two records."""
+    rows = [EdgeRow(source=s, target=t, values={"since": since}) for s, t, since in edges]
+    client.portal.call(_graph, lambda g: g.create_edges("LD_IN", AIRPORT, COUNTRY, rows))  # type: ignore[union-attr]
+
+
+@pytest.mark.usefixtures("bucket", "air")
+@pytest.mark.parametrize("batch", [1_000, 2])
+def test_a_merge_moves_each_of_several_edges_and_its_undo_brings_each_back(
+    client: TestClient, add_user: Callable[..., Account], monkeypatch: pytest.MonkeyPatch, batch: int
+) -> None:
+    owner_account = add_user("grace")
+    _model(client, _bearer(client, owner_account))
+    act = _acting(client, _principal(client, owner_account))
+    act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
+    act(lambda a: _loaded(a, "Country", **_file("countries.csv", COUNTRIES)))
+    act(_with_sxf)
+    # SXF has three to FR, two of them alike, and two to DE, one of them alike to the one BER has
+    _join(client, ("SXF", "FR", 2001), ("SXF", "FR", 2001), ("SXF", "FR", 2002), ("SXF", "DE", 1990))
+    _join(client, ("SXF", "DE", 1991), ("BER", "DE", 1990))
+    before = client.portal.call(_graph, _since)  # type: ignore[union-attr]
+    monkeypatch.setattr(client.app.state.settings, "load_batch", batch)  # type: ignore[attr-defined]
+
+    preview, merged = act(lambda a: _merged(a, {}))
+    after = client.portal.call(_graph, _since)  # type: ignore[union-attr]
+    _join(client, ("BER", "FR", 2002))  # made since, outside Invana: undo leaves it
+    undo = act(lambda a: _undone(a, merged.id))
+    back = client.portal.call(_graph, _since)  # type: ignore[union-attr]
+
+    assert (preview.edges_moved, preview.edges_dropped) == (4, 1) == (merged.edges_moved, merged.edges_dropped)
+    to_de, to_fr = [("BER", "DE", y) for y in (1990, 1991)], [("BER", "FR", y) for y in (2001, 2001, 2002)]
+    assert after == to_de + to_fr
+    assert (undo.state, undo.removed, undo.created, undo.kept) == (LoadState.WRITTEN, 4, 6, 0)
+    assert back == sorted([*before, ("BER", "FR", 2002)])
+
+
+@pytest.mark.usefixtures("bucket", "air")
+def test_a_row_for_one_of_several_edges_is_refused_and_changes_none(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    owner_account = add_user("grace")
+    _model(client, _bearer(client, owner_account))
+    act = _acting(client, _principal(client, owner_account))
+    act(lambda a: _loaded(a, "Airport", **_file("airports.csv", AIRPORTS)))
+    act(lambda a: _loaded(a, "Country", **_file("countries.csv", COUNTRIES)))
+    _join(client, ("BER", "DE", 1990), ("BER", "DE", 1991))
+
+    async def refused(acting: Acting) -> tuple[Load, list[tuple[int, str]]]:
+        load = next(x for x in await _loaded(acting, "In", **_file("in.csv", IN_ROWS)) if isinstance(x, Load))
+        found = await acting.session.scalars(select(LoadRefusal).where(LoadRefusal.load_id == load.id))
+        return load, [(r.row, r.code) for r in found]
+
+    load, refusals = act(refused)
+    held = client.portal.call(_graph, _since)  # type: ignore[union-attr]
+
+    assert (load.state, load.created, load.updated) == (LoadState.PARTLY, 1, 0) and refusals == [(1, "edge.several")]
+    assert held == [("BER", "DE", 1990), ("BER", "DE", 1991), ("CDG", "FR", 2000)]
 
 
 @pytest.mark.usefixtures("bucket", "air")

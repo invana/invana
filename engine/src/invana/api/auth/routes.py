@@ -194,7 +194,7 @@ async def _default_storage(request: Request, database: Database, settings: Setti
         return
     try:
         async with database.session() as session:
-            made = await ensure_default_storage(session, request.app.state.secret_box, settings, user_id)
+            made = await ensure_default_storage(session, request.app.state.secret_box, user_id)
         if made is not None:
             log.info("default_storage_picked", connection=made.name)
     except (InvanaError, SQLAlchemyError) as error:

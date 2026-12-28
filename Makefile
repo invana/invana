@@ -40,8 +40,8 @@ connectors-test: ## Run each rewritten connector package's tests
 		(echo "  $$dir" && cd $$dir && uv run pytest -q) || exit 1; \
 	done
 
-connectors-coverage: ## Run each connector's tests with coverage (needs: make e2e-up)
-	@for dir in connectors/*/*/; do \
+connectors-coverage: ## Run connector tests with coverage, all or connector=<folder> (needs: make e2e-up)
+	@for dir in $(or $(connector),connectors/*/*/); do \
 		pkg=$$(basename $$dir); \
 		(echo "  $$dir" && cd $$dir && uv run --frozen --with pytest-cov pytest -q --cov=invana_$$pkg --cov-branch \
 			--cov-report=xml:coverage/coverage.xml --cov-report=term) || exit 1; \

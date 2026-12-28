@@ -9,6 +9,7 @@ field there in the last 30 days (``step_fields``), so a field allowed and never 
     out.can_run                    # False: no job, or no cap where it sends
     out.fields[0].limited_by       # "cap": the destination's cap is what holds this field down
     out.since, out.refused_runs_since  # the banner: since when it sends there, and the runs refused since
+    out.raise_                     # what the cap refused those runs that raising it would open
 
     moved = await move(session, principal, agent_id=agent.id, to_id=other.id, llm="llama3.1:70b")
     moved.fields                   # only the fields whose level changes, now and after
@@ -18,7 +19,7 @@ field there in the last 30 days (``step_fields``), so a field allowed and never 
 import uuid
 from datetime import datetime, timedelta
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +34,7 @@ from invana.backend.policies.compiled import Policy, Reach, Side, attached, grap
 from invana.backend.policies.destinations import destination_kind, is_private, private_networks
 from invana.backend.policies.models import FileAccess, Level, Mode, RunStep, StepField
 from invana.backend.policies.overview import LastRefusal, last_refusal, llms_of, refused_runs_since, sends_since
+from invana.backend.policies.raising import Raise, raise_of
 
 USED_OVER = timedelta(days=30)
 
@@ -85,6 +87,7 @@ class CheckOut(BaseModel):
     fields: list[FieldCheck]
     paths: list[PathCheck]
     tools: list[ToolCheck]
+    raise_: Raise = Field(serialization_alias="raise")  # in every Graph, whichever is asked for
 
 
 def covers(job: Policy | None, graph_id: uuid.UUID) -> bool:
@@ -232,6 +235,7 @@ async def check_access(
         fields=fields,
         paths=paths,
         tools=tools,
+        raise_=await raise_of(session, agent, job, cap, sends_from),
     )
 
 

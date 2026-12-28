@@ -444,7 +444,7 @@ class EventDetail(EventOut):
 
     refusal_detail: dict | None
     fields: list[SentField]
-    sent: str | None  # null when it was refused, waits for approval, or its conversation's text was cleared
+    sent: str | None  # empty when it failed before leaving; null when refused, waiting or its text was cleared
     waiting: bool  # its call waits for approval, so nothing is sent yet
     question: str | None  # the turn's question; null once its run is deleted
     asked_at: datetime | None

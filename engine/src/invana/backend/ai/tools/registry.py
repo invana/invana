@@ -203,7 +203,7 @@ class ToolRun:
                 target = f"{model}.{type_name}.{f.property}"
                 refused = FieldRefused(
                     f"Which records keeps {model}.{type_name} to its {f.property}, which is Sealed for this agent.",
-                    side="cap" if level.limited_by == "cap" else "job",
+                    **self.reach.blame("cap" if level.limited_by == "cap" else "job"),
                     target=target,
                 )
                 if self.gate is None:
@@ -537,19 +537,33 @@ async def checked(
     )
 
 
-async def call(run: ToolRun, name: str, arguments: dict[str, Any], *, approved: uuid.UUID | None = None) -> ToolResult:
-    """Run the tool ``name`` as ``run``'s person, through every check; a tool it is not offered, an argument that does
-    not fit or a refusal is an error the LLM reads, and ``ask`` raises ``Waits``. A call that runs is a ``tool`` step
-    of the run, opened before it runs and settled with it: sent, failed, or refused by the tool itself.
-    ``approved``: the step of a request the person approved, which runs without the mode checks."""
+def _fitted(run: ToolRun, name: str, arguments: dict[str, Any]) -> tuple[Any, Any]:
+    """The tool ``name`` as ``run`` is offered it, with ``arguments`` as its input; else the error the LLM reads."""
     tool_ = REGISTRY.get(name)
     if tool_ is None or tool_ not in tools_for(run.skills) or tool_.spec(run) is None:
         raise NotFound(f"There is no tool {name}; the tools are {', '.join(offered(run))}.")
     try:
-        args = tool_.input.model_validate(arguments)
+        return tool_, tool_.input.model_validate(arguments)
     except ValidationError as error:
         where = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'arguments'}: {e['msg']}" for e in error.errors())
         raise ValidationFailed(f"{name} does not fit: {where}") from None
+
+
+async def call(run: ToolRun, name: str, arguments: dict[str, Any], *, approved: uuid.UUID | None = None) -> ToolResult:
+    """Run the tool ``name`` as ``run``'s person, through every check; a tool it is not offered, an argument that does
+    not fit or a refusal is an error the LLM reads, and ``ask`` raises ``Waits``. A call that runs is a ``tool`` step
+    of the run, opened before it runs and settled with it: sent, failed, or refused by the tool itself.
+    ``approved``: the step of a request the person approved, which runs without the mode checks; one that can no
+    longer run is settled as refused."""
+    try:
+        tool_, args = _fitted(run, name, arguments)
+    except (NotFound, ValidationFailed) as error:
+        if approved is None:
+            raise
+        assert run.gate is not None
+        refused = ToolDenied(f"The approved call was not run. {error.detail}", target=name)
+        await run.gate.settle(approved, StepState.REFUSED, refused=refused)
+        raise refused from error
     step = approved
     if step is None:
         await checked(run, name, arguments, verb=tool_.verb)

@@ -12164,7 +12164,7 @@
 			"put": {
 				"tags": ["policies"],
 				"summary": "Replace",
-				"description": "Replace a policy's tabs; one that shows more needs a fresh sign-in.",
+				"description": "Replace a policy's tabs; one that shows more needs a fresh sign-in. ``seen``: the ``seen`` of the impact the\nperson confirmed; when who gains what has changed since, 409 ``policy.gains_changed`` and nothing is saved.",
 				"operationId": "replace_api_policies__policy_id__put",
 				"security": [
 					{
@@ -12180,6 +12180,22 @@
 							"type": "string",
 							"format": "uuid",
 							"title": "Policy Id"
+						}
+					},
+					{
+						"name": "seen",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Seen"
 						}
 					}
 				],
@@ -12412,7 +12428,7 @@
 			"post": {
 				"tags": ["policies"],
 				"summary": "Who Gains",
-				"description": "Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is\nsaved.",
+				"description": "Who would get more, and of what, were the policy's tabs these, and who gains nothing and why; nothing is\nsaved. Its ``seen``, sent back on saving, refuses the save when that list no longer holds.\n``version``: the version the tabs were made from; when the policy\nhas moved on, 409 ``policy.gains_changed``.",
 				"operationId": "who_gains_api_policies__policy_id__impact_post",
 				"security": [
 					{
@@ -12428,6 +12444,22 @@
 							"type": "string",
 							"format": "uuid",
 							"title": "Policy Id"
+						}
+					},
+					{
+						"name": "version",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"anyOf": [
+								{
+									"type": "integer"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"title": "Version"
 						}
 					}
 				],
@@ -12447,11 +12479,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"type": "array",
-									"items": {
-										"$ref": "#/components/schemas/Gain"
-									},
-									"title": "Response Who Gains Api Policies  Policy Id  Impact Post"
+									"$ref": "#/components/schemas/Impact"
 								}
 							}
 						}
@@ -16737,6 +16765,9 @@
 						},
 						"type": "array",
 						"title": "Tools"
+					},
+					"raise": {
+						"$ref": "#/components/schemas/Raise"
 					}
 				},
 				"type": "object",
@@ -16752,7 +16783,8 @@
 					"refused_runs_since",
 					"fields",
 					"paths",
-					"tools"
+					"tools",
+					"raise"
 				],
 				"title": "CheckOut",
 				"description": "What ``agent`` gets at ``destination`` in ``graph``."
@@ -17082,6 +17114,10 @@
 						"type": "boolean",
 						"title": "Has Secrets"
 					},
+					"install_storage": {
+						"type": "boolean",
+						"title": "Install Storage"
+					},
 					"read_only": {
 						"type": "boolean",
 						"title": "Read Only"
@@ -17146,6 +17182,7 @@
 					"category",
 					"config",
 					"has_secrets",
+					"install_storage",
 					"read_only",
 					"address",
 					"last_check",
@@ -19573,6 +19610,26 @@
 				"required": ["fetches"],
 				"title": "FetchesOut"
 			},
+			"FieldBlocked": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"needs": {
+						"type": "string",
+						"title": "Needs"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "needs"],
+				"title": "FieldBlocked",
+				"description": "A field refused that can't be raised alone: ``needs`` holds it, and was not refused."
+			},
 			"FieldCheck": {
 				"properties": {
 					"graph": {
@@ -19654,6 +19711,25 @@
 				"title": "FieldCount",
 				"description": "How often one field was carried, to Private and to Cloud destinations."
 			},
+			"FieldGain": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "level"],
+				"title": "FieldGain",
+				"description": "A field an agent would get more of, and the level it would get it at."
+			},
 			"FieldIn": {
 				"properties": {
 					"model": {
@@ -19676,6 +19752,25 @@
 				"required": ["model", "type", "field", "property"],
 				"title": "FieldIn",
 				"description": "A field to set: a type (``model`` and ``type`` names), which field, and the property it reads."
+			},
+			"FieldKept": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "level"],
+				"title": "FieldKept",
+				"description": "A field a raise pins at the level it has now, which the raise's other rows would otherwise move."
 			},
 			"FieldKind": {
 				"type": "string",
@@ -19755,6 +19850,28 @@
 				"required": ["model", "type", "field", "property", "kind", "ok"],
 				"title": "FieldOut",
 				"description": "A field as set, and whether its property is still on the type's active version."
+			},
+			"FieldRaise": {
+				"properties": {
+					"graph": {
+						"type": "string",
+						"title": "Graph"
+					},
+					"target": {
+						"type": "string",
+						"title": "Target"
+					},
+					"level": {
+						"$ref": "#/components/schemas/Level"
+					},
+					"was": {
+						"$ref": "#/components/schemas/Level"
+					}
+				},
+				"type": "object",
+				"required": ["graph", "target", "level", "was"],
+				"title": "FieldRaise",
+				"description": "A field to raise, and the level the agent's job gives it."
 			},
 			"Figure": {
 				"properties": {
@@ -20069,9 +20186,16 @@
 						"type": "boolean",
 						"title": "Private"
 					},
+					"sends": {
+						"$ref": "#/components/schemas/Sends"
+					},
+					"by_job": {
+						"type": "boolean",
+						"title": "By Job"
+					},
 					"fields": {
 						"items": {
-							"type": "string"
+							"$ref": "#/components/schemas/FieldGain"
 						},
 						"type": "array",
 						"title": "Fields"
@@ -20094,17 +20218,16 @@
 						"type": "array",
 						"title": "Tools"
 					},
-					"nothing": {
-						"anyOf": [
-							{
-								"type": "string",
-								"const": "job"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Nothing"
+					"held": {
+						"items": {
+							"$ref": "#/components/schemas/HeldBack"
+						},
+						"type": "array",
+						"title": "Held"
+					},
+					"more_held": {
+						"type": "integer",
+						"title": "More Held"
 					}
 				},
 				"type": "object",
@@ -20115,14 +20238,17 @@
 					"destination",
 					"kind",
 					"private",
+					"sends",
+					"by_job",
 					"fields",
 					"more_fields",
 					"paths",
 					"tools",
-					"nothing"
+					"held",
+					"more_held"
 				],
 				"title": "Gain",
-				"description": "What one agent would get more of at one destination, were the policy changed; nothing says why it gains\nnone."
+				"description": "What one agent would get more of at one destination, were the policy changed; every list empty is nothing, and\n``held`` says why."
 			},
 			"GenerateIn": {
 				"properties": {
@@ -20775,6 +20901,55 @@
 				"title": "Held",
 				"description": "What a destination's cap holds back from what an agent's job gives: fields lowered, paths closed."
 			},
+			"HeldBack": {
+				"properties": {
+					"target": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Target"
+					},
+					"by": {
+						"type": "string",
+						"enum": ["no_job", "job", "no_cap", "cap"],
+						"title": "By"
+					},
+					"policy": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Policy"
+					},
+					"level": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Level"
+							},
+							{
+								"$ref": "#/components/schemas/FileAccess"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Level"
+					}
+				},
+				"type": "object",
+				"required": ["target", "by", "policy", "level"],
+				"title": "HeldBack",
+				"description": "Something the change opens that an agent does not gain, and what keeps it from the agent."
+			},
 			"Hidden": {
 				"properties": {
 					"items": {
@@ -21284,6 +21459,33 @@
 				"enum": ["upload", "connection", "fix", "add", "merge", "undo"],
 				"title": "How",
 				"description": "Where a load's rows come from."
+			},
+			"Impact": {
+				"properties": {
+					"seen": {
+						"type": "string",
+						"title": "Seen"
+					},
+					"raises": {
+						"type": "boolean",
+						"title": "Raises"
+					},
+					"fresh": {
+						"type": "boolean",
+						"title": "Fresh"
+					},
+					"gains": {
+						"items": {
+							"$ref": "#/components/schemas/Gain"
+						},
+						"type": "array",
+						"title": "Gains"
+					}
+				},
+				"type": "object",
+				"required": ["seen", "raises", "fresh", "gains"],
+				"title": "Impact",
+				"description": "Who gains from a change of a policy; nothing is saved."
 			},
 			"ImportIn": {
 				"properties": {
@@ -25077,6 +25279,10 @@
 						"type": "string",
 						"title": "Job Path"
 					},
+					"part": {
+						"type": "boolean",
+						"title": "Part"
+					},
 					"files": {
 						"anyOf": [
 							{
@@ -25098,11 +25304,12 @@
 					"connection_id",
 					"path",
 					"job_path",
+					"part",
 					"files",
 					"more_files"
 				],
 				"title": "PathGain",
-				"description": "A path an agent would newly read, the job's glob that gives it, and the store's files it matches."
+				"description": "A path an agent would newly read, the part of it that its job gives, and the store's files that opens to it."
 			},
 			"PathMove": {
 				"properties": {
@@ -26583,6 +26790,64 @@
 				"required": ["title", "url"],
 				"title": "QuickLinkOut",
 				"description": "A vendor page listed beside a connector's form."
+			},
+			"Raise": {
+				"properties": {
+					"fields": {
+						"items": {
+							"$ref": "#/components/schemas/FieldRaise"
+						},
+						"type": "array",
+						"title": "Fields",
+						"default": []
+					},
+					"paths": {
+						"items": {
+							"$ref": "#/components/schemas/StorePath"
+						},
+						"type": "array",
+						"title": "Paths",
+						"default": []
+					},
+					"closed": {
+						"items": {
+							"$ref": "#/components/schemas/StorePath"
+						},
+						"type": "array",
+						"title": "Closed",
+						"default": []
+					},
+					"kept": {
+						"items": {
+							"$ref": "#/components/schemas/FieldKept"
+						},
+						"type": "array",
+						"title": "Kept",
+						"default": []
+					},
+					"blocked": {
+						"items": {
+							"$ref": "#/components/schemas/FieldBlocked"
+						},
+						"type": "array",
+						"title": "Blocked",
+						"default": []
+					},
+					"version": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Version"
+					}
+				},
+				"type": "object",
+				"title": "Raise",
+				"description": "What the cap refused to the agent's runs and a raise would open; no field and no path is nothing to raise."
 			},
 			"Range": {
 				"type": "string",
@@ -28242,6 +28507,10 @@
 				"required": ["kind", "id", "name", "added_at", "runs"],
 				"title": "SeesNothing",
 				"description": "One agent with no job, or one LLM provider or MCP server with no cap; when it was added and its runs."
+			},
+			"Sends": {
+				"type": "string",
+				"enum": ["always", "fallback", "earlier"]
 			},
 			"SendsTo": {
 				"properties": {
@@ -29917,6 +30186,23 @@
 				"required": ["connection", "choices"],
 				"title": "StorageOut",
 				"description": "The storage connection, or null, and the connections they may pick."
+			},
+			"StorePath": {
+				"properties": {
+					"connection_id": {
+						"type": "string",
+						"format": "uuid",
+						"title": "Connection Id"
+					},
+					"path": {
+						"type": "string",
+						"title": "Path"
+					}
+				},
+				"type": "object",
+				"required": ["connection_id", "path"],
+				"title": "StorePath",
+				"description": "A path of a file store: one to raise to Read, or one that stays None."
 			},
 			"StoreView": {
 				"properties": {

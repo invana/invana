@@ -27,6 +27,7 @@ from invana.backend.policies.evidence import verify
 from invana.backend.policies.gateway import Gateway
 from invana.backend.policies.models import Level, RunStep, StepFieldDaily, StepKind, StepState
 from tests.api.test_connections import _bearer
+from tests.api.test_model_health import _airroutes
 from tests.conftest import Account
 
 OLLAMA = os.environ.get("INVANA_TEST_OLLAMA_URL", "http://127.0.0.1:11435")
@@ -216,6 +217,44 @@ def test_an_evidence_pack_verifies_and_a_changed_file_fails_its_hash(
     assert unknown.status_code == 422
     assert verify(pack.content, key)
     assert not verify(tampered.getvalue(), key)
+
+
+def test_an_evidence_pack_holds_no_value_from_which_records_or_from_what_was_sent(
+    client: TestClient, settings: Settings, add_user: Callable[..., Account]
+) -> None:
+    me = _bearer(client, add_user("grace"))
+    _airroutes(client, settings, me, "grace")
+    body = {"name": "ollama", "kind": "ollama", "config": {"url": OLLAMA}}
+    connection = client.post("/api/connections", json=body, headers=me).json()["id"]
+    client.patch(f"/api/connections/{connection}/llms", json={"llms": {LLM: {"in_use": True}}}, headers=me)
+    ask = {"llm": LLM, "messages": [{"role": "user", "text": "Where is QZX-7731?"}], "max_tokens": 8}
+    client.post(f"/api/connections/{connection}/generate", json=ask, headers=me)
+    where = [
+        {"property": "code", "op": "eq", "value": "QZX-7731"},  # one value
+        {"property": "city", "op": "in", "value": ["Qzxford", "Qzxminster"]},  # several
+        {"property": "elev", "op": "lt", "value": 918273645},  # a number
+    ]
+    some = {
+        "name": "Some airports",
+        "models": [{"graph": "airways", "model": "AirRoutes", "default_level": "readable"}],
+        "records": [{"graph": "airways", "type": "AirRoutes.airport", "where": where}],
+    }
+    made = client.post("/api/policies", json=some, headers=me)
+    assert made.status_code == 201, made.text
+    step = client.get("/api/activity/events", params={"kind": "llm"}, headers=me).json()["events"][0]["id"]
+    assert "QZX-7731" in client.get(f"/api/activity/events/{step}", headers=me).json()["sent"]
+
+    pack = client.post("/api/activity/evidence", json={}, headers=me)
+
+    with zipfile.ZipFile(io.BytesIO(pack.content)) as z:
+        files = {name: z.read(name).decode() for name in z.namelist()}
+    values = ("QZX-7731", "Qzxford", "Qzxminster", "918273645")
+    assert [(name, v) for name, text in files.items() for v in values if v in text] == []
+    # the policy is still there, with what its Which records filter on
+    policy = next(p for p in json.loads(files["policies.json"]) if p["name"] == "Some airports")
+    assert [(r["type"], [(f["property"], f["op"]) for f in r["where"]]) for r in policy["records"]] == [
+        ("AirRoutes.airport", [("code", "eq"), ("city", "in"), ("elev", "lt")])
+    ]
 
 
 def test_an_export_over_the_limit_asks_to_narrow_the_filters(

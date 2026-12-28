@@ -51,6 +51,7 @@ from invana.backend.ai.tools.files import drop_old_undo
 from invana.backend.ai.tools.requests import RunsPerson, expire
 from invana.backend.boards.boards import prune_versions
 from invana.backend.connectors.pool import ConnectorPool
+from invana.backend.connectors.storage import claim_install_storage
 from invana.backend.core.config import Environment, Settings, get_settings
 from invana.backend.core.db import Database
 from invana.backend.core.logging import configure_logging, get_logger
@@ -72,6 +73,20 @@ async def _sweep_loads(database: Database) -> None:
             log.warning("loads_interrupted", loads=ended)
     except (SQLAlchemyError, OSError) as error:
         log.warning("loads_not_swept", error=str(error))
+
+
+async def _claim_install_storage(database: Database, box: SecretBox, settings: Settings) -> None:
+    """Mark, once, the default storage connections made before the install kept their settings itself.
+
+    Until that is done, no ``s3`` connection from before opens.
+    """
+    try:
+        async with database.session() as session:
+            claimed = await claim_install_storage(session, box, settings)
+        if claimed:
+            log.info("install_storage_claimed", connections=claimed)
+    except (SQLAlchemyError, OSError) as error:
+        log.warning("install_storage_not_claimed", error=str(error))
 
 
 SWEEP_EVERY_SECONDS = 24 * 3600
@@ -135,7 +150,7 @@ def extended_services(settings: Settings, database: Database) -> Services:
     Each package's ``register`` runs against a bare ``FastAPI`` that is then dropped, so only the seams it sets on
     ``services`` count; its routes and middleware are never served.
     """
-    services = _services(database, ConnectorPool(SecretBox(settings.encryption_key), database), settings)
+    services = _services(database, ConnectorPool(SecretBox(settings.encryption_key), database, settings), settings)
     load_extensions(FastAPI(), services)
     return services
 
@@ -147,12 +162,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     registry.load_packages()  # a package's tools, after Invana's; a name taken twice stops the start
     database = Database(settings)
     secret_box = SecretBox(settings.encryption_key)
-    connector_pool = ConnectorPool(secret_box, database)
+    connector_pool = ConnectorPool(secret_box, database, settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("started", version=__version__, env=settings.env.value)
         await _sweep_loads(database)
+        await _claim_install_storage(database, secret_box, settings)
         sweeping = (
             None if settings.env is Environment.TEST else asyncio.create_task(_sweep_sessions(database, settings))
         )

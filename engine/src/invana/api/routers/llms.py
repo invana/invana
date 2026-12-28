@@ -37,7 +37,7 @@ from invana.backend.connectors.sources.llm.base import (
     LlmProvider,
     Message,
 )
-from invana.backend.core.errors import ValidationFailed
+from invana.backend.core.errors import PermissionDenied, ValidationFailed
 from invana.backend.policies.gateway import Gateway, as_text
 from invana.backend.policies.models import StepKind, StepState
 
@@ -194,6 +194,9 @@ async def generate(
     began = time.perf_counter()
     try:
         answer = await provider.generate(llm=body.llm, messages=messages, max_tokens=body.max_tokens)
+    except PermissionDenied as error:
+        await gate.switched_off(step, error, connection, body.llm, took_ms=(time.perf_counter() - began) * 1000)
+        raise
     except BaseException:
         await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
         raise

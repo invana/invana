@@ -1,5 +1,5 @@
-"""The read-only views of Access and Agents: the map, what sees nothing, what limits a policy, who gains from a
-change, and what an agent would get at each LLM.
+"""The read-only views of Access and Agents: the map, what sees nothing, what limits a policy, and what an agent would
+get at each LLM. Who gains from a change is ``gains``.
 
 Every answer is the compiled policy read for the caller's agents and destinations, over the Graphs the policies
 cover; nothing is stored::
@@ -7,7 +7,6 @@ cover; nothing is stored::
     out = await overview(session, principal, graph)            # the map: agents, policies, destinations
     blind = await sees_nothing(session, principal)             # agents with no job, destinations with no cap
     held = await limits(session, principal, policy_id)         # per agent and destination, what each cap holds back
-    gains = await impact(session, principal, policy_id, tabs)  # who would get more from these tabs
     llms = await agent_llms(session, pool, principal, agent)   # each LLM, its cap, what the agent would get there
     where = await agent_destinations(session, principal, agent)  # every place it sends, its cap and what it gets
 """
@@ -31,27 +30,24 @@ from invana.backend.core.errors import InvanaError
 from invana.backend.graphs.graphs import Graph
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.store import actives
-from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy, matches
+from invana.backend.policies.compiled import Policy, Reach, attached, graph_view, load_policy
 from invana.backend.policies.destinations import destination_kind, is_private, private_networks
 from invana.backend.policies.errors import PolicyNotFound
 from invana.backend.policies.models import (
     LEVELS,
-    MODES,
     AccessPolicy,
     AttachedAs,
     FileAccess,
     Level,
     Mode,
     PolicyAttachment,
-    PolicyField,
     PolicyModel,
-    PolicyRecords,
     RunStep,
     StepKind,
     StepState,
 )
 from invana.backend.policies.starter import ensure_starter
-from invana.backend.policies.store import PolicyIn, check_tabs, own_policy, visible
+from invana.backend.policies.store import own_policy, visible
 
 BLOCKED_OVER = timedelta(hours=24)
 SHOWN = 20  # the fields a held-back or gained list names; the rest are counted
@@ -91,7 +87,7 @@ class Scope:
         return out
 
 
-def _fields(models: list[tuple[Model, Content]]) -> list[tuple[str, str]]:
+def fields_of(models: list[tuple[Model, Content]]) -> list[tuple[str, str]]:
     return [
         (f"{m.name}.{t.name}", p.name) for m, c in models for t in [*c.node_types, *c.edge_types] for p in t.properties
     ]
@@ -118,7 +114,7 @@ def held_back(scope: Scope, job: Policy | None, cap: Policy | None) -> Held:
             cap_has = reach.cap_view is not None and model.name in reach.cap_view.models
             if job_has and not cap_has and model.name not in whole:
                 whole.append(model.name)
-        for type_name, prop in _fields(models):
+        for type_name, prop in fields_of(models):
             r = reach.field(type_name, prop)
             if r.limited_by == "cap" and r.job is not None and LEVELS.index(r.job) > LEVELS.index(r.level):  # type: ignore[arg-type]
                 lowered.append(f"{type_name}.{prop}")
@@ -142,7 +138,8 @@ def held_back(scope: Scope, job: Policy | None, cap: Policy | None) -> Held:
     )
 
 
-async def _llm_of(session: AsyncSession, agent: Agent) -> uuid.UUID | None:
+async def llm_of(session: AsyncSession, agent: Agent) -> uuid.UUID | None:
+    """The LLM provider the agent always sends to: its own, else the person's default."""
     if agent.connection_id is not None:
         return agent.connection_id
     default = (await list_defaults(session, agent.user_id))[Job.ASSISTANT]
@@ -151,7 +148,7 @@ async def _llm_of(session: AsyncSession, agent: Agent) -> uuid.UUID | None:
 
 async def llms_of(session: AsyncSession, agent: Agent) -> list[uuid.UUID]:
     """The LLM providers the agent sends to: its own (else the person's default), then its fallback."""
-    found = [c for c in [await _llm_of(session, agent)] if c is not None]
+    found = [c for c in [await llm_of(session, agent)] if c is not None]
     if agent.fallback_connection_id is not None and agent.fallback_connection_id not in found:
         found.append(agent.fallback_connection_id)
     return found
@@ -545,187 +542,6 @@ async def limits(session: AsyncSession, principal: Principal, policy_id: uuid.UU
                     private=scope.private.get(destination.id, False),
                     cap=cap.name if cap else None,
                     held=held_back(scope, job, cap),
-                )
-            )
-    return out
-
-
-class PathGain(BaseModel):
-    """A path an agent would newly read, the job's glob that gives it, and the store's files it matches."""
-
-    connection_id: uuid.UUID
-    path: str
-    job_path: str  # the job's glob that gives it; the same as ``path`` when it is what the job names
-    files: int | None  # null: the store can't be listed
-    more_files: bool  # the store holds more than the files listed
-
-
-class Gain(BaseModel):
-    """What one agent would get more of at one destination, were the policy changed; nothing says why it gains
-    none."""
-
-    agent_id: uuid.UUID
-    agent: str
-    destination_id: uuid.UUID
-    destination: str
-    kind: Kind
-    private: bool
-    fields: list[str]  # Model.Type.field, the first few
-    more_fields: int
-    paths: list[PathGain]
-    tools: list[str]
-    nothing: Literal["job"] | None  # its job gives none of what the change opens
-
-
-def _job_glob(job: Policy, connection_id: uuid.UUID, path: str) -> str | None:
-    """The job's most specific glob that matches ``path``, or None."""
-    matched = [glob for glob, _ in job.paths.get(connection_id, ()) if matches(path, glob)]
-    return max(matched, key=lambda g: len(g.replace("*", ""))) if matched else None
-
-
-def _gained(
-    scope: Scope, before: tuple[Policy | None, Policy | None], after: tuple[Policy | None, Policy | None]
-) -> tuple[list[str], list[tuple[uuid.UUID, str, str]]]:
-    """The fields and the paths ``(store, path, job glob)`` the agent reads after and not before.
-
-    A path is tried from the job's globs and the cap's, so a job on ``cases/**`` gains a cap raised on
-    ``cases/**/charge-sheet.pdf``.
-    """
-    was, now = scope.reaches(*before), scope.reaches(*after)
-    fields = []
-    for (_, models, r0), (_, _, r1) in zip(was, now, strict=True):
-        for type_name, prop in _fields(models):
-            a, b = r0.field(type_name, prop).level, r1.field(type_name, prop).level
-            if LEVELS.index(b) > LEVELS.index(a):  # type: ignore[arg-type]
-                fields.append(f"{type_name}.{prop}")
-    paths = []
-    j1 = after[0]
-    if j1 is not None:
-        r0, r1 = Reach(job=before[0], cap=before[1]), Reach(job=after[0], cap=after[1])
-        tried = {(c, glob) for p in (j1, after[1]) if p for c, rows in p.paths.items() for glob, _ in rows}
-        for connection_id, glob in sorted(tried, key=lambda k: (str(k[0]), k[1])):
-            if (
-                r1.path(connection_id, glob).access is not FileAccess.NONE
-                and r0.path(connection_id, glob).access is FileAccess.NONE
-            ):
-                paths.append((connection_id, glob, _job_glob(j1, connection_id, glob) or glob))
-    return fields, paths
-
-
-async def _file_counts(
-    session: AsyncSession, pool: ConnectorPool, principal: Principal, paths: list[tuple[uuid.UUID, str, str]]
-) -> list[PathGain]:
-    """Each path with the files it matches in its store, each store listed once; null when it can't be listed."""
-    listed: dict[uuid.UUID, tuple[list[str], bool] | None] = {}
-    out = []
-    for connection_id, path, job_path in paths:
-        if connection_id not in listed:
-            listed[connection_id] = None
-            connection = await session.get(Connection, connection_id)
-            if connection is not None and issubclass(connector_kind(connection.kind), FileConnector):
-                try:
-                    store = await pool.guarded(connection, principal)
-                    listed[connection_id] = await store.file_names()
-                except InvanaError, OSError:
-                    listed[connection_id] = None
-        found = listed[connection_id]
-        out.append(
-            PathGain(
-                connection_id=connection_id,
-                path=path,
-                job_path=job_path,
-                files=sum(matches(n, path) for n in found[0]) if found else None,
-                more_files=bool(found and found[1]),
-            )
-        )
-    return out
-
-
-async def policy_from(session: AsyncSession, principal: Principal, base: Policy, tabs: PolicyIn) -> Policy:
-    """``base`` with ``tabs`` in place of its rows, as the compiled policy would read it; nothing is saved."""
-    graphs = await check_tabs(session, principal, tabs)
-    rows_m, rows_f, rows_r = [], [], []
-    for m in tabs.models:
-        graph = graphs[m.graph]
-        model_id = await session.scalar(select(Model.id).where(Model.graph_id == graph.id, Model.name == m.model))
-        rows_m.append(
-            PolicyModel(policy_id=base.id, graph_id=graph.id, model_id=model_id, default_level=m.default_level)
-        )
-    rows_f = [
-        PolicyField(policy_id=base.id, graph_id=graphs[f.graph].id, target=f.target, level=f.level) for f in tabs.fields
-    ]
-    rows_r = [
-        PolicyRecords(
-            policy_id=base.id, graph_id=graphs[r.graph].id, type=r.type, filter=[f.model_dump() for f in r.where]
-        )
-        for r in tabs.records
-    ]
-    paths: dict[uuid.UUID, list[tuple[str, FileAccess]]] = {}
-    for p in tabs.paths:
-        paths.setdefault(p.connection_id, []).append((p.path, p.access))
-    tools: dict[uuid.UUID | None, dict[str, Mode]] = {}
-    for t in tabs.tools:
-        tools.setdefault(t.connection_id, {})[t.tool] = t.mode
-    return Policy(
-        id=base.id,
-        name=tabs.name,
-        version=base.version + 1,
-        builtin=False,
-        models=tuple(rows_m),
-        fields=tuple(rows_f),
-        records=tuple(rows_r),
-        paths={k: tuple(v) for k, v in paths.items()},
-        tools=tools,
-    )
-
-
-async def impact(
-    session: AsyncSession, pool: ConnectorPool, principal: Principal, policy_id: uuid.UUID, tabs: PolicyIn
-) -> list[Gain]:
-    """Who would get more, and of what, were the policy's tabs these: every agent it is the job of, at every place
-    it sends, and every agent that sends to a place it caps; one that gains nothing says why. A path an MCP server's cap
-    newly reads lets its tool calls follow a read of it; each path counts the files it matches in its store."""
-    await own_policy(session, principal, policy_id)
-    before = await load_policy(session, policy_id)
-    if before is None:
-        raise PolicyNotFound("No such policy.")
-    after = await policy_from(session, principal, before, tabs)
-    scope = await Scope.load(session, principal)
-    out = []
-    for agent in await session.scalars(select(Agent).where(Agent.user_id == principal.user_id).order_by(Agent.name)):
-        job = await _policy(session, await attached(session, agent_id=agent.id))
-        for destination_id in await _destinations(session, agent, job):
-            cap = await _policy(session, await attached(session, connection_id=destination_id))
-            job_is, cap_is = job is not None and job.id == policy_id, cap is not None and cap.id == policy_id
-            if not (job_is or cap_is):
-                continue
-            destination = await session.get(Connection, destination_id)
-            kind = destination_kind(destination) if destination else None
-            if destination is None or kind is None:
-                continue
-            fields, paths = _gained(scope, (job, cap), (after if job_is else job, after if cap_is else cap))
-            tools = []
-            if job_is and job is not None:
-                tools = [
-                    t
-                    for c, ts in after.tools.items()
-                    for t, mode in ts.items()
-                    if MODES.index(mode) > MODES.index(job.tool(c, t))
-                ]
-            gains = bool(fields or paths or tools)
-            out.append(
-                Gain(
-                    agent_id=agent.id,
-                    agent=agent.name,
-                    destination_id=destination_id,
-                    destination=destination.name,
-                    kind=kind,
-                    private=scope.private.get(destination_id, False),
-                    fields=fields[:SHOWN],
-                    more_fields=max(0, len(fields) - SHOWN),
-                    paths=await _file_counts(session, pool, principal, paths),
-                    tools=tools,
-                    nothing=None if gains else "job",
                 )
             )
     return out

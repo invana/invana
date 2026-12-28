@@ -122,18 +122,18 @@ def _readable(reach: Reach, target: str) -> bool:
     return reach.field(type_name, prop).level is Level.READABLE
 
 
-def _strings(value: Any) -> Iterator[str]:
-    """Every string and number in ``value`` as text, the names of its arguments included."""
+def _strings(value: Any, *, name: bool = False) -> Iterator[tuple[str, bool]]:
+    """Every string and number in ``value`` as text, with whether it is a name in an object rather than a value."""
     if isinstance(value, str):
-        yield value
+        yield value, name
     elif isinstance(value, int | float) and not isinstance(value, bool):
-        yield str(value)
+        yield str(value), name
     elif isinstance(value, list):
         for v in value:
             yield from _strings(v)
     elif isinstance(value, dict):
         for k, v in value.items():
-            yield k
+            yield from _strings(k, name=True)
             yield from _strings(v)
 
 
@@ -141,15 +141,17 @@ def _carried(
     gate: Gateway, reach: Reach, arguments: dict[str, Any], declared: set[str]
 ) -> tuple[dict[str, Level], dict[str, int]]:
     """The fields ``arguments`` carry to the server: Readable when a real value goes, a stand-in's or one the LLM was
-    sent and wrote itself, with a stand-in inside it or not; else Masked, with how many stand-ins each goes as.
-    ``declared``: the arguments the tool itself names, whose names are never a value."""
-    texts = [*_strings(list(arguments.values())), *(name for name in arguments if name not in declared)]
+    sent and wrote itself, with a stand-in inside it or not; else Masked, with how many stand-ins each goes as. A
+    stand-in in a name always goes as it is. ``declared``: the arguments the tool itself names, whose names are never
+    a value."""
+    names = (name for name in arguments if name not in declared)
+    texts = [*_strings(list(arguments.values())), *((name, True) for name in names)]
     real: set[str] = set()
     masked: dict[str, set[str]] = {}
-    for text in texts:
+    for text, is_name in texts:
         for token in gate.stand_ins.known_in(text):
             target = gate.stand_ins.targets[token]
-            if _readable(reach, target):
+            if not is_name and _readable(reach, target):
                 real.add(target)
             else:
                 masked.setdefault(target, set()).add(token)
@@ -163,14 +165,14 @@ def _carried(
 
 
 def _values_in(gate: Gateway, reach: Reach, value: Any) -> Any:
-    """``value`` with each stand-in whose field is Readable at the server swapped for its real value, in an argument's
-    name too; every other stand-in goes as it is."""
+    """``value`` with each stand-in whose field is Readable at the server swapped for its real value; every other
+    stand-in, and any in a name, goes as it is. Names are recorded unencrypted, so they never take a value."""
     if isinstance(value, str):
         return gate.stand_ins.swap_in(value, lambda target: _readable(reach, target))
     if isinstance(value, list):
         return [_values_in(gate, reach, v) for v in value]
     if isinstance(value, dict):
-        return {_values_in(gate, reach, k): _values_in(gate, reach, v) for k, v in value.items()}
+        return {k: _values_in(gate, reach, v) for k, v in value.items()}
     return value
 
 
@@ -217,10 +219,12 @@ async def call(run: ToolRun, offer: McpOffer, arguments: dict[str, Any], *, step
         await gate.settle(step, StepState.REFUSED, took_ms=took, refused=refused)
         raise refused from error
     except TimeoutError:
-        await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
+        took = (time.perf_counter() - began) * 1000
+        await gate.settle(step, StepState.FAILED, took_ms=took, unsent=not let_through)
         raise SourceUnavailable(f"{target} gave no answer in {CALL_SECONDS} seconds.") from None
     except BaseException:
-        await gate.settle(step, StepState.FAILED, took_ms=(time.perf_counter() - began) * 1000)
+        took = (time.perf_counter() - began) * 1000
+        await gate.settle(step, StepState.FAILED, took_ms=took, unsent=not let_through)
         raise
     took = (time.perf_counter() - began) * 1000
     if result.is_error:

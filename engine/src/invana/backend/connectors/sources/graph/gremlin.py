@@ -186,13 +186,16 @@ def _changed(t: GraphTraversal, values: dict[str, Any], removed: list[str], *, v
 
 
 def _edge(type_: str, source: End, target: End, row: EdgeRow) -> GraphTraversal:
-    """The ``type_`` edges from the node ``row.source`` names to the one ``row.target`` names."""
-    return (
+    """The ``type_`` edges from the node ``row.source`` names to the one ``row.target`` names, or the one stamped."""
+    edges = (
         __.V()
         .has(source.label, source.key, row.source)
         .out_e(type_)
         .where(__.in_v().has(target.label, target.key, row.target))
     )
+    if row.stamped is None:
+        return edges
+    return edges.has("_inv_load_id", row.stamped[0]).has("_inv_row", row.stamped[1])
 
 
 def _key(key: str, fold: bool) -> GraphTraversal:
@@ -573,7 +576,7 @@ class GremlinConnector(GraphConnector):
 
     async def edges_by_ends(
         self, type_: str, source: End, target: End, pairs: list[tuple[Any, Any]]
-    ) -> dict[tuple[Any, Any], dict[str, Any]]:
+    ) -> dict[tuple[Any, Any], list[dict[str, Any]]]:
         if not pairs:
             return {}
         wanted = set(pairs)
@@ -592,8 +595,11 @@ class GremlinConnector(GraphConnector):
                 .to_list()
             )
 
-        found = {(f["s"], f["t"]): {str(k): plain(v) for k, v in f["v"].items()} for f in await self.run(read)}
-        return {pair: values for pair, values in found.items() if pair in wanted}
+        found: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+        for f in await self.run(read):
+            if (f["s"], f["t"]) in wanted:
+                found.setdefault((f["s"], f["t"]), []).append({str(k): plain(v) for k, v in f["v"].items()})
+        return found
 
     async def edges_on(
         self, type_: str, source: End, target: End, values: list[Any], side: Literal["source", "target"]

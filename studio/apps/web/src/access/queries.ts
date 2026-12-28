@@ -43,6 +43,7 @@ export type Limit = components["schemas"]["Limit"];
 export type HistoryRow = components["schemas"]["HistoryRow"];
 export type AgentFit = components["schemas"]["AgentFit"];
 export type Gain = components["schemas"]["Gain"];
+export type Impact = components["schemas"]["Impact"];
 export type Suggestion =
 	components["schemas"]["invana__backend__policies__suggest__Suggestion"];
 export type UsedAs = components["schemas"]["AttachedAs"];
@@ -64,8 +65,8 @@ export const policyKeys = {
 		["policies", "store", id, store] as const,
 	history: (id: string) => ["policies", "history", id] as const,
 	fits: (id: string) => ["policies", "fits", id] as const,
-	impact: (id: string, body: PolicyIn) =>
-		["policies", "impact", id, body] as const,
+	impact: (id: string, body: PolicyIn, version?: number) =>
+		["policies", "impact", id, version, body] as const,
 	suggest: (agent: string) => ["policies", "suggest", agent] as const,
 };
 
@@ -194,14 +195,25 @@ export function useStoreView(id: string, store: string) {
 }
 
 /** Who would get more, and of what, were the policy `body`; nothing is saved. */
-export function useImpact(id: string, body: PolicyIn, enabled: boolean) {
-	return useQuery<Gain[]>({
-		queryKey: policyKeys.impact(id, body),
+export function useImpact(
+	id: string,
+	body: PolicyIn,
+	{ enabled = true, version }: { enabled?: boolean; version?: number } = {},
+) {
+	return useQuery<Impact>({
+		queryKey: policyKeys.impact(id, body, version),
 		enabled,
+		// The list a person confirms stays the one they read: it is read again when asked for, never behind them.
+		staleTime: Number.POSITIVE_INFINITY,
+		gcTime: 0,
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.POST(
 				"/api/policies/{policy_id}/impact",
-				{ params: { path: { policy_id: id } }, body, signal },
+				{
+					params: { path: { policy_id: id }, query: { version } },
+					body,
+					signal,
+				},
 			);
 			return data ?? fail(error);
 		},

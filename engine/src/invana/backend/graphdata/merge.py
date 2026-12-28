@@ -4,7 +4,9 @@ The survivor keeps its key; per property, ``keep`` names the record whose value
 it takes (the survivor's by default, else the first merged record that has one).
 Every edge of an edge type the pinned version declares on the type moves to the
 survivor; one the survivor already has, or one that would join the survivor to
-itself, is dropped. An edge of any other type refuses the merge::
+itself, is dropped. Where a database holds several edges of a type between two of the
+records, each moves but those with the values of one the survivor has. An edge of any
+other type refuses the merge::
 
     load = await merge_records(acting, graph, model="Air", type="Airport", into="BER", from_=["SXF"])
     preview = await preview_merge(acting, load)    # values after, edges moved and dropped; nothing written
@@ -16,10 +18,12 @@ values. The log holds every value of what was removed, so Undo makes it again.
 """
 
 import asyncio
+import json
 import uuid
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from itertools import count
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -52,6 +56,7 @@ from invana.backend.graphdata.loads import (
     LoadState,
     RecordKind,
     TypeKind,
+    edge_key,
     model_name,
 )
 from invana.backend.graphdata.run import (
@@ -286,38 +291,62 @@ async def _edges(
             continue
         it = into(content, edge_type.key)
         assert it.source is not None and it.to is not None
-        found: dict[tuple[Any, Any], EdgeRow] = {}
-        for side, on in (("source", at_source), ("target", at_target)):
-            if on:
-                for row in await graph.edges_on(it.name, it.source, it.to, from_, side):  # type: ignore[arg-type]
-                    found[(row.source, row.target)] = row
-        move = EdgeMove(edge_type.key, it, removed=list(found.values()))
+        removed = await graph.edges_on(it.name, it.source, it.to, from_, "source") if at_source else []
+        if at_target:  # an edge between two merged records is on both sides, and read once
+            into_ = await graph.edges_on(it.name, it.source, it.to, from_, "target")
+            removed += [row for row in into_ if not (at_source and row.source in merged)]
+        move = EdgeMove(edge_type.key, it, removed=removed)
         tally: dict[str, Counter[str]] = {"out": Counter(), "in": Counter()}
-        wanted: dict[tuple[Any, Any], EdgeRow] = {}
-        going: dict[tuple[Any, Any], str] = {}  # each wanted edge's direction
+        wanted: dict[tuple[Any, Any], list[tuple[EdgeRow, str]]] = {}  # the survivor's pair → edges, directions
         for row in move.removed:
             direction = "out" if at_source and row.source in merged else "in"
             s = survivor if at_source and row.source in merged else row.source
             t = survivor if at_target and row.target in merged else row.target
             if (s, t) == (survivor, survivor):
                 tally[direction]["self_loops"] += 1
-            elif (s, t) in wanted:
-                tally[direction]["duplicates"] += 1
             else:
-                values = {k: v for k, v in row.values.items() if not is_provenance(k)}
-                wanted[(s, t)] = EdgeRow(source=s, target=t, values=values)
-                going[(s, t)] = direction
-                continue
-            dropped += 1
+                wanted.setdefault((s, t), []).append((row, direction))
         held = await graph.edges_by_ends(it.name, it.source, it.to, list(wanted))
-        dropped += len(held)
-        move.made = [row for pair, row in wanted.items() if pair not in held]
-        for pair in wanted:
-            tally[going[pair]]["duplicates" if pair in held else "moved"] += 1
+        for (s, t), found in wanted.items():
+            moved = _moved([row for row, _ in found], held.get((s, t), []))
+            for (row, direction), moves_ in zip(found, moved, strict=True):
+                tally[direction]["moved" if moves_ else "duplicates"] += 1
+                if moves_:
+                    move.made.append(EdgeRow(source=s, target=t, values=_own(row.values)))
+        dropped += sum(counts["self_loops"] + counts["duplicates"] for counts in tally.values())
         if move.removed:
             moves.append(move)
         by_type.extend(_outcomes(edge_type, tally, node_names))
     return moves, dropped, by_type
+
+
+def _own(values: dict[str, Any]) -> dict[str, Any]:
+    """An edge's values without its stamp."""
+    return {k: v for k, v in values.items() if not is_provenance(k)}
+
+
+def _moved(rows: list[EdgeRow], held: list[dict[str, Any]]) -> list[bool]:
+    """Whether each of ``rows``, the merged records' edges to one record, is made on the survivor, which has ``held``.
+
+    One edge to a record says the two are joined, so the survivor needs one: its own, else the first. Several say
+    more than that, so each is made but those equal in every value to one the survivor has by then.
+    """
+    ends = Counter((row.source, row.target) for row in rows)
+    if len(held) < 2 and max(ends.values()) < 2:
+        return [not held and i == 0 for i in range(len(rows))]
+
+    def text(values: dict[str, Any]) -> str:
+        return json.dumps(_own(values), sort_keys=True, default=str)
+
+    has = Counter(text(values) for values in held)
+    of: dict[tuple[Any, Any], Counter[str]] = {}  # per merged record, the edges of its own seen so far
+    moved = []
+    for row in rows:
+        seen = of.setdefault((row.source, row.target), Counter())
+        seen[text(row.values)] += 1
+        moved.append(seen[text(row.values)] > has[text(row.values)])
+        has[text(row.values)] += moved[-1]
+    return moved
 
 
 def _outcomes(
@@ -460,10 +489,12 @@ async def _write(
         assert it.key is not None
         stamp = {**stamp, "_inv_written_at": utcnow().isoformat()}
 
+        number = count(1)  # with the load, what tells one edge it made from another
         for move in plan.edges:  # 1 · the edges made again on the survivor
             assert move.it.source is not None and move.it.to is not None
-            rows = [EdgeRow(source=r.source, target=r.target, values={**r.values, **stamp}) for r in move.made]
-            missing = await graph.create_edges(move.it.name, move.it.source, move.it.to, rows)
+            for row in move.made:
+                row.values |= {**stamp, "_inv_row": next(number)}
+            missing = await graph.create_edges(move.it.name, move.it.source, move.it.to, move.made)
             made = [r for r in move.made if (r.source, r.target) not in {(m.source, m.target) for m in missing}]
             session.add_all(_logged_edges(load, move, made, RecordKind.CREATED))
             tally.edges_moved += len(made)
@@ -480,7 +511,7 @@ async def _write(
         cleared = [_db(it, n) for n, (_, after) in plan.changes.items() if after is None]  # 3 · the survivor
         update = {_db(it, n): after for n, (_, after) in plan.changes.items() if after is not None} | stamp
         await graph.update_nodes(it.name, it.key, [NodeUpdate(key=plan.into, set=update, unset=cleared)])
-        common = _common(load, load.type_key, plan.into)
+        common = _common(load, load.type_key, str(plan.into))
         before = {k: v for k, v in plan.survivor.items() if is_provenance(k)}
         session.add(LoadRecord(**common, key=plan.into, kind=RecordKind.UPDATED, stamp_before=before))
         session.add_all(LoadChange(**common, property=n, before=b, after=a) for n, (b, a) in plan.changes.items())
@@ -501,14 +532,17 @@ def _named(it: Into, stored: dict[str, Any]) -> dict[str, Any]:
     return {names.get(k, k): v for k, v in stored.items() if not is_provenance(k)}
 
 
-def _common(load: Load, type_key: uuid.UUID, key: Any) -> dict[str, Any]:
-    record_key = f"{key[0]}→{key[1]}" if isinstance(key, tuple | list) else str(key)
+def _common(load: Load, type_key: uuid.UUID, record_key: str) -> dict[str, Any]:
     return {"load_id": load.id, "graph_id": load.graph_id, "type_key": type_key, "record_key": record_key}
 
 
 def _logged_edges(load: Load, move: EdgeMove, rows: list[EdgeRow], kind: RecordKind) -> Iterable[Any]:
+    """Each edge under ``from→to``; several between two records are numbered, ``from→to (2)``, side by side."""
+    pairs: dict[tuple[Any, Any], list[EdgeRow]] = {}
     for row in rows:
-        common = _common(load, move.type_key, (row.source, row.target))
+        pairs.setdefault((row.source, row.target), []).append(row)
+    for row, number in ((r, n if len(found) > 1 else None) for found in pairs.values() for n, r in enumerate(found, 1)):
+        common = _common(load, move.type_key, edge_key(row.source, row.target, number))
         removed = kind is RecordKind.REMOVED
         stamp = {k: v for k, v in row.values.items() if is_provenance(k)} if removed else None
         yield LoadRecord(**common, key=[row.source, row.target], kind=kind, stamp_before=stamp)
@@ -519,7 +553,7 @@ def _logged_edges(load: Load, move: EdgeMove, rows: list[EdgeRow], kind: RecordK
 
 def _logged_nodes(load: Load, it: Into, merged: dict[Any, dict[str, Any]]) -> Iterable[Any]:
     for key, stored in merged.items():
-        common = _common(load, load.type_key, key)
+        common = _common(load, load.type_key, str(key))
         stamp = {k: v for k, v in stored.items() if is_provenance(k)}
         yield LoadRecord(**common, key=key, kind=RecordKind.REMOVED, stamp_before=stamp)
         for name, value in _named(it, stored).items():

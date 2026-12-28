@@ -68,6 +68,10 @@ def test_an_llm_answers_only_once_switched_on_and_its_tokens_are_counted(
         }
     ]
     assert off.status_code == 403 and "not in use" in off.json()["detail"]
+    [stopped] = client.get("/api/activity/events", params={"kind": "llm", "state": "refused"}, headers=owner).json()[
+        "events"
+    ]
+    assert client.get(f"/api/activity/events/{stopped['id']}", headers=owner).json()["sent"] is None
     mine = next(llm for llm in switched if llm["id"] == LLM)
     assert mine["in_use"]
     assert by_other.status_code == 404  # another person's provider is not found

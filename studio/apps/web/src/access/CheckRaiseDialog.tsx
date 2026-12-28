@@ -1,11 +1,13 @@
 /**
- * Raise a cap (AC-7b), in a modal. A cap is shared by every agent that sends where it is attached, so who
- * gains what comes before the save. The change raises each field, path and tool the cap held back here to
- * what the agent's job gives (a cap limits reading only, so a path goes to Read at most); the engine says
- * who would gain what, with the files a path opens, and who gains nothing and why
- * (`POST /api/policies/{id}/impact`); **Raise** saves it (`PUT /api/policies/{id}`) after a fresh sign-in.
+ * Raise a cap, in a modal. A cap is shared by every agent that sends where it is attached, so who gains what
+ * comes before the save: every destination the cap is on, each agent that can still send there, what it gains
+ * or why it gains nothing (`POST /api/policies/{id}/impact`).
  *
- *     <CheckRaiseDialog cap={policy} check={check} agent={id} alt={choice} onClose={…} />
+ * **Raise** needs that list in view, and saves it (`PUT /api/policies/{id}?seen=`) after a fresh sign-in when
+ * the engine says one is due. When who gains has changed meanwhile, nothing is saved: the new list is shown,
+ * what is new in it marked, and Raise waits for the person again.
+ *
+ *     <CheckRaiseDialog cap={policy} change={check.raise} agent={agent} alt={choice} onClose={…} onSendInstead={…} />
  */
 
 import {
@@ -15,15 +17,16 @@ import {
 	PasswordInput,
 } from "@invana/forms";
 import {
-	AccessLevelBadge,
+	accessRung,
 	Button,
 	Dialog,
+	DialogBody,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	ResourceChip,
+	Spinner,
 	Table,
 	TableBody,
 	TableCell,
@@ -32,162 +35,205 @@ import {
 	TableRow,
 } from "@invana/ui";
 import { useAuth } from "@invana-studio/auth";
-import { Server, TriangleAlert } from "lucide-react";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
-import type { Check, LlmChoice, Policy } from "@/agents/queries";
+import { useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
+import {
+	type Agent,
+	agentKeys,
+	type LlmChoice,
+	type Policy,
+	ProblemError,
+	useAgents,
+} from "@/agents/queries";
 import { useFreshSignIn } from "@/app/FreshSignIn";
 import { Note } from "@/app/pageParts";
-import { ErrorAlert, Loading } from "@/app/states";
+import { ErrorAlert } from "@/app/states";
+import { useConnections } from "@/connections/queries";
+import { useSaveCap } from "./checkQueries";
+import { AgentChip, DestinationChip } from "./parts";
+import { type Gain, useImpact } from "./queries";
 import {
-	type Gain,
-	type PolicyIn,
-	useImpact,
-	useSaveCap,
-} from "./checkQueries";
-import { ModeBadge } from "./parts";
+	blockedWords,
+	type Change,
+	changesSince,
+	gainsNothing,
+	gainWords,
+	heldWords,
+	isFresh,
+	list,
+	marks,
+	notGained,
+	places,
+	raisedCap,
+	reachWords,
+	shortField,
+	warning,
+} from "./raising";
 
-interface Change {
-	tab: "Models" | "Files" | "Tools";
+/** One row of the change, as the editor's own row reads: `cases/** None → Read`. */
+function Changed({
+	target,
+	children,
+}: {
 	target: string;
-	was: ReactNode;
-	will: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<div className="flex min-h-8 flex-wrap items-center gap-x-2 rounded-control border border-input bg-background px-2.5 py-1 text-foreground">
+			<span className="break-all font-mono">{target}</span>
+			<span>{children}</span>
+		</div>
+	);
 }
 
-/** The cap with every row it held back here raised to what the job gives; and those changes, in words. */
-function raised(cap: Policy, check: Check) {
-	const body: PolicyIn = {
-		name: cap.name,
-		note: cap.note,
-		models: cap.models,
-		records: cap.records,
-		fields: [...cap.fields],
-		paths: [...cap.paths],
-		tools: [...cap.tools],
-	};
-	const changes: Change[] = [];
-	for (const f of check.fields.filter((f) => f.limited_by === "cap")) {
-		body.fields = [
-			...body.fields.filter(
-				(x) => !(x.graph === f.graph && x.target === f.target),
-			),
-			{ graph: f.graph, target: f.target, level: f.job },
-		];
-		changes.push({
-			tab: "Models",
-			target: f.target,
-			was: <AccessLevelBadge level={f.cap} />,
-			will: <AccessLevelBadge level={f.job} />,
-		});
-	}
-	for (const p of check.paths.filter((p) => p.limited_by === "cap")) {
-		const access = p.job === "read_write" ? "read" : p.job;
-		body.paths = [
-			...body.paths.filter(
-				(x) => !(x.connection_id === p.connection_id && x.path === p.path),
-			),
-			{ connection_id: p.connection_id, path: p.path, access },
-		];
-		changes.push({
-			tab: "Files",
-			target: p.path,
-			was: <AccessLevelBadge level={p.cap} />,
-			will: <AccessLevelBadge level={access} />,
-		});
-	}
-	for (const t of check.tools.filter((t) => t.limited_by === "cap")) {
-		body.tools = [
-			...body.tools.filter(
-				(x) => !(x.connection_id === t.connection_id && x.tool === t.tool),
-			),
-			{ connection_id: t.connection_id, tool: t.tool, mode: "allow" },
-		];
-		changes.push({
-			tab: "Tools",
-			target: t.tool,
-			was: <ModeBadge mode={t.gets} />,
-			will: <ModeBadge mode="allow" />,
-		});
-	}
-	return { body, changes };
+function Part({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<div className="flex flex-col gap-1.5 text-muted-foreground text-sm">
+			<span>{title}</span>
+			{children}
+		</div>
+	);
 }
 
-/** A path gained, in words: its files, and whether it is what the job names or a wider glob gives it; at an MCP
- * server, that its tool calls may follow a read of it. */
-function pathWords(p: Gain["paths"][number], kind: Gain["kind"]): string {
-	if (kind === "mcp") return `its tool calls may follow a read of ${p.path}`;
-	const files =
-		p.files == null
-			? p.path
-			: `${p.files.toLocaleString()}${p.more_files ? "+" : ""} files in ${p.path}`;
-	return p.job_path === p.path
-		? `${files}: what it needs`
-		: `${files}: its job reads ${p.job_path}, so it gains them too`;
-}
-
-/** What one agent would gain at one destination, in words; or why it gains nothing. */
-function gained(g: Gain, filesOnly: boolean): string {
-	if (g.nothing === "job")
-		return filesOnly
-			? "nothing: its job reads no files"
-			: "nothing: its job doesn't reach what this opens";
-	const parts = [
-		g.fields.length &&
-			`${g.fields.join(", ")}${g.more_fields ? ` and ${g.more_fields} more` : ""}`,
-		...g.paths.map((p) => pathWords(p, g.kind)),
-		g.tools.length && `tools ${g.tools.join(", ")}`,
-	].filter(Boolean);
-	return parts.join(" · ");
-}
+/** How many of the fields held where they are get named; the rest are counted. */
+const KEPT_SHOWN = 6;
 
 export function CheckRaiseDialog({
 	cap,
-	check,
+	change,
 	agent,
 	alt,
 	onClose,
 	onSendInstead,
 }: {
-	/** The policy attached as the destination's cap. */
+	/** The policy raised. */
 	cap: Policy;
-	check: Check;
-	/** The agent being checked: another agent that gains at a Cloud destination is the warning. */
-	agent: string;
+	/** What is raised in it, and its None paths that stay. */
+	change: Change;
+	/** The agent it is raised for: what it gains is what it needs; another's at a Cloud destination is the warning. */
+	agent: Agent;
 	/** Where the agent could be sent instead, when there is such a place. */
 	alt: LlmChoice | undefined;
 	onClose: () => void;
 	onSendInstead: () => void;
 }) {
-	const { body, changes } = useMemo(() => raised(cap, check), [cap, check]);
-	const filesOnly = changes.every((c) => c.tab === "Files");
-	const impact = useImpact(cap.id, body);
+	const {
+		fields = [],
+		paths = [],
+		closed = [],
+		kept = [],
+		blocked = [],
+	} = change;
+	const body = useMemo(() => raisedCap(cap, change), [cap, change]);
+	// The check says which version of the cap its refusals were read against; no list is asked for until they agree.
+	const agree = change.version === cap.version;
+	const impact = useImpact(cap.id, body, {
+		version: cap.version,
+		enabled: agree,
+	});
 	const save = useSaveCap(cap.id);
 	const fresh = useFreshSignIn();
+	const queries = useQueryClient();
+	const agents = useAgents();
+	const stores = useConnections();
 	const { user, signIn } = useAuth();
 	const [password, setPassword] = useState("");
 	const [signInFailed, setSignInFailed] = useState<string | null>(null);
 	const [error, setError] = useState<unknown>(null);
-	const tabs = [...new Set(changes.map((c) => c.tab))];
-	const capped = cap.attached
-		.filter((a) => a.kind === "cap")
-		.map((a) => a.name);
-	// Another agent that would send more to a Cloud destination: the warning names it, what, and where.
-	const leaks = (impact.data ?? []).filter(
-		(g) => !g.nothing && !g.private && g.agent_id !== agent,
-	);
+	/** The list Raise was pressed on, once who gains turned out to have changed. */
+	const [older, setOlder] = useState<Gain[] | null>(null);
+	const [raising, setRaising] = useState(false);
+
+	/** The cap moved on since this page loaded it: the engine refused the version, or the two reads disagree. */
+	const stale =
+		!agree ||
+		(impact.error instanceof ProblemError &&
+			impact.error.code === "policy.gains_changed");
+	const versions = `${cap.version} ${change.version}`;
+	/** The versions already read again for, so each is read again once. */
+	const [tried, setTried] = useState<string | null>(null);
+	const [rereading, setRereading] = useState(false);
+	const reread = useCallback(async () => {
+		setRereading(true);
+		// Not the list itself: asked again with the old version it is refused again, without end.
+		await Promise.all([
+			queries.invalidateQueries({
+				queryKey: ["policies"],
+				predicate: (q) => q.queryKey[1] !== "impact",
+			}),
+			queries.invalidateQueries({ queryKey: agentKeys.all }),
+		]);
+		setRereading(false);
+	}, [queries]);
+	useEffect(() => {
+		if (!stale || tried === versions) return;
+		setTried(versions);
+		void reread();
+	}, [stale, tried, versions, reread]);
+
+	/** Read again, and still not in agreement: said, with a Retry. */
+	const stuck = stale && tried === versions && !rereading;
+	const failed = stuck || (!stale && impact.isError);
+	const loading = !failed && (stale || impact.isFetching);
+	const seen = failed || loading ? undefined : impact.data;
+	const retry = () => (stale ? reread() : impact.refetch());
+	const gains = seen?.gains ?? [];
+	const since = older && seen ? changesSince(older, gains) : null;
+	const cloud = warning(gains, agent.id);
+	const counted = gains.flatMap((g) => g.paths);
+	const store = (id: string) =>
+		stores.data?.find((c) => c.id === id)?.name ?? "The file store";
+	const uncounted = [
+		...new Set(
+			counted.filter((p) => p.files == null).map((p) => p.connection_id),
+		),
+	].map(store);
+	const partial = [
+		...new Set(counted.filter((p) => p.more_files).map((p) => p.connection_id)),
+	].map(store);
+	const jobs = [
+		...new Set(
+			cloud?.rows.map(
+				(g) =>
+					agents.data?.find((a) => a.id === g.agent_id)?.job?.name ?? "its job",
+			),
+		),
+	];
+	const nothing = fields.length + paths.length === 0;
 
 	const raise = async () => {
+		if (!seen) return;
 		setError(null);
 		setSignInFailed(null);
-		// The password typed here is the fresh sign-in; without one, the engine's ask opens the sign-in dialog.
-		if (password && user) {
-			const failed = await signIn(user.username, password);
-			if (failed) return setSignInFailed(failed);
-		}
+		setRaising(true);
 		try {
-			const saved = await fresh.run(() => save.mutateAsync(body));
+			// The password typed here is the fresh sign-in; without one, the engine's ask opens the sign-in dialog.
+			if (password && user) {
+				const failed = await signIn(user.username, password);
+				if (failed) return setSignInFailed(failed);
+				setPassword("");
+			}
+			const saved = await fresh.run(() =>
+				save.mutateAsync({ body, seen: seen.seen }),
+			);
 			if (saved) onClose();
 		} catch (e) {
-			setError(e);
+			if (e instanceof ProblemError && e.code === "policy.gains_changed") {
+				setOlder(seen.gains);
+				await Promise.all([
+					queries.invalidateQueries({ queryKey: ["policies"] }),
+					queries.invalidateQueries({ queryKey: agentKeys.all }),
+				]);
+			} else setError(e);
+		} finally {
+			setRaising(false);
 		}
 	};
 
@@ -196,162 +242,304 @@ export function CheckRaiseDialog({
 			<DialogContent className="sm:max-w-[820px]">
 				<DialogHeader>
 					<DialogTitle>Raise {cap.name}?</DialogTitle>
-					<DialogDescription>
-						{cap.name} caps {capped.join(", ")}.
-						{capped.length > 1 &&
-							` Raising it raises it for all ${capped.length}.`}
-					</DialogDescription>
+					<DialogDescription>{reachWords(cap)}</DialogDescription>
 				</DialogHeader>
-				{tabs.map((tab) => (
-					<div
-						key={tab}
-						className="flex flex-col gap-1.5 text-muted-foreground text-sm"
-					>
-						<span>
-							Change in {cap.name} › {tab}
-						</span>
-						<div className="flex flex-col rounded-control border border-input bg-background text-foreground">
-							{changes
-								.filter((c) => c.tab === tab)
-								.map((c) => (
-									<span
-										key={c.target}
-										className="flex h-8 items-center gap-2 border-b px-2.5 last:border-b-0"
-									>
-										<span className="font-mono">{c.target}</span>
-										<span className="flex-1" />
-										{c.was} → {c.will}
-									</span>
-								))}
+				<DialogBody className="flex flex-col gap-3.5">
+					{tried && !stale && !since && (
+						<div role="status">
+							<Note
+								icon={<TriangleAlert className="text-warning" aria-hidden />}
+							>
+								{cap.name} had changed since this page loaded it. This is it as
+								it stands now.
+							</Note>
 						</div>
-					</div>
-				))}
-				<div className="flex flex-col gap-2">
-					<div className="flex items-center gap-2">
-						<h3 className="font-semibold text-base">Who gains what</h3>
-						<span className="text-muted-foreground text-sm">
-							a cap is shared
-						</span>
-					</div>
-					{impact.isPending ? (
-						<Loading />
-					) : impact.isError ? (
-						<ErrorAlert error={impact.error} onRetry={() => impact.refetch()} />
-					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Destination</TableHead>
-									<TableHead className="whitespace-nowrap">
-										Agents that send there
-									</TableHead>
-									<TableHead>Gain</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{impact.data.map((g, i) => (
-									<TableRow key={`${g.destination_id}-${g.agent_id}`}>
-										<TableCell
-											className={
-												impact.data[i - 1]?.destination_id === g.destination_id
-													? "invisible"
-													: undefined
-											}
-										>
-											<ResourceChip
-												icon={<Server className="size-3" aria-hidden />}
-												name={g.destination}
-												kind={g.kind === "mcp" ? "MCP server" : "LLM provider"}
-												tag={{
-													label: g.private ? "Private" : "Cloud",
-													tone: g.private ? "success" : "warning",
-												}}
-											/>
-										</TableCell>
-										<TableCell>
-											<span className="whitespace-nowrap font-mono">
-												{g.agent}
-											</span>
-										</TableCell>
-										<TableCell
-											className={
-												g.nothing
-													? "text-muted-foreground text-sm"
-													: !g.private && g.agent_id !== agent
-														? "text-sm text-warning"
-														: "text-sm"
-											}
-										>
-											{gained(g, filesOnly)}
-										</TableCell>
-									</TableRow>
-								))}
-								{impact.data.length === 0 && (
-									<TableRow>
-										<TableCell colSpan={3} className="text-muted-foreground">
-											Nothing is attached to it yet.
-										</TableCell>
-									</TableRow>
-								)}
-							</TableBody>
-						</Table>
 					)}
-				</div>
-				{leaks.length > 0 && (
-					<Note icon={<TriangleAlert className="text-warning" aria-hidden />}>
-						{leaks.map((g) => (
-							<Fragment key={`${g.agent_id}-${g.destination_id}`}>
-								{g.agent} would start sending {gained(g, filesOnly)} to{" "}
-								{g.destination}, a Cloud{" "}
-								{g.kind === "mcp" ? "MCP server" : "LLM"}.{" "}
-							</Fragment>
+					{since && (
+						<div role="alert">
+							<Note
+								icon={<TriangleAlert className="text-warning" aria-hidden />}
+							>
+								<span className="text-foreground">
+									Who gains has changed since you looked, so nothing was raised.
+								</span>{" "}
+								{since.words.join(" ")} Raise {cap.name} again to confirm this
+								list.
+							</Note>
+						</div>
+					)}
+					{fields.length > 0 && (
+						<Part title={`Change in ${cap.name} › Models`}>
+							{fields.map((f) => (
+								<Changed
+									key={`${f.graph} ${f.target}`}
+									target={shortField(f.target)}
+								>
+									{accessRung(f.was)?.label} → {accessRung(f.level)?.label}
+								</Changed>
+							))}
+						</Part>
+					)}
+					{kept.length + blocked.length > 0 && (
+						<Part title={`Stays as it is in ${cap.name} › Models`}>
+							{kept.slice(0, KEPT_SHOWN).map((k) => (
+								<Changed
+									key={`${k.graph} ${k.target}`}
+									target={shortField(k.target)}
+								>
+									{accessRung(k.level)?.label}
+								</Changed>
+							))}
+							{kept.length > 0 && (
+								<span>
+									{kept.length > KEPT_SHOWN &&
+										`And ${kept.length - KEPT_SHOWN} more. `}
+									Rules in {cap.name} would move{" "}
+									{kept.length > 1 ? "these" : "this"} too, so{" "}
+									{kept.length > 1 ? "they are" : "it is"} held where{" "}
+									{kept.length > 1 ? "they are" : "it is"}.
+								</span>
+							)}
+							{blocked.map((b) => (
+								<span key={`${b.graph} ${b.target}`}>{blockedWords(b)}</span>
+							))}
+						</Part>
+					)}
+					{paths.length > 0 && (
+						<Part title={`Change in ${cap.name} › Files`}>
+							{paths.map((p) => (
+								<Changed key={`${p.connection_id} ${p.path}`} target={p.path}>
+									None → Read
+								</Changed>
+							))}
+						</Part>
+					)}
+					{closed.length > 0 && (
+						<Part title={`Stays closed in ${cap.name} › Files`}>
+							{closed.map((p) => (
+								<Changed key={`${p.connection_id} ${p.path}`} target={p.path}>
+									None
+								</Changed>
+							))}
+							<span>
+								None always wins, so raising does not open{" "}
+								{closed.length > 1 ? "them" : "it"}.
+							</span>
+						</Part>
+					)}
+					{nothing && (
+						<Note icon={<TriangleAlert className="text-warning" aria-hidden />}>
+							There is nothing left to raise in {cap.name}.
+						</Note>
+					)}
+					<div className="flex flex-col gap-2">
+						<div className="flex items-center gap-2">
+							<h3 className="font-semibold text-base">Who gains what</h3>
+							<span className="text-muted-foreground text-sm">
+								a cap is shared
+							</span>
+						</div>
+						{loading ? (
+							<div role="status">
+								<Note icon={<Spinner />}>Loading who gains what…</Note>
+							</div>
+						) : failed ? (
+							<div role="alert">
+								<Note
+									icon={
+										<TriangleAlert className="text-destructive" aria-hidden />
+									}
+								>
+									Who gains what could not be loaded, so {cap.name} can't be
+									raised. Nothing has changed.
+								</Note>
+							</div>
+						) : (
+							<Gains
+								cap={cap}
+								gains={gains}
+								checked={agent.id}
+								fresh={since?.fresh}
+								movedTo={(id) =>
+									agents.data?.find((a) => a.id === id)?.connection
+								}
+							/>
+						)}
+					</div>
+					{(uncounted.length > 0 || partial.length > 0 || cloud) && (
+						<Note icon={<TriangleAlert className="text-warning" aria-hidden />}>
+							{uncounted.length > 0 && (
+								<span className="text-foreground">
+									{list(uncounted)} could not be listed, so the files each agent
+									gains could not be counted.{" "}
+								</span>
+							)}
+							{partial.length > 0 && (
+								<span className="text-foreground">
+									{list(partial)} {partial.length > 1 ? "hold" : "holds"} more
+									files than were listed, so there may be more than these.{" "}
+								</span>
+							)}
+							{(uncounted.length > 0 || partial.length > 0) &&
+								`You can still raise ${cap.name}. `}
+							{cloud &&
+								`${cloud.words} To stop that, take ${cloud.rows.every((g) => !g.fields.length) ? "these files" : "this"} out of ${jobs.length > 1 ? "their jobs" : jobs[0]} first${alt ? `, or send ${agent.name} to ${alt.connection} instead` : ""}.`}
+						</Note>
+					)}
+					{seen &&
+						(seen.fresh ? (
+							<Field>
+								<FieldLabel htmlFor="raise-password">Your password</FieldLabel>
+								<PasswordInput
+									id="raise-password"
+									autoComplete="current-password"
+									value={password}
+									onChange={(e) => setPassword(e.target.value)}
+								/>
+								<FieldDescription>
+									Raising a cap asks you to sign in again when your last sign-in
+									was over 5 minutes ago
+								</FieldDescription>
+							</Field>
+						) : (
+							<p className="text-muted-foreground text-sm">
+								You signed in within the last 5 minutes, so no fresh sign-in.
+							</p>
 						))}
-						To stop that, take it out of their job first
-						{alt ? `, or send this agent to ${alt.connection} instead` : ""}.
-					</Note>
-				)}
-				<Field>
-					<FieldLabel htmlFor="raise-password">Your password</FieldLabel>
-					<PasswordInput
-						id="raise-password"
-						autoComplete="current-password"
-						value={password}
-						onChange={(e) => setPassword(e.target.value)}
-					/>
-					<FieldDescription>
-						Showing a Cloud destination more asks you to sign in again.
-					</FieldDescription>
-				</Field>
-				{signInFailed && (
-					<p role="alert" className="text-destructive text-sm">
-						{signInFailed}
-					</p>
-				)}
-				{error != null && (
-					<ErrorAlert error={error} title={`${cap.name} didn't change`} />
-				)}
+					{signInFailed && (
+						<p role="alert" className="text-destructive text-sm">
+							{signInFailed}
+						</p>
+					)}
+					{error != null && (
+						<ErrorAlert error={error} title={`${cap.name} didn't change`} />
+					)}
+				</DialogBody>
 				<DialogFooter className="sm:justify-start">
-					{alt && (
+					{alt && !failed && (
 						<Button variant="ghost" onClick={onSendInstead}>
 							Send it to {alt.connection} instead
 						</Button>
 					)}
 					<span className="flex-1" />
-					<Button variant="outline" onClick={onClose}>
+					<Button variant="ghost" onClick={onClose}>
 						Cancel
 					</Button>
-					<Button
-						variant="destructive"
-						disabled={
-							save.isPending || impact.isPending || changes.length === 0
-						}
-						onClick={raise}
-					>
-						Raise {cap.name}
-					</Button>
+					{failed ? (
+						<Button variant="outline" onClick={retry}>
+							Retry
+						</Button>
+					) : (
+						<Button
+							variant="destructive"
+							disabled={!seen || raising || nothing}
+							onClick={raise}
+						>
+							Raise {cap.name}
+						</Button>
+					)}
 				</DialogFooter>
 				{fresh.dialog}
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+/** Every destination the cap is on, each agent that can still send there, and what it gains or why it gains nothing. */
+function Gains({
+	cap,
+	gains,
+	checked,
+	fresh,
+	movedTo,
+}: {
+	cap: Policy;
+	gains: Gain[];
+	checked: string;
+	/** The rows that are new since the person looked. */
+	fresh?: Set<string>;
+	/** The LLM provider an agent sends to by now. */
+	movedTo: (agent: string) => string | null | undefined;
+}) {
+	return (
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead>Destination</TableHead>
+					<TableHead className="whitespace-nowrap">
+						Agents that send there
+					</TableHead>
+					<TableHead>Gain</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{places(cap, gains, checked).map((at) => {
+					const chip = (
+						<DestinationChip
+							name={at.name}
+							kind={at.kind}
+							isPrivate={at.isPrivate}
+						/>
+					);
+					if (!at.rows.length)
+						return (
+							<TableRow key={at.id}>
+								<TableCell>{chip}</TableCell>
+								<TableCell className="text-muted-foreground text-sm">
+									no agent sends there
+								</TableCell>
+								<TableCell className="text-muted-foreground text-sm">
+									nothing until one does
+								</TableCell>
+							</TableRow>
+						);
+					return at.rows.map((g, i) => {
+						const none = gainsNothing(g);
+						const under = [
+							...marks(g, cap.name, movedTo(g.agent_id)),
+							...(fresh && isFresh(fresh, g) ? ["new since you looked"] : []),
+						];
+						return (
+							<TableRow key={`${at.id} ${g.agent_id}`}>
+								<TableCell>
+									{i === 0 ? chip : <span className="sr-only">{at.name}</span>}
+								</TableCell>
+								<TableCell>
+									<AgentChip name={g.agent} />
+									{under.length > 0 && (
+										<span className="block max-w-56 whitespace-normal pl-[18px] text-muted-foreground text-xs">
+											{under.join("; ")}
+										</span>
+									)}
+								</TableCell>
+								<TableCell className="whitespace-normal">
+									<span
+										className={
+											none
+												? "text-muted-foreground text-sm"
+												: g.agent_id === checked
+													? undefined
+													: "text-warning"
+										}
+									>
+										{none
+											? `nothing: ${heldWords(g) || "it gets this already"}`
+											: gainWords(g, { checked: g.agent_id === checked })}
+									</span>
+									{notGained(g).map((line) => (
+										<span
+											key={line}
+											className="block text-muted-foreground text-sm"
+										>
+											{line}
+										</span>
+									))}
+								</TableCell>
+							</TableRow>
+						);
+					});
+				})}
+			</TableBody>
+		</Table>
 	);
 }

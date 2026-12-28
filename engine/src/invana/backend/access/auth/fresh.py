@@ -23,7 +23,12 @@ class ReauthRequired(InvanaError):
     title = "Sign in again to continue"
 
 
+def is_fresh(principal: Principal) -> bool:
+    """Whether ``principal`` signed in within ``FRESH_FOR``."""
+    return principal.auth_time is not None and utcnow() - principal.auth_time <= FRESH_FOR
+
+
 def require_fresh(principal: Principal) -> None:
     """Raise ``ReauthRequired`` unless ``principal`` signed in within ``FRESH_FOR``."""
-    if principal.auth_time is None or utcnow() - principal.auth_time > FRESH_FOR:
+    if not is_fresh(principal):
         raise ReauthRequired("This needs a fresh sign-in: sign in again, then repeat it.")

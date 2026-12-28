@@ -37,6 +37,10 @@ answered ``ok``, and an LLM's tokens::
 
     graph = await pool.guarded(connection, principal, CallRecord(recorder, context))
     await graph.within(world.id).sample("Airport", 25, scope)   # recorded with the World
+
+A tool called by its name (an app's ``call``) is recorded with its arguments'
+names, never their values: of a failure only its kind is kept, as the app's own
+words can repeat what it was sent. The caller still gets those words.
 """
 
 import inspect
@@ -81,6 +85,11 @@ in_conversation: ContextVar[Conversation | None] = ContextVar("in_conversation",
 def _why(error: BaseException) -> str:
     """What a failed call says, for its record."""
     return f"{error.code}: {error.detail}" if isinstance(error, InvanaError) else f"{type(error).__name__}: {error}"
+
+
+def _what_failed(error: BaseException) -> str:
+    """The kind of a failure without its message, which can repeat the values the call was sent."""
+    return f"{error.code}: {error.title}" if isinstance(error, InvanaError) else type(error).__name__
 
 
 class UndeclaredTool(RuntimeError):
@@ -229,7 +238,7 @@ class Guarded:
             return streamed
 
         async def checked(*args: Any, **kwargs: Any) -> Any:
-            return await self._call(t, {"method": name}, named(*args, **kwargs), None, member, *args, **kwargs)
+            return await self._call(t, {"method": name}, named(*args, **kwargs), _why, None, member, *args, **kwargs)
 
         return checked
 
@@ -246,7 +255,16 @@ class Guarded:
             if t is None:
                 raise NotFound(f"{self.connector.manifest.title} offers no tool named {name!r}.")
             return await self._call(
-                t, {"argument_keys": sorted(arguments)}, {}, before, member, name, arguments, *args, **kwargs
+                t,
+                {"argument_keys": sorted(arguments)},
+                {},
+                _what_failed,
+                before,
+                member,
+                name,
+                arguments,
+                *args,
+                **kwargs,
             )
 
         return checked
@@ -256,15 +274,17 @@ class Guarded:
         t: Tool,
         detail: dict[str, Any],
         named: dict[str, str | None],
+        why: Callable[[BaseException], str],
         before: Callable[[], Awaitable[None]] | None,
         member: Any,
         /,
         *args: Any,
         **kwargs: Any,
     ) -> Any:
-        """Check ``t`` (and the LLM it names), run the call, and record it with what it named. ``before`` runs once
-        the check has let the call through and before it is made; what it raises stops the call. Its own parameters
-        are positional only: ``kwargs`` are the connector's, which may use the same names."""
+        """Check ``t`` (and the LLM it names), run the call, and record it with what it named; ``why`` says what is
+        recorded of a failure. ``before`` runs once the check has let the call through and before it is made; what it
+        raises stops the call. Its own parameters are positional only: ``kwargs`` are the connector's, which may use the
+        same names."""
         await self._check(t, detail, named)
         if before is not None:
             await before()
@@ -273,7 +293,7 @@ class Guarded:
             result = await member(*args, **kwargs)
         except Exception as error:
             status = error.status if isinstance(error, InvanaError) else 500
-            await self._record(t, detail, named, status=status, started=started, ok=False, error=_why(error))
+            await self._record(t, detail, named, status=status, started=started, ok=False, error=why(error))
             raise
         await self._record(
             t,

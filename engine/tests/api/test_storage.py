@@ -12,6 +12,7 @@ import boto3
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import update
 
 from invana.backend.access.identity.models import Principal
 from invana.backend.access.record.recorder import AccessContext
@@ -19,7 +20,7 @@ from invana.backend.connectors.connections import Connection
 from invana.backend.connectors.folder import Folder
 from invana.backend.connectors.guard import CallRecord, Guarded
 from invana.backend.connectors.sources.datasets.builtin.s3 import connector as s3
-from invana.backend.connectors.storage import StorageNotSet, ensure_default_storage, storage
+from invana.backend.connectors.storage import StorageNotSet, claim_install_storage, ensure_default_storage, storage
 from invana.backend.core.config import Settings
 from invana.backend.core.errors import Conflict, PermissionDenied
 from tests.api.test_connections import NEO4J, _bearer
@@ -136,37 +137,137 @@ def test_a_person_picks_their_own_storage_and_files_round_trip_through_its_switc
     assert {("update_files", "ok"), ("delete_files", "ok")} <= calls
 
 
+@pytest.fixture
+def install(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Settings:
+    """The app's settings, with the tests' store as the install's own."""
+    settings: Settings = client.app.state.settings  # type: ignore[attr-defined]
+    monkeypatch.setattr(settings, "storage_url", STORE["endpoint_url"])
+    monkeypatch.setattr(settings, "storage_bucket", BUCKET)
+    monkeypatch.setattr(settings, "storage_access_key", STORE["access_key_id"])
+    monkeypatch.setattr(settings, "storage_secret_key", SecretStr(STORE["secret_access_key"]))
+    return settings
+
+
+def _start(client: TestClient, user_id: uuid.UUID) -> str | None:
+    """Give the user their default storage, as a sign-in does; its id when one was made."""
+    state = client.app.state  # type: ignore[attr-defined]
+
+    async def go() -> str | None:
+        async with state.database.session() as session:
+            made = await ensure_default_storage(session, state.secret_box, user_id)
+        return str(made.id) if made else None
+
+    return client.portal.call(go)  # type: ignore[union-attr]
+
+
 def test_each_person_starts_with_default_storage_and_a_choice_of_none_is_kept(
-    client: TestClient, add_user: Callable[..., Account], settings: Settings
+    client: TestClient, add_user: Callable[..., Account]
 ) -> None:
     account = add_user("grace")
     owner = _bearer(client, account)
-    user_id = uuid.UUID(client.get("/api/auth/me", headers=owner).json()["id"])
-    state = client.app.state  # type: ignore[attr-defined]
-    bundled = settings.model_copy(
-        update={
-            "storage_url": STORE["endpoint_url"],
-            "storage_access_key": STORE["access_key_id"],
-            "storage_secret_key": SecretStr(STORE["secret_access_key"]),
-        }
-    )
+    user_id = _principal(client, account).user_id
 
-    def start() -> tuple[str, str] | None:
-        async def go() -> tuple[str, str] | None:
-            async with state.database.session() as session:
-                made = await ensure_default_storage(session, state.secret_box, bundled, user_id)
-            return (made.name, made.config["prefix"]) if made else None
-
-        return client.portal.call(go)  # type: ignore[union-attr]
-
-    first, again = start(), start()
+    first, again = _start(client, user_id), _start(client, user_id)
     picked = client.get("/api/storage", headers=owner).json()
     client.put("/api/storage", json={"connection_id": None}, headers=owner)
-    after_none = start()
+    after_none = _start(client, user_id)
     kept = client.get("/api/storage", headers=owner).json()
 
-    assert (first, again, after_none) == (("invana-storage", f"users/{user_id}"), None, None)
-    assert picked["connection"]["name"] == "invana-storage" and kept["connection"] is None
+    assert first is not None and (again, after_none) == (None, None)
+    assert picked["connection"] == {"id": first, "name": "invana-storage"} and kept["connection"] is None
+
+
+@pytest.mark.usefixtures("bucket", "install")
+def test_default_storage_reaches_only_its_owners_files_and_cannot_be_aimed_elsewhere(
+    client: TestClient, add_user: Callable[..., Account]
+) -> None:
+    ada, grace = add_user("ada"), add_user("grace")
+    headers = _bearer(client, ada)
+    mine = _start(client, _principal(client, ada).user_id)
+    _start(client, _principal(client, grace).user_id)
+    _files(client, _principal(client, grace))(lambda f: f.create_file("loads/1/pay.csv", _chunks(b"name\nGrace\n")))
+    _files(client, _principal(client, ada))(lambda f: f.create_file("loads/2/mine.csv", _chunks(b"name\nAda\n")))
+    url = f"/api/connections/{mine}"
+
+    aimed = [
+        client.patch(url, json={"config": config}, headers=headers)
+        for config in ({"prefix": ""}, {"prefix": None}, {"bucket": "another"}, {"endpoint_url": "http://elsewhere"})
+    ]
+    renamed = client.patch(url, json={"name": "files"}, headers=headers)
+    listed = client.get(f"{url}/datasets", headers=headers).json()
+    theirs = client.get(f"{url}/rows", params={"dataset": "loads/1/pay.csv"}, headers=headers)
+
+    assert [r.status_code for r in aimed] == [422] * 4
+    assert "this install provides" in aimed[0].json()["detail"]
+    assert renamed.status_code == 200 and renamed.json()["name"] == "files"
+    assert renamed.json()["install_storage"] and renamed.json()["config"] == {}  # neither address nor key ID is told
+    assert [d["name"] for d in listed] == ["loads/2/mine.csv"] and theirs.status_code == 404
+
+
+@pytest.mark.usefixtures("bucket")
+def test_the_next_start_takes_back_default_storage_made_before_and_leaves_a_persons_own(
+    client: TestClient, add_user: Callable[..., Account], install: Settings
+) -> None:
+    ada, grace = add_user("ada"), add_user("grace")
+    state = client.app.state  # type: ignore[attr-defined]
+    held = STORE | {"bucket": BUCKET}
+
+    def make(account: Account, name: str, config: dict[str, Any]) -> str:
+        body = {"name": name, "kind": "s3", "config": held | config}
+        return client.post("/api/connections", json=body, headers=_bearer(client, account)).json()["id"]
+
+    cleared = make(ada, "invana-storage", {"prefix": ""})
+    moved = make(grace, "renamed", {"bucket": "another", "endpoint_url": "http://elsewhere", "access_key_id": "x"})
+    second = make(grace, "whole-bucket", {"prefix": ""})
+    own = make(ada, "own", {"secret_access_key": "their-own", "bucket": "flights"})
+
+    async def as_before() -> None:
+        async with state.database.session() as session:
+            await session.execute(update(Connection).values(install_storage=None))
+
+    async def claim() -> int:
+        async with state.database.session() as session:
+            return await claim_install_storage(session, state.secret_box, install)
+
+    client.portal.call(as_before)  # type: ignore[union-attr]
+    unopened = client.get(f"/api/connections/{cleared}/datasets", headers=_bearer(client, ada))
+    unedited = client.patch(
+        f"/api/connections/{cleared}", json={"config": {"prefix": "y"}}, headers=_bearer(client, ada)
+    )
+    claimed, again = client.portal.call(claim), client.portal.call(claim)  # type: ignore[union-attr]
+    found = {
+        c["id"]: (c["install_storage"], c["has_secrets"], c["config"].get("bucket"))
+        for account in (ada, grace)
+        for c in client.get("/api/connections", headers=_bearer(client, account)).json()
+    }
+
+    assert unopened.status_code == unedited.status_code == 409  # closed until the engine has looked at it
+    assert (claimed, again) == (3, 0)
+    assert found == {
+        cleared: (True, False, None),
+        moved: (True, False, None),
+        second: (True, False, None),
+        own: (False, True, "flights"),
+    }
+
+
+@pytest.mark.usefixtures("bucket")
+def test_default_storage_follows_the_installs_key(
+    client: TestClient, add_user: Callable[..., Account], install: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    account = add_user("grace")
+    principal = _principal(client, account)
+    mine = uuid.UUID(_start(client, principal.user_id) or "")
+    files = _files(client, principal)
+    pool = client.app.state.connector_pool  # type: ignore[attr-defined]
+
+    monkeypatch.setattr(install, "storage_secret_key", SecretStr("an-old-key"))
+    before = files(lambda f: f.check())
+    client.portal.call(pool.drop, mine)  # type: ignore[union-attr]  # a restart opens everything anew
+    monkeypatch.setattr(install, "storage_secret_key", SecretStr(STORE["secret_access_key"]))
+    after = files(lambda f: f.check())
+
+    assert (before.ok, after.ok) == (False, True)
 
 
 @pytest.mark.usefixtures("bucket")

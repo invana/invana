@@ -52,6 +52,7 @@ import {
 	useSavePolicy,
 	useSealedFilters,
 } from "./queries";
+import { gainsNothing } from "./raising";
 import { ToolsEditor } from "./ToolsEditor";
 
 const TABS: { key: PolicyTab; label: string }[] = [
@@ -82,10 +83,13 @@ export function PolicyPage() {
 
 /** Who would get more, in words: `case-assistant at anthropic-main: Case.title, cases/**`. */
 function gained(g: Gain): string {
-	const fields = g.more_fields
-		? [...g.fields, `${g.more_fields} more fields`]
-		: g.fields;
-	return `${g.agent} at ${g.destination}: ${[...fields, ...g.paths, ...g.tools].join(", ")}`;
+	const what = [
+		...g.fields.map((f) => f.target),
+		...(g.more_fields ? [`${g.more_fields} more fields`] : []),
+		...new Set(g.paths.map((p) => p.path)),
+		...g.tools,
+	];
+	return `${g.agent} at ${g.destination}: ${what.join(", ")}`;
 }
 
 function Loaded({ policy }: { policy: Policy }) {
@@ -102,8 +106,8 @@ function Loaded({ policy }: { policy: Policy }) {
 	const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
 	const sealed = (useSealedFilters(draft).data ?? []).length > 0; // the engine refuses it: policy.invalid
 	const edit = policy.builtin ? undefined : setDraft;
-	const impact = useImpact(policy.id, draft, dirty);
-	const gains = (impact.data ?? []).filter((g) => !g.nothing); // a row that gains nothing lets nothing through
+	const impact = useImpact(policy.id, draft, { enabled: dirty });
+	const gains = (impact.data?.gains ?? []).filter((g) => !gainsNothing(g)); // a row that gains nothing lets nothing through
 	const save = useSavePolicy(policy.id);
 	const create = useCreatePolicy();
 	const fresh = useFreshSignIn();

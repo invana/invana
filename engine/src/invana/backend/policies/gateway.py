@@ -57,13 +57,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from invana.backend.connectors.connections import Connection
 from invana.backend.core.db import Database
-from invana.backend.core.errors import ValidationFailed
+from invana.backend.core.errors import PermissionDenied, ValidationFailed
 from invana.backend.core.logging import get_logger
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.policies.compiled import FileAccess, Reach, compile_reach, load_policy
 from invana.backend.policies.destinations import is_private, private_networks
-from invana.backend.policies.errors import FieldRefused, Leak, LogUnavailable, NoCap, NoJob, PathRefused, Refused
+from invana.backend.policies.errors import (
+    FieldRefused,
+    Leak,
+    LogUnavailable,
+    NoCap,
+    NoJob,
+    PathRefused,
+    Refused,
+    ToolDenied,
+)
 from invana.backend.policies.models import (
     AttachedAs,
     Level,
@@ -95,6 +104,13 @@ def _held(value: str) -> bool:
 def _word(value: str) -> re.Pattern[str]:
     """``value`` as a whole word, so ``42`` is not found inside ``1427``."""
     return re.compile(rf"(?<!\w){re.escape(value)}(?!\w)")
+
+
+def _refusing_cap(refused: Refused | None) -> uuid.UUID | None:
+    """The cap that ``refused`` the step, whatever kind of step it is; None when a cap did not, or none is attached."""
+    if refused is None or refused.extra.get("side") != "cap" or "policy_id" not in refused.extra:
+        return None
+    return uuid.UUID(refused.extra["policy_id"])
 
 
 def stand_in_kind(target: str) -> str:
@@ -452,13 +468,10 @@ class Gateway:
         for store_id, path in sorted(self.read, key=str):
             found = reach.path(store_id, path)
             if found.access is FileAccess.NONE:
-                side = found.limited_by or "cap"
-                policy = reach.cap if side == "cap" else reach.job
                 error = PathRefused(
                     f"This conversation has read {path}, and {destination.name} may not read it, so nothing more is "
                     "sent there.",
-                    side=side,
-                    policy=policy.name if policy else None,
+                    **reach.blame("job" if found.limited_by == "job" else "cap"),
                     target=path,
                 )
                 await self._refuse(kind, destination, name, error, sent)
@@ -470,13 +483,10 @@ class Gateway:
             type_name, prop = target.rsplit(".", 1)
             found = reach.field(type_name, prop)
             if found.level is not Level.READABLE:
-                side = found.limited_by or "cap"
-                policy = reach.cap if side == "cap" else reach.job
                 error = FieldRefused(
                     f"This conversation was sent {target}, and {destination.name} may not read it, so nothing more is "
                     "sent there.",
-                    side=side,
-                    policy=policy.name if policy else None,
+                    **reach.blame("job" if found.limited_by == "job" else "cap"),
                     target=target,
                 )
                 await self._refuse(kind, destination, name, error, sent)
@@ -503,6 +513,7 @@ class Gateway:
                         f"This conversation has read {held}, and {reader} may read {path} but not {held}, so {path} "
                         "is not written.",
                         side="cap",
+                        policy_id=cap.id,
                         policy=cap.name,
                         target=held,
                     )
@@ -521,6 +532,7 @@ class Gateway:
         beside: str = "",
         refused: Refused | None = None,
         via: Connection | None = None,
+        rows: int | None = None,
     ) -> uuid.UUID:
         step_id = uuid.uuid7()
         try:
@@ -538,7 +550,7 @@ class Gateway:
                         connection_id=destination.id if destination else None,
                         name=name,
                         job_policy_id=reach.job.id if reach.job else None,
-                        cap_policy_id=reach.cap.id if reach.cap else None,
+                        cap_policy_id=_refusing_cap(refused) or (reach.cap.id if reach.cap else None),
                         private=False
                         if self.outside
                         else self._private.get((via or destination).id)
@@ -547,6 +559,7 @@ class Gateway:
                         state=StepState.REFUSED if refused else StepState.OPEN,
                         refusal=refused.code if refused else None,
                         refusal_detail={"detail": refused.detail, **refused.extra} if refused else None,
+                        rows=rows,
                     )
                 )
                 await session.flush()
@@ -602,14 +615,16 @@ class Gateway:
         sent: str = "",
         *,
         via: Connection | None = None,
+        rows: int | None = None,
     ) -> None:
-        """Write ``error`` as a refused step without raising it: part of a call was refused, and the rest goes on."""
+        """Write ``error`` as a refused step without raising it: part of a call was refused, and the rest goes on.
+        ``rows``: 0 for a listing, which tells a refused folder from a refused file."""
         reach = await self.reach(via or destination)
         if not error.extra.get("side"):
             side = {"access.no_job": "job", "access.no_cap": "cap"}.get(error.code)
-            policy = reach.cap if side == "cap" else reach.job
-            error.extra |= {k: v for k, v in {"side": side, "policy": policy.name if policy else None}.items() if v}
-        await self._write(kind, destination, name, reach, {}, {}, sent, refused=error, via=via)  # what it tried
+            blamed = reach.blame("cap" if side == "cap" else "job")
+            error.extra |= {k: str(v) for k, v in (blamed | {"side": side}).items() if v}
+        await self._write(kind, destination, name, reach, {}, {}, sent, refused=error, via=via, rows=rows)
         error.recorded = True
 
     async def refuse(
@@ -625,6 +640,15 @@ class Gateway:
         """Write ``error`` as a refused step, with what it tried to send, then raise it."""
         await self._refuse(kind, destination, name, error, sent, via=via)
 
+    async def switched_off(
+        self, step_id: uuid.UUID, error: PermissionDenied, destination: Connection, name: str, *, took_ms: float
+    ) -> None:
+        """Close as refused an open step that the connection's switches stopped before it was sent."""
+        refused = ToolDenied(
+            error.detail, side="settings", target=f"{destination.name}.{name}", connection_id=destination.id
+        )
+        await self.settle(step_id, StepState.REFUSED, took_ms=took_ms, refused=refused)
+
     async def settle(
         self,
         step_id: uuid.UUID,
@@ -638,13 +662,15 @@ class Gateway:
         stand_ins: dict[str, int] | None = None,
         readable: dict[str, list[str]] | None = None,
         refused: Refused | None = None,
+        unsent: bool = False,
     ) -> None:
         """Close a step: sent or failed, with its tokens, time and, for a query or a list, its rows; a sent step adds
         to the day's roll-up, and a sent file read to what the session holds. ``values``: the fields a query sent the
         LLM values of, at their level, with ``stand_ins`` the values sent as stand-ins; a Readable one the session
         holds from then on. ``readable``: the values themselves of those Readable fields, kept with the step's text
         and cleared with it. ``refused``: what refused a step that was open (a tool that refused its own call), written
-        as its refusal and marked recorded."""
+        as its refusal and marked recorded. ``unsent``: the step failed before it was let through, so its text is
+        emptied; empty says nothing left, where no text says it was cleared."""
         connection_id, fields = self._fields.pop(step_id, (None, {}))
         fields = fields | (values or {})
         reading = self._reading.pop(step_id, None)
@@ -670,10 +696,14 @@ class Gateway:
                         if refused
                         else {}
                     ),
+                    **({"cap_policy_id": cap_id} if (cap_id := _refusing_cap(refused)) else {}),
                 )
             )
             if refused is not None:
                 refused.recorded = True
+            if unsent:
+                emptied = update(StepText).where(StepText.step_id == step_id)
+                await session.execute(emptied.values(text=self.box.encrypt({"text": ""})))
             if values:
                 sent = insert(StepField).values(self._field_rows(step_id, values, stand_ins or {}))
                 await session.execute(

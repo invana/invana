@@ -265,7 +265,8 @@ export function useSaveConnection() {
 			id?: string;
 			name: string;
 			kind: string;
-			config: Values;
+			/** Left out, the settings stay as they are. */
+			config?: Values;
 			/** A finished sign-in whose tokens the connection takes. */
 			oauthPendingId?: string | null;
 			/** A new connection starts with every tool that writes switched off. */
@@ -287,7 +288,7 @@ export function useSaveConnection() {
 							body: {
 								name: input.name,
 								kind: input.kind,
-								config: input.config,
+								config: input.config ?? {},
 								oauth_pending_id: input.oauthPendingId,
 								read_only: input.readOnly ?? false,
 							},

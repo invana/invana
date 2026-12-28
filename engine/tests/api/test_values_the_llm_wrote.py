@@ -4,6 +4,7 @@ stand-in as an argument's name, and of a call that still waits for approval.
 Runs against a real MCP server the test starts, the test Postgres and, for the values, the test Neo4j's two airports.
 """
 
+import json
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -13,10 +14,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from invana.backend.access.identity.models import Principal, User
+from invana.backend.access.record.recorder import AccessContext, AccessEvent
 from invana.backend.ai import mcp_tools
 from invana.backend.ai.sessions import Session
 from invana.backend.ai.tools.registry import ToolRun, call
 from invana.backend.connectors.connections import Connection
+from invana.backend.connectors.guard import CallRecord
 from invana.backend.core.secrets import SecretBox
 from invana.backend.graphs.graphs import Graph
 from invana.backend.policies.gateway import Gateway, clear_texts
@@ -143,17 +146,26 @@ def test_the_readable_values_a_conversation_was_sent_are_cleared_with_its_text(b
     assert cleared == {}
 
 
-def test_a_stand_in_as_an_arguments_name_leaves_as_the_value_its_level_says(booking: Booking) -> None:
-    async def turn() -> None:
+def test_a_stand_in_as_an_arguments_name_leaves_as_it_is_and_no_value_reaches_the_access_record(
+    booking: Booking,
+) -> None:
+    async def turn() -> list[str]:
         run, offer = await booking.run()
+        state = booking.client.app.state  # type: ignore[attr-defined]
+        run.record = CallRecord(state.access_recorder, AccessContext("POST", "/assistant", "test"))
         token = run.gate.stand_ins.token("Air.airport.name", "Dublin")
         await mcp_tools.call(run, offer, {"code": "BA1", token: "x"})
+        async with run.database.session() as session:
+            events = await session.scalars(select(AccessEvent).where(AccessEvent.tool == offer.tool))
+            return [json.dumps(e.detail) for e in events]
 
-    booking.client.portal.call(turn)
+    recorded = booking.client.portal.call(turn)
     [detail] = booking.calls()
 
-    assert [(f["target"], f["level"]) for f in detail["fields"]] == [("Air.airport.name", "readable")]
-    assert '"Dublin"' in detail["sent"] and "AIRPORT_NAME_1" not in detail["sent"]
+    assert [(f["target"], f["level"]) for f in detail["fields"]] == [("Air.airport.name", "masked")]
+    assert "AIRPORT_NAME_1" in detail["sent"] and "Dublin" not in detail["sent"]
+    assert any("AIRPORT_NAME_1" in d for d in recorded)
+    assert not any("Dublin" in d for d in recorded)
 
 
 def test_a_call_that_waits_for_approval_shows_nothing_as_sent_until_it_is_approved(
