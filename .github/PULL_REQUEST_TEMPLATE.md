@@ -1,14 +1,14 @@
-<!-- Fill every section; write "n/a — why" instead of deleting one. Standard: the invana-sdlc `pr-authoring` skill.
+<!-- Fill every section; write "n/a — why" instead of deleting one.
      Title: a conventional commit (`feat(studio): …`). Say what changed, never which project it belongs to. -->
 
 ## Summary
 
 <!-- One or two lines: what this PR does and why. Stacked? Say the merge order first ("Merge #N first"). -->
 
-## Spec
+## Why
 
-<!-- The spec this implements (rule 0): its path in the spec docs repo and the story IDs, e.g.
-specs/products/model/spec.md · MD-TM-3. "n/a — why" for chores and fixes without one. -->
+<!-- What a person can do now, or what went wrong before, in plain words; the issue, if there is one.
+"n/a — why" for chores. -->
 
 ## Type
 

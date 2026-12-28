@@ -8,6 +8,4 @@ what comes back into datasets a load reads. Its first kind, ``web-pages``, is ``
     sets.py     page sets, fetches and their datasets, kept in the connection's own folder
     routes.py   the page set routes, registered through ``invana.extensions``
     kinds.py    the ``web.propose`` skill and its ``page_set.*`` proposal kinds, through ``invana.tools``
-
-The design: specs/connectors/web/README.md in invana-product-docs.
 """

@@ -1,7 +1,7 @@
 /**
  * Every problem the engine can answer, as Studio shows it: its tone and its fix, by the engine's `code` (and the
- * `side` of an access refusal), as `specs/core/studio/exceptions.md` lists them. This is the one place a code is
- * worded; a page shows `problemAlert(problem)` where the person works and answers the fix's action id.
+ * `side` of an access refusal). This is the one place a code is worded; a page shows `problemAlert(problem)` where the
+ * person works and answers the fix's action id.
  *
  *     const alert = problemAlert({ code: "assistant.no_llm", detail: "No LLM is picked…" });
  *     <AlertBlock spec={alert} onAction={(_, id) => fix(String(id))} />
