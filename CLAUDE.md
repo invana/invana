@@ -15,7 +15,6 @@ The ontology-governed operating system for humans and AI agents. The person who 
 ## Architecture
 
 - **Monorepo**: `engine/` (Python 3.14, package `invana`: `api` · `backend` · `cli`) + `studio/` (React 19 + TypeScript) + `connectors/graphdb/` (one pip package per graph DB)
-- **Specs**: spec docs and designs live in the private `invana-product-docs` repo — the code map and build order too. Build only a feature tagged `edition: open-source`; an untagged feature is enterprise and is never built here
 - **Distribution**: `pip install invana` (core) + `pip install invana-neo4j` (per connector) + Docker images
 - **CLI**: `invana start`, `invana migrate`, `invana version`
 
@@ -43,7 +42,7 @@ what Invana does for its users is `README.md` › *Core features*.
 | Length | Concise. No preamble, no recap of what was asked, no restating what a table already shows. |
 | Explanations | Only when asked. Don't explain reasoning, trade-offs, or background unless the request calls for it ("why", "explain", "learn more"). |
 | Prose | Use it only where a table genuinely can't carry the meaning — a real trade-off, a risk, a decision that needs a caveat. Then keep it to a line or two. |
-| Design content | A design decision belongs in its spec doc in `invana-product-docs`, never in this repo. Until Ravi asks for that write, the reply carries it. |
+| Design content | A design decision is never written in this repo. Until Ravi asks for it to be written down, the reply carries it. |
 | Data shapes | Whenever describing entities, columns, endpoints, enums, or config — table it, so the structure is visible at a glance. |
 | Diagrams | User flows and journeys get **mermaid** diagrams in the doc, not prose walkthroughs. |
 
@@ -55,7 +54,7 @@ tokens may live in `@invana-studio/ui`. Graph rendering is `@invana/canvas` alon
 
 ## Rules
 
-0. **Decisions live in spec docs** in `invana-product-docs`, never in this repo.
+0. **Decisions are written down before the code**, and never in this repo.
 1. **No code without complete implementation design decisions**, written down first (rule 0).
 2. **When in doubt, ask — with a recommendation:** the options, your pick and why.
 3. make the development setup work across operating systems for seamless community developer contributions. 
