@@ -1,12 +1,14 @@
 /**
  * A World as the World dialog edits it: every tab writes one `Draft`, and the
- * dialog sends it whole, to save it or to have the engine count it.
+ * dialog sends it whole, to preview or create it or to have the engine count it.
  *
  * | Export | Is |
  * |---|---|
  * | `Draft` | the form: names, models, hidden types, fields, window, box, regions, conditions, neighbourhood |
  * | `draftOf` | a stored World as a draft, or an empty one |
- * | `bodyOf` | a draft as the body the engine takes (create, change or preview) |
+ * | `bodyOf` | a draft as the body the engine takes (create or preview) |
+ * | `previewOf` | a draft as the engine can count it, without the stored filters that use something gone |
+ * | `changesOf` | the parts of a draft that differ from the stored World, as the change to save |
  * | `shownTypes` | the node and edge types a draft shows: its seen models' active types, less the hidden |
  */
 import type { Condition } from "@invana/forms";
@@ -15,6 +17,7 @@ import type {
 	ModelInfo,
 	WorldField,
 	WorldInput,
+	WorldPatch,
 	WorldSummary,
 } from "./queries";
 
@@ -135,6 +138,83 @@ export function bodyOf(d: Draft): WorldInput {
 		include_missing: d.includeMissing,
 		conditions: d.conditions,
 		neighbourhood: d.neighbourhood,
+	};
+}
+
+/**
+ * What saving `d` over `world` changes. A part left as it was is not sent, so
+ * the engine keeps what of it is gone from the model, which a draft does not
+ * hold, and the World goes on refusing reads until that part is changed.
+ */
+export function changesOf(world: WorldSummary, d: Draft): WorldPatch {
+	const was = bodyOf(draftOf(world));
+	const now = bodyOf(d);
+	const differs = (part: keyof WorldInput) =>
+		JSON.stringify(was[part]) !== JSON.stringify(now[part]);
+	const parts = [
+		"name",
+		"description",
+		"models",
+		"hidden",
+		"fields",
+		"regions",
+		"include_missing",
+		"conditions",
+	] as const;
+	return {
+		...Object.fromEntries(parts.filter(differs).map((p) => [p, now[p]])),
+		...((differs("window_from") || differs("window_to")) && {
+			set_window: true,
+			window_from: now.window_from,
+			window_to: now.window_to,
+		}),
+		...(differs("bbox") && { set_bbox: true, bbox: now.bbox }),
+		...(differs("neighbourhood") && {
+			set_neighbourhood: true,
+			neighbourhood: now.neighbourhood,
+		}),
+	} as WorldPatch;
+}
+
+/** The properties a condition reads, through its All and Any groups. */
+const readBy = (c: Condition): string[] =>
+	"all" in c
+		? c.all.flatMap(readBy)
+		: "any" in c
+			? c.any.flatMap(readBy)
+			: [c.property];
+
+/**
+ * `d` as the engine can count it. A stored filter that uses something gone
+ * (`broken`, as `Model.type.property`) stays in the draft, so that saving keeps
+ * it, but the engine refuses to count it: one left as stored is taken out here.
+ */
+export function previewOf(
+	d: Draft,
+	world: WorldSummary | undefined,
+	broken: string[],
+): WorldInput {
+	const body = bodyOf(d);
+	if (!world || !broken.length) return body;
+	const was = bodyOf(draftOf(world));
+	const same = (a: unknown, b: unknown) =>
+		JSON.stringify(a) === JSON.stringify(b);
+	const gone = (type: string, c: Condition) =>
+		readBy(c).some((p) => broken.includes(`${type}.${p}`));
+	const n = body.neighbourhood;
+	return {
+		...body,
+		conditions: Object.fromEntries(
+			Object.entries(d.conditions).filter(
+				([type, c]) => !(same(c, was.conditions?.[type]) && gone(type, c)),
+			),
+		),
+		neighbourhood:
+			n &&
+			same(n, was.neighbourhood) &&
+			(!n.via.length || (n.seed.where && gone(n.seed.type, n.seed.where)))
+				? null
+				: n,
 	};
 }
 

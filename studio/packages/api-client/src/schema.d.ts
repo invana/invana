@@ -11983,6 +11983,9 @@ export interface components {
 		 *
 		 *     The window, box and neighbourhood are replaced whole: send both window ends (or none), the whole box (or none)
 		 *     and the whole neighbourhood (or none).
+		 *
+		 *     A filter that uses something the active versions no longer have is kept, and reads stay refused, until the save
+		 *     chooses another for that type, or sends ``drop_gone``.
 		 */
 		WorldPatch: {
 			/** Name */
@@ -12028,6 +12031,11 @@ export interface components {
 			 * @default false
 			 */
 			set_neighbourhood: boolean;
+			/**
+			 * Drop Gone
+			 * @default false
+			 */
+			drop_gone: boolean;
 		};
 		/**
 		 * WorldPreview

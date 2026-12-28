@@ -12,10 +12,16 @@
  * type, a neighbourhood's seeds and members) and refuses one that does not fit,
  * shown above the footer. Nothing is saved until Save.
  *
+ * Where a publish took away something the World filters on (`broken`), a save
+ * keeps it unless another filter is chosen for that type, or "Remove the filters
+ * that use what is gone" is ticked.
+ *
  * Given a `seed` (a node right-clicked in Explore), it opens on Neighbourhood
  * with that node as the seed; given `onSaved`, saving hands over the new name
  * instead of opening the World's page.
  */
+
+import { Checkbox, Label } from "@invana/forms";
 import {
 	Button,
 	Dialog,
@@ -49,9 +55,11 @@ import { WorldNeighbourhoodTab } from "./WorldNeighbourhoodTab";
 import { WorldPlaceTab } from "./WorldPlaceTab";
 import {
 	bodyOf,
+	changesOf,
 	type Draft,
 	draftAround,
 	draftOf,
+	previewOf,
 	shownTypes,
 	type WorldSeed,
 } from "./worldDraft";
@@ -61,6 +69,7 @@ type Tab = "models" | "place" | "conditions" | "neighbourhood";
 export function WorldDialog({
 	graph,
 	world,
+	broken = [],
 	seed,
 	open,
 	onOpenChange,
@@ -69,6 +78,8 @@ export function WorldDialog({
 	graph: string;
 	/** The World to edit; left out, the modal creates one. */
 	world?: WorldSummary;
+	/** What the World filters on that the published models no longer have. */
+	broken?: string[];
 	/** A new World grows from this node, and the modal opens on Neighbourhood. */
 	seed?: WorldSeed;
 	open: boolean;
@@ -83,6 +94,7 @@ export function WorldDialog({
 	const [draft, setDraft] = useState<Draft>(() =>
 		seed ? draftAround(seed) : draftOf(world),
 	);
+	const [dropGone, setDropGone] = useState(false);
 	const update = (patch: Partial<Draft>) =>
 		setDraft((now) => ({ ...now, ...patch }));
 
@@ -90,7 +102,7 @@ export function WorldDialog({
 	const shown = shownTypes(draft, published);
 	const candidates = useFieldCandidates(graph, draft.models);
 	const body = bodyOf(draft);
-	const preview = useWorldPreview(graph, body);
+	const preview = useWorldPreview(graph, previewOf(draft, world, broken));
 	const totals = useRecordCounts(graph);
 	const edgeTotals = useEdgeCounts(graph, "default");
 
@@ -125,10 +137,8 @@ export function WorldDialog({
 						op: "change",
 						world: world.name,
 						body: {
-							...body,
-							set_window: true,
-							set_bbox: true,
-							set_neighbourhood: true,
+							...changesOf(world, draft),
+							...(dropGone && { drop_gone: true }),
 						},
 					}
 				: { op: "create", body },
@@ -208,6 +218,21 @@ export function WorldDialog({
 						</TabsContent>
 					</DialogBody>
 				</Tabs>
+				{broken.length > 0 && (
+					<div className="flex min-h-7 flex-wrap items-center gap-2">
+						<Checkbox
+							id="drop-gone"
+							checked={dropGone}
+							onCheckedChange={(on) => setDropGone(on === true)}
+						/>
+						<Label htmlFor="drop-gone">
+							Remove the filters that use what is gone: {broken.join(", ")}
+						</Label>
+						<p className="w-full text-muted-foreground text-sm">
+							The counts here leave out what is gone.
+						</p>
+					</div>
+				)}
 				{(preview.error || edit.error) && (
 					<div>
 						<ProblemAlert error={edit.error ?? preview.error} />

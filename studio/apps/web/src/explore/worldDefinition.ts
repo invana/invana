@@ -175,7 +175,7 @@ export function worldDefinition(
 					kind: "broken",
 					title: `${world.broken.join(", ")} ${world.broken.length === 1 ? "is" : "are"} gone`,
 					message:
-						"after a publish. Every read in this World is refused until a field is picked again.",
+						"after a publish. Every read in this World is refused until the World is changed.",
 				}
 			: undefined,
 		sees: {

@@ -17,10 +17,11 @@ database::
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import Float, ForeignKey, Text, UniqueConstraint, delete, select, text
+from sqlalchemy import ColumnElement, Enum, Float, ForeignKey, Text, UniqueConstraint, delete, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,9 +35,20 @@ from invana.backend.ontology.errors import WorldInvalid
 from invana.backend.ontology.models.base import Content, Model
 from invana.backend.ontology.models.hierarchy import ancestors
 from invana.backend.ontology.models.store import actives, list_models
-from invana.backend.ontology.scope.conditions import CONDITION, Condition, WorldCondition, check_condition
-from invana.backend.ontology.scope.fields import FieldIn, FieldOut, WorldField, check_fields
-from invana.backend.ontology.scope.neighbourhood import NeighbourhoodIn, check_neighbourhood, neighbourhood_out
+from invana.backend.ontology.scope.conditions import (
+    CONDITION,
+    Condition,
+    WorldCondition,
+    check_condition,
+    read_properties,
+)
+from invana.backend.ontology.scope.fields import FieldIn, FieldKind, FieldOut, WorldField, check_fields
+from invana.backend.ontology.scope.neighbourhood import (
+    NeighbourhoodIn,
+    check_neighbourhood,
+    neighbourhood_out,
+    resolved,
+)
 from invana.backend.ontology.stitches import StitchOut, StitchState, list_stitches
 
 DEFAULT_WORLD = "default"
@@ -76,6 +88,35 @@ class WorldHiddenType(Base):
     world_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("worlds.id", ondelete="CASCADE"), primary_key=True)
     model_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ontology_models.id", ondelete="CASCADE"), primary_key=True)
     type_key: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+
+
+class LossKind(StrEnum):
+    """What a publish took from a type a World shows."""
+
+    PLACE = "place"  # the latitude and longitude the World's area is read from
+    CONDITION = "condition"  # the rest: something the type inherited from a parent it no longer has
+    TIME = "time"  # a time or period field
+    REGION = "region"
+    HIDDEN = "hidden"
+
+
+class WorldLoss(Base):
+    """A filter a publish took from a node type a World shows, by lineage key.
+
+    Nothing in the published versions says the type ever had it, so publish keeps it here. The World refuses reads
+    while the type is shown and still without it; changing that part of the World forgets the row.
+    """
+
+    __tablename__ = "world_losses"
+
+    world_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("worlds.id", ondelete="CASCADE"), primary_key=True)
+    model_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ontology_models.id", ondelete="CASCADE"), primary_key=True)
+    type_key: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    kind: Mapped[LossKind] = mapped_column(
+        Enum(LossKind, name="world_loss_kind", values_callable=lambda e: [m.value for m in e]), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(primary_key=True)  # what the refusal names
+    source_key: Mapped[uuid.UUID]  # the parent it came from; the type itself for a place
 
 
 class HiddenType(BaseModel):
@@ -125,6 +166,9 @@ class WorldPatch(BaseModel):
 
     The window, box and neighbourhood are replaced whole: send both window ends (or none), the whole box (or none)
     and the whole neighbourhood (or none).
+
+    A filter that uses something the active versions no longer have is kept, and reads stay refused, until the save
+    chooses another for that type, or sends ``drop_gone``.
     """
 
     name: str | None = None
@@ -142,6 +186,7 @@ class WorldPatch(BaseModel):
     set_window: bool = False  # replace the window with window_from and window_to, either of which may be none
     set_bbox: bool = False  # replace the box with bbox, which may be none
     set_neighbourhood: bool = False  # replace the neighbourhood with neighbourhood, which may be none
+    drop_gone: bool = False  # remove each filter that uses something gone, and accept what publishes took
 
     utc_window = field_validator("window_from", "window_to")(_utc)
 
@@ -274,7 +319,142 @@ async def world_conditions(session: AsyncSession, world: World) -> list[WorldCon
     return list(await session.scalars(select(WorldCondition).where(WorldCondition.world_id == world.id)))
 
 
-async def _scope(session: AsyncSession, world: World) -> tuple[set[uuid.UUID], set[tuple[uuid.UUID, uuid.UUID]]]:
+async def world_losses(session: AsyncSession, world: World) -> list[WorldLoss]:
+    """What publishes have taken from the types ``world`` shows."""
+    return list(await session.scalars(select(WorldLoss).where(WorldLoss.world_id == world.id).order_by(WorldLoss.name)))
+
+
+async def _forget_losses(session: AsyncSession, world: World, *where: ColumnElement[bool]) -> None:
+    await session.execute(delete(WorldLoss).where(WorldLoss.world_id == world.id, *where))
+
+
+def field_group(field: FieldKind) -> LossKind:
+    """Which filter a field is part of: the window's or the regions'."""
+    return LossKind.REGION if field is FieldKind.REGION else LossKind.TIME
+
+
+@dataclass
+class _Gone:
+    """The filters of a World that use something a type it shows no longer has, as stored. They refuse its reads."""
+
+    fields: dict[tuple[str, LossKind], list[WorldField]]  # by Model.type; a period's two ends stay together
+    conditions: dict[str, WorldCondition]  # by Model.type
+    neighbourhood: dict[str, Any] | None
+    absent: list[WorldField | WorldCondition | WorldHiddenType]  # on types that are gone: every save keeps them
+    lost: set[LossKind]  # the time and region filters publishes took, that still refuse reads
+
+
+async def _lost_groups(session: AsyncSession, graph: Graph, world: World) -> set[LossKind]:
+    """Which of the window's and the regions' filters a shown type has lost with a parent it is no longer under."""
+    chains = {
+        (model.id, t.key): {t.key, *(a.key for a in (ancestors(content, t) if t in content.node_types else []))}
+        for model, content in (await lens(session, graph, world)).models
+        for t in [*content.node_types, *content.edge_types]
+    }
+    return {
+        loss.kind
+        for loss in await world_losses(session, world)
+        if loss.kind in (LossKind.TIME, LossKind.REGION)
+        and (chain := chains.get((loss.model_id, loss.type_key))) is not None
+        and loss.source_key not in chain
+    }
+
+
+async def _gone(session: AsyncSession, graph: Graph, world: World) -> _Gone:
+    """What of ``world`` is broken. A filter on a type that is itself gone is not: what its subtypes lose with it is
+    kept by the publish that took it (``WorldLoss``). It is kept as stored all the same, so it applies again if an
+    older version that has the type is published."""
+    content = {m.id: (m, c) for m, c in await actives(session, graph)}
+
+    def shape(model_id: uuid.UUID, key: uuid.UUID) -> tuple[str, set[str]] | None:
+        if model_id not in content:
+            return None
+        model, active = content[model_id]
+        found = next((t for t in [*active.node_types, *active.edge_types] if t.key == key), None)
+        return (f"{model.name}.{found.name}", {p.name for p in found.properties}) if found else None
+
+    absent: list[WorldField | WorldCondition | WorldHiddenType] = [
+        WorldHiddenType(world_id=world.id, model_id=m, type_key=k)
+        for m, k in (await world_sees(session, world))[1]
+        if shape(m, k) is None
+    ]
+    groups: dict[tuple[str, LossKind], list[WorldField]] = {}
+    broken: set[tuple[str, LossKind]] = set()
+    for row in await world_fields(session, world):
+        stored_field = WorldField(
+            world_id=world.id, model_id=row.model_id, type_key=row.type_key, field=row.field, property=row.property
+        )
+        if (found := shape(row.model_id, row.type_key)) is None:
+            absent.append(stored_field)
+            continue
+        key = (found[0], field_group(row.field))
+        groups.setdefault(key, []).append(stored_field)
+        if row.property not in found[1]:
+            broken.add(key)
+    conditions = {}
+    for row in await world_conditions(session, world):
+        found = shape(row.model_id, row.type_key)
+        stored_condition = WorldCondition(
+            world_id=world.id, model_id=row.model_id, type_key=row.type_key, condition=row.condition
+        )
+        if found is None:
+            absent.append(stored_condition)
+        elif not read_properties(CONDITION.validate_python(row.condition)) <= found[1]:
+            conditions[found[0]] = stored_condition
+    stored = world.neighbourhood
+    if stored is not None and not resolved(stored, (await lens(session, graph, world)).models)[1]:
+        stored = None
+    lost = await _lost_groups(session, graph, world)
+    return _Gone({k: v for k, v in groups.items() if k in broken}, conditions, stored, absent, lost)
+
+
+def _replaced(gone: _Gone, patch: WorldPatch) -> tuple[set[tuple[str, LossKind]], set[str]]:
+    """The broken fields and conditions ``patch`` chooses something else for.
+
+    A draft cannot hold a field whose property is gone, so a list without it says nothing about it, and the stored
+    ones sent back choose nothing. A condition is shown to whoever saves: one left out of the list is removed.
+    """
+    fields = {
+        (name, group)
+        for (name, group), rows in gone.fields.items()
+        if not {
+            (f.field, f.property)
+            for f in patch.fields or []
+            if (f"{f.model}.{f.type}", field_group(f.field)) == (name, group)
+        }
+        <= {(r.field, r.property) for r in rows}
+    }
+    conditions = set()
+    if patch.conditions is not None:
+        for name, row in gone.conditions.items():
+            sent = patch.conditions.get(name)
+            if sent is None or sent.model_dump(mode="json") != row.condition:
+                conditions.add(name)
+    return fields, conditions
+
+
+async def _ruled_as(session: AsyncSession, world: World) -> dict[tuple[str, uuid.UUID, uuid.UUID], Any]:
+    """What ``world`` sets on each type, by the kind of loss it answers: what a save is compared by."""
+    found: dict[tuple[str, uuid.UUID, uuid.UUID], Any] = {}
+    for row in await world_conditions(session, world):
+        found[(LossKind.CONDITION, row.model_id, row.type_key)] = row.condition
+    for field in await world_fields(session, world):
+        found.setdefault((field_group(field.field), field.model_id, field.type_key), {})[field.field] = field.property
+    for model_id, key in (await world_sees(session, world))[1]:
+        found[(LossKind.HIDDEN, model_id, key)] = True
+    return found
+
+
+async def _forget_replaced(session: AsyncSession, world: World, before: dict) -> None:
+    """Forget each loss a save chose something for, on the type that lost it: not on the parent it came from."""
+    after = await _ruled_as(session, world)
+    for loss in await world_losses(session, world):
+        key = (loss.kind, loss.model_id, loss.type_key)
+        if before.get(key) != after.get(key):
+            await session.delete(loss)
+
+
+async def world_sees(session: AsyncSession, world: World) -> tuple[set[uuid.UUID], set[tuple[uuid.UUID, uuid.UUID]]]:
     seen = set(await session.scalars(select(WorldModel.model_id).where(WorldModel.world_id == world.id)))
     rows = await session.execute(
         select(WorldHiddenType.model_id, WorldHiddenType.type_key).where(WorldHiddenType.world_id == world.id)
@@ -284,7 +464,7 @@ async def _scope(session: AsyncSession, world: World) -> tuple[set[uuid.UUID], s
 
 async def world_summary(session: AsyncSession, graph: Graph, world: World) -> WorldSummary:
     """``world`` with its models and hidden types by name."""
-    seen, hidden = await _scope(session, world)
+    seen, hidden = await world_sees(session, world)
     content = {m.id: (m, c) for m, c in await actives(session, graph)}
     names = sorted(m.name for m in await list_models(session, graph) if m.id in seen)
     out: list[HiddenOut] = []
@@ -385,52 +565,102 @@ async def create_world(session: AsyncSession, graph: Graph, data: WorldIn) -> Wo
     return world
 
 
+@dataclass
+class _Left:
+    """What of a World is still broken after the choices a save made."""
+
+    neighbourhood: dict[str, Any] | None
+    fields: dict[tuple[str, LossKind], list[WorldField]]
+    conditions: dict[str, WorldCondition]
+    absent: list[WorldField | WorldCondition | WorldHiddenType]
+
+
+async def _reshape(session: AsyncSession, graph: Graph, world: World, patch: WorldPatch, left: _Left) -> None:
+    """Replace what ``world`` sees and filters with what ``patch`` sends, keeping what it leaves out. What is still
+    broken is not checked again: it is put back as stored, or left out with ``drop_gone``."""
+    reshaped = (patch.models, patch.hidden, patch.fields, patch.conditions)
+    if not (any(part is not None for part in reshaped) or patch.set_neighbourhood or patch.drop_gone):
+        return
+    before = await _ruled_as(session, world)
+    current = await world_summary(session, graph, world)
+    models = patch.models if patch.models is not None else current.models
+    hidden = (
+        patch.hidden if patch.hidden is not None else [HiddenType(model=h.model, type=h.type) for h in current.hidden]
+    )
+    hidden_names = {(h.model, h.type) for h in hidden}
+    fields = (
+        patch.fields
+        if patch.fields is not None
+        else [  # kept while their type is still seen and shown
+            FieldIn(model=f.model, type=f.type, field=f.field, property=f.property)
+            for f in current.fields
+            if f.ok and f.model in models and (f.model, f.type) not in hidden_names
+        ]
+    )
+    conditions = (
+        patch.conditions
+        if patch.conditions is not None
+        else {  # kept while their type is still seen and shown
+            name: c
+            for name, c in current.conditions.items()
+            if name.partition(".")[0] in models and tuple(name.split(".", 1)) not in hidden_names
+        }
+    )
+    fields = [f for f in fields if (f"{f.model}.{f.type}", field_group(f.field)) not in left.fields]
+    conditions = {n: c for n, c in conditions.items() if n not in left.conditions}
+    neighbourhood = patch.neighbourhood if patch.set_neighbourhood else current.neighbourhood
+    kept_rule = None if patch.set_neighbourhood else left.neighbourhood
+    if kept_rule is not None and not patch.drop_gone:
+        neighbourhood = None  # put back as stored below
+    elif kept_rule is not None and neighbourhood is not None:
+        try:
+            check_neighbourhood(neighbourhood, (await lens(session, graph, world)).models)
+        except WorldInvalid as error:
+            raise WorldInvalid(
+                f"The neighbourhood cannot stay without what is gone. {error} Choose it again, or switch it off."
+            ) from error
+    await _set_scope(session, graph, world, Shape(models, hidden, fields, conditions, neighbourhood))
+    seen, now_hidden = await world_sees(session, world)
+    broken = (
+        [] if patch.drop_gone else [*(r for group in left.fields.values() for r in group), *left.conditions.values()]
+    )
+    # a model no longer seen takes what was stored for it; a type the save now hides takes its filters
+    session.add_all(r for r in left.absent if r.model_id in seen)
+    session.add_all(r for r in broken if r.model_id in seen and (r.model_id, r.type_key) not in now_hidden)
+    if kept_rule is not None and not patch.drop_gone:
+        world.neighbourhood = kept_rule
+    await session.flush()
+    await _forget_replaced(session, world, before)
+    await _forget_losses(session, world, WorldLoss.model_id.not_in(seen))
+
+
 async def update_world(session: AsyncSession, graph: Graph, name: str, patch: WorldPatch) -> World:
     """Rename a World, change its description, or replace what it sees, hides or filters."""
     world = await get_world(session, graph, name)
+    gone = await _gone(session, graph, world)
+    chosen_fields, chosen_conditions = _replaced(gone, patch)
+    # what stays broken: not checked again, and put back as stored unless ``drop_gone``
+    fields_left = {k: v for k, v in gone.fields.items() if k not in chosen_fields}
+    conditions_left = {k: v for k, v in gone.conditions.items() if k not in chosen_conditions}
     if patch.name is not None:
         world.name = _check_name(patch.name)
     if patch.description is not None:
         world.description = patch.description
-    if patch.set_window:
+    held = set() if patch.drop_gone else {group for _, group in fields_left} | gone.lost
+    emptied = patch.window_from is None and patch.window_to is None
+    if patch.set_window and not (emptied and LossKind.TIME in held):
         world.window_from, world.window_to = patch.window_from, patch.window_to
-    if patch.set_bbox:
+    if patch.set_bbox and patch.bbox != world.bbox:  # the same box sent again leaves a lost place lost
         world.bbox = patch.bbox
-    if patch.regions is not None:
+        await _forget_losses(session, world, WorldLoss.kind == LossKind.PLACE)
+    if patch.regions is not None and (patch.regions or LossKind.REGION not in held):
         world.regions = patch.regions
     if patch.include_missing is not None:
         world.include_missing = patch.include_missing
     _check_bounds(world)
-    reshaped = (patch.models, patch.hidden, patch.fields, patch.conditions)
-    if any(part is not None for part in reshaped) or patch.set_neighbourhood:
-        current = await world_summary(session, graph, world)
-        models = patch.models if patch.models is not None else current.models
-        hidden = (
-            patch.hidden
-            if patch.hidden is not None
-            else [HiddenType(model=h.model, type=h.type) for h in current.hidden]
-        )
-        hidden_names = {(h.model, h.type) for h in hidden}
-        fields = (
-            patch.fields
-            if patch.fields is not None
-            else [  # kept while their type is still seen and shown
-                FieldIn(model=f.model, type=f.type, field=f.field, property=f.property)
-                for f in current.fields
-                if f.ok and f.model in models and (f.model, f.type) not in hidden_names
-            ]
-        )
-        conditions = (
-            patch.conditions
-            if patch.conditions is not None
-            else {  # kept while their type is still seen and shown
-                name: c
-                for name, c in current.conditions.items()
-                if name.partition(".")[0] in models and tuple(name.split(".", 1)) not in hidden_names
-            }
-        )
-        neighbourhood = patch.neighbourhood if patch.set_neighbourhood else current.neighbourhood
-        await _set_scope(session, graph, world, Shape(models, hidden, fields, conditions, neighbourhood))
+    if patch.drop_gone:
+        await _forget_losses(session, world)
+    await _reshape(session, graph, world, patch, _Left(gone.neighbourhood, fields_left, conditions_left, gone.absent))
     await _flush(session, graph, world.name)
     return world
 
@@ -457,7 +687,7 @@ async def lens(session: AsyncSession, graph: Graph, world: World | None) -> Lens
         seen = {m.id for m in await list_models(session, graph)}
         hidden: set[tuple[uuid.UUID, uuid.UUID]] = set()
     else:
-        seen, hidden = await _scope(session, world)
+        seen, hidden = await world_sees(session, world)
     models: list[tuple[Model, Content]] = []
     shown: set[tuple[str, str]] = set()
     hidden_nodes = hidden_edges = 0
