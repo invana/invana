@@ -130,7 +130,7 @@ def signed_in[T](token: str | None, work: Callable[[Acting], Awaitable[T]], comm
         chain = AuthChain([ApiKeyAuth(), JWTAuth(settings)])
         async with database.session() as session:
             principal = await chain.authenticate(session, credential)
-        pool = ConnectorPool(SecretBox(settings.encryption_key), database)
+        pool = ConnectorPool(SecretBox(settings.encryption_key), database, settings)
         record = CallRecord(AccessRecorder(database), context(command))
         try:
             async with database.session() as session:

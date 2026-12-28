@@ -135,7 +135,7 @@ make dev                  # the engine on :8200 and Studio on :8300
 | Studio | <http://localhost:8300> |
 | Engine API | <http://localhost:8200> |
 | Graph database | Neo4j (Cypher) and ArcadeDB (Gremlin) start by default. Memgraph and JanusGraph are Compose profiles, for example `docker compose --profile memgraph up -d`, or both with `--profile extra-dbs` |
-| Storage | S3-compatible (RustFS) on <http://localhost:9000>, bucket `invana-storage`, keys `invana` / `change_this_password`; add it as an S3 connection with that endpoint |
+| Storage | S3-compatible (RustFS) on <http://localhost:9000>, bucket `invana-storage`, keys `invana` / `change_this_password`; every user has a folder of their own in it from their first sign-in, as the connection `invana-storage` |
 | Telemetry | HyperDX, with `docker compose --profile telemetry up -d` |
 | Demo data | [Three demos](demos/README.md): air routes, US air traffic and World Bank indicators, step by step, with stitches between them and a World |
 

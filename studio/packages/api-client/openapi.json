@@ -16892,6 +16892,10 @@
 						"type": "boolean",
 						"title": "Has Secrets"
 					},
+					"install_storage": {
+						"type": "boolean",
+						"title": "Install Storage"
+					},
 					"read_only": {
 						"type": "boolean",
 						"title": "Read Only"
@@ -16956,6 +16960,7 @@
 					"category",
 					"config",
 					"has_secrets",
+					"install_storage",
 					"read_only",
 					"address",
 					"last_check",

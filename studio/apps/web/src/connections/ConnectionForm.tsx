@@ -8,6 +8,7 @@
  * anyway", since a source can be down while it is being set up. A kind that
  * signs in with OAuth shows the sign-in panel, unless its `auth` setting is
  * `key`; unsaved settings are checked and saved with the sign-in it finished.
+ * Storage the install provides has only its name to change.
  *
  * The form is at most 40rem wide, each field with its description under it, in
  * two columns, with Name and the connector's address field across both; on a
@@ -184,7 +185,9 @@ function Fields({
 	onCancel: () => void;
 }) {
 	const words = useProblemWords();
-	const fields = fieldsOf(connector);
+	// The install keeps the settings of the storage it provides.
+	const provided = connection?.install_storage === true;
+	const fields = provided ? [] : fieldsOf(connector);
 	const initial = (f: (typeof fields)[number]) => {
 		const raw = f.secret ? "" : String(connection?.config[f.name] ?? f.initial);
 		if (f.control === "switch") return raw === "true";
@@ -281,7 +284,7 @@ function Fields({
 				id: connection?.id,
 				name,
 				kind: connector.kind,
-				config: config(),
+				config: provided ? undefined : config(),
 				oauthPendingId: connection ? null : pendingId,
 				readOnly: connection ? undefined : Boolean(held.readOnly),
 			},
@@ -290,7 +293,7 @@ function Fields({
 	});
 	const test = () =>
 		check.mutate(
-			connection && (blankSecrets || oauth)
+			connection && (provided || blankSecrets || oauth)
 				? { id: connection.id }
 				: { kind: connector.kind, config: config(), oauthPendingId: pendingId },
 		);
@@ -300,7 +303,9 @@ function Fields({
 		<Form {...form}>
 			<form className="flex min-w-0 flex-col gap-5" onSubmit={submit}>
 				<p className="text-muted-foreground">
-					Secrets are stored encrypted and never shown again.
+					{provided
+						? "This install provides this storage and keeps its settings: your files are in a folder of your own. To keep them elsewhere, add an S3 connection and pick it under Storage."
+						: "Secrets are stored encrypted and never shown again."}
 				</p>
 				<FormField.ObjectField
 					control={form.control}

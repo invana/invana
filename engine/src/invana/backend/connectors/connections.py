@@ -5,7 +5,8 @@ and secrets arrive together in one dict; the kind's settings model says which fi
 are secret, and those are stored only encrypted. Each check of a saved
 connection is stored on it (``record_check``), so its state is known without
 contacting the source. A kind that signs in with OAuth keeps its tokens in
-``oauth`` (``sources/tools/sign_in.py``); changing its address deletes them::
+``oauth`` (``sources/tools/sign_in.py``); changing its address deletes them. The storage the install gives a user
+(``storage.py``) keeps no settings here: ``open_values`` fills them in from the engine's, and nobody can edit them::
 
     connection = await create_connection(session, box, name="airways", kind="neo4j",
                                          values={"uri": "bolt://…", "password": "…"})
@@ -28,6 +29,7 @@ from invana.backend.connectors.manifest import InstalledConnector
 from invana.backend.connectors.registry import connector_registry
 from invana.backend.connectors.stats import Stats
 from invana.backend.connectors.tools import Kind, Tool, tools_of
+from invana.backend.core.config import Settings
 from invana.backend.core.db import Base, HasId, HasTimestamps, utcnow
 from invana.backend.core.errors import Conflict, NotFound, ValidationFailed
 from invana.backend.core.secrets import SecretBox
@@ -60,6 +62,8 @@ class Connection(HasId, HasTimestamps, Base):
     llm_access: Mapped[dict[str, dict[str, Any]] | None] = mapped_column(JSONB)  # LLM id → {in_use}
     last_stats: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # the last Stats read; null until read
     stats_read_at: Mapped[datetime | None]
+    # the install's own storage, opened with the engine's settings; null: not looked at since the upgrade
+    install_storage: Mapped[bool | None] = mapped_column(default=False)
 
 
 def installed_connector(kind: str) -> InstalledConnector:
@@ -171,17 +175,25 @@ async def update_connection(
 ) -> Connection:
     """Rename a connection or change its settings; a secret left out of ``values`` keeps its stored value.
 
-    A new address deletes the connection's OAuth tokens, which were issued for the old one.
+    A new address deletes the connection's OAuth tokens, which were issued for the old one. The install's storage
+    can be renamed, and its settings are refused.
     """
     connection = await get_connection(session, connection_id, owner_id)
+    _looked_at(connection)
+    if connection.install_storage and values:
+        raise ValidationFailed(
+            f"{connection.name} is storage this install provides; its settings cannot be changed. "
+            "Add an S3 connection of your own to keep files elsewhere."
+        )
     if name is not None:
         connection.name = _check_name(name)
-    current = {**connection.config, **box.decrypt(connection.secrets)}
-    address = installed_connector(connection.kind).manifest.address
-    before = connection.config.get(address) if address else None
-    _store(connection, validate_values(connection.kind, {**current, **(values or {})}), box)
-    if address and connection.config.get(address) != before:
-        connection.oauth = None
+    if not connection.install_storage:
+        current = {**connection.config, **box.decrypt(connection.secrets)}
+        address = installed_connector(connection.kind).manifest.address
+        before = connection.config.get(address) if address else None
+        _store(connection, validate_values(connection.kind, {**current, **(values or {})}), box)
+        if address and connection.config.get(address) != before:
+            connection.oauth = None
     await _flush(session, connection.name)
     return connection
 
@@ -241,8 +253,31 @@ async def count_by_kind(session: AsyncSession, owner_id: uuid.UUID) -> dict[str,
     return {kind: count for kind, count in rows.all()}  # noqa: C416 - a Result has keys(), so dict() misreads it
 
 
-def open_values(connection: Connection, box: SecretBox) -> dict[str, Any]:
-    """A connection's settings and decrypted secrets, as one dict for its connector."""
+def _looked_at(connection: Connection) -> None:
+    """Refuse a connection the engine has not looked at since the upgrade: it may hold the install's keys."""
+    if connection.install_storage is None:
+        raise Conflict(f"Invana has not finished upgrading {connection.name}; restart the engine, then try again.")
+
+
+def install_prefix(user_id: uuid.UUID) -> str:
+    """The user's own folder in the install's bucket, so nobody's storage reaches another's files."""
+    return f"users/{user_id}"
+
+
+def open_values(connection: Connection, box: SecretBox, settings: Settings) -> dict[str, Any]:
+    """A connection's settings and decrypted secrets, as one dict for its connector.
+
+    The install's storage opens with ``INVANA_STORAGE_*`` under its owner's folder, whatever its row holds.
+    """
+    _looked_at(connection)
+    if connection.install_storage:
+        return {
+            "bucket": settings.storage_bucket,
+            "prefix": install_prefix(connection.owner_id),
+            "endpoint_url": settings.storage_url or None,
+            "access_key_id": settings.storage_access_key,
+            "secret_access_key": settings.storage_secret_key.get_secret_value(),
+        }
     return {**connection.config, **box.decrypt(connection.secrets)}
 
 
